@@ -10,14 +10,14 @@ train_files:
 val_file: data/processed/s-labs/validation.jsonl
 max_length: 512        # whole prompt; S-Labs prompts are far shorter (see run_info.json)
 lr: 1.0e-4             # plan: fixed, lowered only if training diverges
-epochs: 3
+epochs: 2             # about 50 minutes per epoch on one RTX 4500 Ada
 batch_size: 16
 grad_accum: 1
 # Without checkpointing the stock PyTorch Gated DeltaNet kernel keeps about
 # 17 MB of activations per prompt token (measured 2026-11-27): a 16 x 200-token
 # batch would need far more than 24 GB.
 gradient_checkpointing: true
-evals_per_epoch: 2
+evals_per_epoch: 4     # 8 checkpoints to choose from; one evaluation takes about 2 minutes
 lora_rank: 32
 lora_alpha: 64
 lora_dropout: 0.05

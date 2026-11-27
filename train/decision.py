@@ -225,7 +225,7 @@ def main() -> None:
         torch.cuda.set_per_process_memory_fraction(min(1.0, float(config["gpu_memory_limit_gb"]) / total_gb))
 
     lm = decision.load_base_model(config["model"], config["revision"], config["dtype"])
-    base_commit = getattr(lm.config, "_commit_hash", None)
+    base_commit = decision.resolve_commit(config["model"], config["revision"])
     if config["gradient_checkpointing"]:
         lm.gradient_checkpointing_enable()
     lora = LoraConfig(
