@@ -1,0 +1,19 @@
+# Base documents for evaluation: tool inventory 2, generator 2 (another model family).
+generate:
+  run_id: basedocs-eval-olmo
+  inventory: eval
+  model: allenai/Olmo-3-7B-Instruct   # Apache-2.0, not gated
+  seed: 0
+  n_docs: 2000          # more than the targets: the filters reject part of the output
+  n_short: 90
+  hard_share: 0.27
+  temperature: 0.6      # the model card's recommended sampling
+  top_p: 0.95
+  token_budget: 16000   # measured: about 460 KB of cache per token (three times Granite's), 13.6 GB of weights
+build:
+  splits:
+    eval: 1.0
+  targets:
+    normal: 1000
+    hard_benign: 300
+    short_return: 65
