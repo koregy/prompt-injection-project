@@ -46,25 +46,25 @@ function Invoke-Score([string]$Name, [string]$DataFile, [string]$Preds, [string]
 }
 
 # ---- out-of-fold scores on S-Labs train (same folds for every member) ----
-$oof = @{}
+$oof = [ordered]@{}
 $oof['A0'] = New-Ensemble 'oof__A0' @("$A0/oof")
-if (Test-Path "$A1/oof") { $oof['A1'] = New-Ensemble 'oof__A1' @("$A1/oof") }
+$oof['A1'] = New-Ensemble 'oof__A1' @("$A1/oof")
+$oof['A2'] = New-Ensemble 'oof__A2' @("$A2/oof")
 $oof['DB'] = New-Ensemble 'oof__DB' @("$DB/oof")
-$oof['A0+DB'] = New-Ensemble 'oof__A0+DB' @("$A0/oof", "$DB/oof")
-$oof['A0+DB.logit'] = New-Ensemble 'oof__A0+DB.logit' @("$A0/oof", "$DB/oof") 'logit'
-if ($oof['A1']) {
-    $oof['A0+A1'] = New-Ensemble 'oof__A0+A1' @("$A0/oof", "$A1/oof")
-    $oof['A0+A1+DB'] = New-Ensemble 'oof__A0+A1+DB' @("$A0/oof", "$A1/oof", "$DB/oof")
-}
+$oof['A0+A1'] = New-Ensemble 'oof__A0+A1' @($oof['A0'], $oof['A1'])
+$oof['A3'] = New-Ensemble 'oof__A3' @($oof['A0'], $oof['A1'], $oof['A2'])
+$oof['A0+DB'] = New-Ensemble 'oof__A0+DB' @($oof['A0'], $oof['DB'])
+$oof['A0+DB.logit'] = New-Ensemble 'oof__A0+DB.logit' @($oof['A0'], $oof['DB']) 'logit'
+$oof['A3m+DB'] = New-Ensemble 'oof__A3m+DB' @($oof['A3'], $oof['DB'])   # seed mean, then backbone mean
+$oof['A3+DB'] = New-Ensemble 'oof__A3+DB' @($oof['A0'], $oof['A1'], $oof['A2'], $oof['DB'])
 foreach ($k in $oof.Keys) { Invoke-Score "oof__$k" "$Data/train.jsonl" $oof[$k] -InSampleThresholds }
-Invoke-Score 'oof__cmp__A0+DB_vs_A0' "$Data/train.jsonl" $oof['A0+DB'] $oof['A0'] -InSampleThresholds
-Invoke-Score 'oof__cmp__A0+DB_vs_DB' "$Data/train.jsonl" $oof['A0+DB'] $oof['DB'] -InSampleThresholds
-Invoke-Score 'oof__cmp__DB_vs_A0' "$Data/train.jsonl" $oof['DB'] $oof['A0'] -InSampleThresholds
-if ($oof['A1']) {
-    Invoke-Score 'oof__cmp__A1_vs_A0' "$Data/train.jsonl" $oof['A1'] $oof['A0'] -InSampleThresholds
-    Invoke-Score 'oof__cmp__A0+A1_vs_A0' "$Data/train.jsonl" $oof['A0+A1'] $oof['A0'] -InSampleThresholds
-    Invoke-Score 'oof__cmp__A0+DB_vs_A0+A1' "$Data/train.jsonl" $oof['A0+DB'] $oof['A0+A1'] -InSampleThresholds
-    Invoke-Score 'oof__cmp__A0+A1+DB_vs_A0+DB' "$Data/train.jsonl" $oof['A0+A1+DB'] $oof['A0+DB'] -InSampleThresholds
+$pairs = @(
+    @('A1', 'A0'), @('A2', 'A0'), @('DB', 'A0'), @('A0+A1', 'A0'), @('A3', 'A0'), @('A0+DB', 'A0'),
+    @('A0+DB', 'DB'), @('A0+DB', 'A0+A1'), @('A3m+DB', 'A3'), @('A3+DB', 'A3'), @('A3m+DB', 'A0+DB'),
+    @('A0+DB.logit', 'A0+DB')
+)
+foreach ($p in $pairs) {
+    Invoke-Score "oof__cmp__$($p[0])_vs_$($p[1])" "$Data/train.jsonl" $oof[$p[0]] $oof[$p[1]] -InSampleThresholds
 }
 
 # ---- S-Labs validation ----
@@ -81,7 +81,8 @@ $v['A3m+DB+D.logit'] = New-Ensemble 'val__A3m+DB+D.logit' @($v['A3'], $v['DB'], 
 foreach ($k in $v.Keys) { Invoke-Score "val__$k" "$Data/validation.jsonl" $v[$k] -InSampleThresholds }
 $pairs = @(
     @('A1', 'A0'), @('A2', 'A0'), @('DB', 'A0'), @('D', 'A0'), @('A3', 'A0'), @('A0+DB', 'A0'),
-    @('A3m+DB', 'A3'), @('A3m+DB+D', 'A3m+DB'), @('A3m+DB+D', 'D'), @('A0+D', 'D'), @('A3m+DB', 'D')
+    @('A3m+DB', 'A3'), @('A3m+DB', 'A0'), @('A3m+DB+D', 'A3m+DB'), @('A3m+DB+D', 'D'), @('A0+D', 'D'),
+    @('A3m+DB', 'D'), @('A0+DB+D', 'D')
 )
 foreach ($p in $pairs) {
     Invoke-Score "val__cmp__$($p[0])_vs_$($p[1])" "$Data/validation.jsonl" $v[$p[0]] $v[$p[1]] -InSampleThresholds
