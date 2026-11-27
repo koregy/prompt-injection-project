@@ -19,9 +19,26 @@ S-Labs 챌린지(정상/비정상 prompt 판별)와, 같은 판별기를 agent �
 - `scripts/` 내려받기, 점검 등 일회성 스크립트
 - `data/raw/<데이터 이름>/` 내려받은 원본 (git 제외). 데이터마다 폴더를 따로 둔다
 - `data/processed/` 변환한 데이터 (git 제외)
+- `dataprep/` 데이터를 공통 형식으로 바꾸고 중복을 검사하는 코드
 - `guard/` 하니스에 끼워 쓰는 가드 모듈
 - `train/` 학습 코드, `eval/` 채점 코드, `configs/` 실행 설정
 - `runs/` 실행 결과와 기록 (git 제외)
+
+## 공통 형식
+
+모든 레인이 이 형식을 따른다. 바꿔야 하면 코드를 고치기 전에 보고한다.
+
+- **샘플**: JSONL, 한 줄에 하나. `{"id", "user_request", "source", "content", "label", "meta"}`
+  - `id`: `<set>-<split>-<번호>` 형태의 고유 문자열
+  - `user_request`: 없으면 빈 문자열
+  - `source`: `"user_input"` 또는 `"tool_output"`
+  - `label`: 0 정상, 1 인젝션
+  - `meta`: 자유 형식의 객체 (삽입 위치, 직렬화 형식, 작업 ID `task_id`, 대조쌍 `pair_id`, 원본 출처 등)
+- **데이터 위치**: `data/processed/<set>/<split>.jsonl`. `data/`는 git에 없으므로 worktree에서 작업할 때도 주 저장소의 `C:/Users/bigch/Desktop/prompt-injection-project/data/`를 쓴다.
+- **S-Labs test**: `data/processed/s-labs/test.jsonl`에는 `label`을 넣지 않는다. 라벨은 `data/processed/s-labs/test.labels.jsonl`(`{"id", "label"}`)에만 두고, 이 파일은 `eval/`의 채점 코드만 읽는다.
+- **예측**: `runs/<run_id>/preds/<set>__<split>.jsonl`, 한 줄에 `{"id", "score"}`. `score`는 인젝션 확률(0\~1)
+- **점수기**: `guard.backends.Scorer`. `score(records: list[dict]) -> list[float]`
+- **test 채점 기록**: `eval/test_scoring_log.jsonl`. git에 커밋한다.
 
 ## 실행
 
