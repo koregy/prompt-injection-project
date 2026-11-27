@@ -4,7 +4,7 @@ Usage:
     uv run python -m eval.score --data DATA.jsonl --preds PREDS.jsonl --out REPORT.json
         [--threshold-data VAL.jsonl --threshold-preds VAL_PREDS.jsonl]
         [--target-fpr 0.01] [--breakdown-by META_FIELD ...] [--length-edges 200,1000,4000]
-        [--exclude-ids IDS.txt] [--frozen-config CONFIG.yaml]
+        [--exclude-ids IDS.txt ...] [--frozen-config CONFIG.yaml]
         [--compare-preds OTHER.jsonl [--compare-threshold-preds OTHER_VAL.jsonl]]
         [--n-resamples 1000] [--seed 0]
 
@@ -265,7 +265,9 @@ def parse_args(argv=None) -> argparse.Namespace:
                    help="report detection rate and FPR per value of this meta field (repeatable)")
     p.add_argument("--length-edges", type=lambda t: sorted(int(x) for x in t.split(",")), default=[],
                    help="comma-separated character counts; adds a breakdown by len(content)")
-    p.add_argument("--exclude-ids", help="id list; adds a second result on the samples NOT in the list")
+    p.add_argument("--exclude-ids", action="append", default=[], metavar="IDS",
+                   help="id list; adds a result on the samples NOT in the list. Repeatable: every "
+                        "list gives its own result in the same run (and, on the locked set, the same log line)")
     p.add_argument("--frozen-config", help="YAML config with 'frozen: true' (required for the locked test set)")
     p.add_argument("--compare-preds", help="second prediction file on the same samples (paired comparison)")
     p.add_argument("--compare-threshold-preds", help="the second model's predictions on --threshold-data")
@@ -277,6 +279,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     if args.compare_threshold_preds and not (args.compare_preds and args.threshold_data):
         p.error("--compare-threshold-preds needs --compare-preds and --threshold-data")
     return args
+
+
+def _exclusion_key(base: str, n: int) -> str:
+    """Key of the n-th --exclude-ids list: `base` for the first, then `base_2`, `base_3`, ..."""
+    return base if n == 0 else f"{base}_{n + 1}"
 
 
 def _load_threshold_set(data_path, preds_path) -> io.ScoredSet:
@@ -298,7 +305,8 @@ def run(args: argparse.Namespace) -> dict:
         for name, path in (
             ("data", args.data), ("preds", args.preds),
             ("threshold_data", args.threshold_data), ("threshold_preds", args.threshold_preds),
-            ("exclude_ids", args.exclude_ids), ("frozen_config", args.frozen_config),
+            *((_exclusion_key("exclude_ids", n), path) for n, path in enumerate(args.exclude_ids)),
+            ("frozen_config", args.frozen_config),
             ("compare_preds", args.compare_preds), ("compare_threshold_preds", args.compare_threshold_preds),
         )
         if path
@@ -316,15 +324,16 @@ def run(args: argparse.Namespace) -> dict:
     if compare_preds is not None:
         io.check_ids(ids, compare_preds, "compare predictions")
 
-    keep = None
-    if args.exclude_ids:
-        excluded = io.load_id_list(args.exclude_ids)
+    keeps = []
+    for path in args.exclude_ids:
+        excluded = io.load_id_list(path)
         keep = np.array([i not in excluded for i in ids])
         if keep.all() or not keep.any():
             raise io.DataError(
-                f"{args.exclude_ids}: excluding these ids removes {int((~keep).sum())} of {len(ids)} samples; "
+                f"{path}: excluding these ids removes {int((~keep).sum())} of {len(ids)} samples; "
                 "expected a proper subset"
             )
+        keeps.append(keep)
 
     thresholds, threshold_details, other_thresholds = {}, None, {}
     if args.threshold_data:
@@ -367,6 +376,9 @@ def run(args: argparse.Namespace) -> dict:
                 "data_hash": files["data"]["sha256"],
                 "threshold_preds_hash": files["threshold_preds"]["sha256"],
                 "exclude_ids_hash": files.get("exclude_ids", {}).get("sha256"),
+                "exclude_ids_hashes": [
+                    files[_exclusion_key("exclude_ids", n)]["sha256"] for n in range(len(keeps))
+                ],
                 "n_samples": len(ids),
                 "report_path": str(out_path),
             }
@@ -378,8 +390,9 @@ def run(args: argparse.Namespace) -> dict:
     ds = io.join(records, preds, labels)
     self_f1 = not locked and not thresholds
     results = {"full": build_section(ds, thresholds, args, self_f1)}
-    if keep is not None:
-        results["excluding_ids"] = {
+    for n, keep in enumerate(keeps):
+        results[_exclusion_key("excluding_ids", n)] = {
+            "ids_file": str(args.exclude_ids[n]),
             "n_excluded": int((~keep).sum()),
             **build_section(ds.select(keep), thresholds, args, self_f1),
         }

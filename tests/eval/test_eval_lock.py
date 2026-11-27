@@ -188,6 +188,22 @@ def test_subset_excluding_ids_is_scored_in_the_same_run(env):
     assert entry["exclude_ids_hash"] == report["files"]["exclude_ids"]["sha256"]
 
 
+def test_several_exclusion_lists_are_scored_in_one_run_with_one_log_line(env):
+    small = env.tmp / "exact_overlap.txt"
+    large = env.tmp / "near_overlap.txt"
+    small.write_text("\n".join(r["id"] for r in env.test_records[:20]) + "\n", encoding="utf-8")
+    large.write_text("\n".join(r["id"] for r in env.test_records[:60]) + "\n", encoding="utf-8")
+    report = _run(env.argv() + ["--exclude-ids", str(small), "--exclude-ids", str(large)])
+    results = report["results"]
+    assert (results["full"]["n"], results["excluding_ids"]["n"], results["excluding_ids_2"]["n"]) == (200, 180, 140)
+    assert results["excluding_ids"]["ids_file"] == str(small)
+    assert results["excluding_ids_2"]["ids_file"] == str(large)
+    (entry,) = env.log_lines()
+    assert entry["exclude_ids_hashes"] == [
+        report["files"]["exclude_ids"]["sha256"], report["files"]["exclude_ids_2"]["sha256"]
+    ]
+
+
 def test_missing_prediction_fails_before_the_log_is_written(env):
     lines = env.test_preds.read_text(encoding="utf-8").splitlines()
     env.test_preds.write_text("\n".join(lines[:-1]) + "\n", encoding="utf-8")

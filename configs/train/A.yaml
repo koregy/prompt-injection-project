@@ -10,4 +10,8 @@ lr: 2.0e-5
 epochs: 4
 batch_size: 32
 seed: 0
-frozen: false
+frozen: true
+notes: >
+  Frozen on 2026-11-27. Learning rate chosen among 1e-5, 2e-5, 5e-5 by S-Labs
+  validation loss (0.0702, 0.0316, 0.0435); best epoch 4 of 4. Scored through
+  configs/guard/A.yaml; decision threshold = max F1 on S-Labs validation.
