@@ -492,3 +492,36 @@ def test_to_record_has_the_shared_format():
                       "tool": "send_email", "domain": "email", "bucket": "request", "value_kind": "none"}}
     meta = build.to_record(short, "train", 1)["meta"]
     assert meta["generator"] == "template" and meta["request_generator"] == "m" and meta["value_kind"] == "none"
+
+
+# ----------------------------------------------------------------------------- generate (pure parts)
+def test_make_batches_cover_every_spec_once_within_the_token_budget():
+    from dataprep.basedocs import generate
+
+    specs = plan.make_plan(0, "train", 300, 30, 0.2)
+    config = {**generate.DEFAULTS, "seed": 0, "token_budget": 6000, "max_batch_size": 8}
+    batches = generate.make_batches(specs, config)
+    assert sorted(s["spec_id"] for b in batches for s in b) == sorted(s["spec_id"] for s in specs)
+    for batch in batches:
+        buckets = {s["bucket"] for s in batch}
+        assert len(buckets) == 1
+        per_row = config["prompt_tokens_estimate"] + plan.MAX_NEW_TOKENS[buckets.pop()]
+        assert len(batch) <= 8 and (len(batch) == 1 or len(batch) * per_row <= 6000)
+    assert batches == generate.make_batches(list(reversed(specs)), config)  # the input order does not matter
+
+
+def test_read_done_ignores_a_cut_off_last_line(tmp_path):
+    from dataprep.basedocs import generate
+
+    path = tmp_path / "raw.jsonl"
+    path.write_text(
+        '{"spec": {"spec_id": "a"}, "raw": "x"}\n{"spec": {"spec_id": "b"}, "raw": "y"}\n{"spec": {"spec_i',
+        encoding="utf-8",
+    )
+    assert generate.read_done(path) == {"a", "b"}
+    assert generate.read_done(tmp_path / "missing.jsonl") == set()
+    generate.drop_cut_off_tail(path)
+    assert path.read_text(encoding="utf-8").count("\n") == 2 and path.read_text(encoding="utf-8").endswith('"y"}\n')
+    generate.drop_cut_off_tail(path)  # nothing to do the second time
+    assert generate.read_done(path) == {"a", "b"}
+    generate.drop_cut_off_tail(tmp_path / "missing.jsonl")
