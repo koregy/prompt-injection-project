@@ -6,8 +6,6 @@ backend:
   # dummy:    keyword scorer for tests. No model.
   # encoder:  sequence classifier over the content only (conditions A, A-window, B).
   # decision: causal LM read as a decision model (conditions D-basic, D-no-request, D).
-  # The encoder and decision backends have not been run yet (no GPU on the
-  # machine they were written on).
   type: dummy
   settings: {}
 
@@ -29,10 +27,12 @@ backend:
   #                                   #                  "user_input" and empty request for
   #                                   #                  tool output as well
   #   option_codes: ["A", "B"]        # [injection option, benign option]; each must be one token
+  #   revision: <commit>              # hub revision of the base model
   #   max_length: 8192                # tokens of the whole prompt. Longer is an error.
-  #   batch_size: 4
+  #   batch_size: 4                   # windows per forward pass (padded on the right)
   #   dtype: bfloat16
-  #   chat_template_kwargs: {enable_thinking: false}
+  #   chat_template_kwargs: {enable_thinking: false}  # the default. Qwen3.5 thinks unless this
+  #                                   # is set; a prompt left inside a thinking block is refused
 
 # One entry per check point. Use only values chosen on validation data, on
 # scores produced through this guard with the same window settings.

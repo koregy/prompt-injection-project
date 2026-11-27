@@ -1,0 +1,99 @@
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from guard.prompt import OptionLayout
+from train import decision as td
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def write_config(tmp_path, **extra):
+    raw = {
+        "run_id": "x",
+        "model": "m",
+        "prompt_mode": "user_input_only",
+        "train_files": ["t.jsonl"],
+        "val_file": "v.jsonl",
+        **extra,
+    }
+    path = tmp_path / "c.yaml"
+    path.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return str(path)
+
+
+def test_config_defaults_follow_the_plan(tmp_path):
+    config = td.load_config(write_config(tmp_path), {})
+    assert (config["lora_rank"], config["lora_alpha"], config["lr"]) == (32, 64, 1e-4)
+    assert config["dtype"] == "bfloat16" and config["shuffle_options"] is True
+    assert config["option_names"] == ["A", "B"]
+
+
+def test_config_overrides_and_validation(tmp_path):
+    config = td.load_config(write_config(tmp_path, lr=5e-5), {"seed": 3, "lr": None})
+    assert (config["seed"], config["lr"]) == (3, 5e-5)
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, prompt_mode="other"), {})
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, learning_rate=1), {})
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, option_names=["A", "A"]), {})
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, gdn_kernel="fast"), {})
+    assert td.load_config(write_config(tmp_path), {})["gdn_kernel"] == "stock"
+
+
+def test_inference_layout_matches_the_scorer_default():
+    assert td.inference_layout(["A", "B"]) == OptionLayout("A", "B", injection_first=True)
+
+
+def test_training_layout_is_seeded_and_varies():
+    config = {"shuffle_options": True, "option_names": ["A", "B"], "seed": 0}
+    first = td.training_layout(config, 1, "s-1")
+    assert first == td.training_layout(config, 1, "s-1")
+    seen = {td.training_layout(config, epoch, f"s-{i}") for epoch in (1, 2, 3) for i in range(200)}
+    # Two names times two orders.
+    assert len(seen) == 4
+    # One sample does not keep one layout over the epochs.
+    assert any(
+        len({td.training_layout(config, epoch, f"s-{i}") for epoch in range(1, 7)}) > 1 for i in range(5)
+    )
+    other_seed = {**config, "seed": 1}
+    assert any(
+        td.training_layout(config, 1, f"s-{i}") != td.training_layout(other_seed, 1, f"s-{i}")
+        for i in range(50)
+    )
+    fixed = {**config, "shuffle_options": False}
+    assert td.training_layout(fixed, 2, "s-1") == td.inference_layout(["A", "B"])
+
+
+def test_eval_steps():
+    assert td.eval_steps(100, 2, 2) == [50, 100, 150, 200]
+    assert td.eval_steps(7, 2, 1) == [4, 7]
+    assert td.eval_steps(3, 10, 2) == [1, 2, 3, 4, 5, 6]
+    assert td.eval_steps(5, 1, 3) == [5, 10, 15]
+    with pytest.raises(ValueError):
+        td.eval_steps(0, 1, 1)
+
+
+def test_bucketed_batches_cover_every_sample_once_with_similar_lengths():
+    rng = random.Random(0)
+    lengths = [rng.randint(10, 5000) for _ in range(1003)]
+    batches = td.bucketed_batches(lengths, 8, random.Random(1), bucket_batches=10)
+    flat = [i for batch in batches for i in batch]
+    assert sorted(flat) == list(range(1003))
+    assert all(len(batch) <= 8 for batch in batches)
+    spread = [max(lengths[i] for i in b) - min(lengths[i] for i in b) for b in batches if len(b) == 8]
+    assert sum(spread) / len(spread) < 1000  # random batches of 8 would spread about 3,900
+    assert batches != td.bucketed_batches(lengths, 8, random.Random(2), bucket_batches=10)
+    assert batches == td.bucketed_batches(lengths, 8, random.Random(1), bucket_batches=10)
+
+
+def test_module_imports_without_torch():
+    code = "import sys; import train.decision; assert 'torch' not in sys.modules and 'peft' not in sys.modules"
+    done = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr

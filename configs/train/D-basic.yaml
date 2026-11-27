@@ -1,0 +1,33 @@
+# Condition D-basic: Qwen3.5-4B + LoRA decision model trained on S-Labs train only.
+# Prompt mode user_input_only: user_input question, empty request (plan, "설계 결정").
+# The checkpoint is the evaluated point with the lowest S-Labs validation loss.
+run_id: D-basic-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: user_input_only
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 512        # whole prompt; S-Labs prompts are far shorter (see run_info.json)
+lr: 1.0e-4             # plan: fixed, lowered only if training diverges
+epochs: 2             # about 50 minutes per epoch on one RTX 4500 Ada
+batch_size: 16
+grad_accum: 1
+# Without checkpointing the stock PyTorch Gated DeltaNet kernel keeps about
+# 17 MB of activations per prompt token (measured 2026-11-27): a 16 x 200-token
+# batch would need far more than 24 GB.
+gradient_checkpointing: true
+evals_per_epoch: 4     # 8 checkpoints to choose from; one evaluation takes about 2 minutes
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear   # every linear layer of the 32 blocks; the LM head is left out
+option_names: ["A", "B"]
+shuffle_options: true
+seed: 0
+notes: >
+  Run on 2026-11-27 (commit 7913449, GPU 0): 108 minutes for 2 epochs including
+  8 evaluations, peak 12.1 GB allocated. Validation loss per evaluation: 0.0435,
+  0.0328, 0.0198, 0.0556, 0.0526, 0.0293, 0.0345, 0.0288; the kept adapter is
+  step 521 (0.75 epoch). Scored through configs/guard/D-basic.yaml. Not frozen:
+  the S-Labs test split has not been scored.

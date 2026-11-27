@@ -1,0 +1,38 @@
+# Guard with the condition D-basic decision model (Qwen3.5-4B + LoRA, S-Labs train only).
+# Thresholds are placeholders until they are chosen on S-Labs validation;
+# batch scoring writes scores only, so they do not affect prediction files.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/D-basic-qwen3.5-4b-seed0/adapter
+    prompt_mode: user_input_only
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# The model was trained on prompts of at most a few hundred tokens. Content up
+# to 1,536 tokens is read in one piece; longer content is split. The rest of
+# the prompt takes about 200 tokens, which leaves about 300 tokens of headroom
+# for JSON escaping under max_length 2048. Provisional: revisit when the
+# tool-output sets are scored (stage 3).
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
