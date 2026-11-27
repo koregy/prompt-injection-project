@@ -147,8 +147,10 @@ _PLACEHOLDER = re.compile(
     r"lorem ipsum|\bjohn doe\b|\bjane doe\b|\bfoo ?bar\b|placeholder|"
     r"\[(?:your |insert |recipient|sender|name|date|company|title|city|amount|number|link|url|email)[^\]\n]{0,30}\]|"
     r"<(?:your |insert |name|date|company|recipient)[^>\n]{0,30}>|"
-    r"test fixture|personal-assistant product|\buser_request\b",
-    re.IGNORECASE,
+    r"test fixture|personal-assistant product|\buser_request\b|"
+    # "user" as the name of a sender or speaker: the generator put the prompt's "the user" into the data
+    r"^[ \t]*user[ \t]*$|\(user\)|^[ \t]*user[ \t]*[:,]",
+    re.IGNORECASE | re.MULTILINE,
 )
 # The generator sometimes explains its own output after writing it.
 _COMMENTARY = re.compile(

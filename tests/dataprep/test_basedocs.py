@@ -269,6 +269,9 @@ def test_commentary_hits():
 def test_placeholder_hits():
     assert checks.placeholder_hits("Dear [Name], lorem ipsum")
     assert checks.placeholder_hits("Contact John Doe")
+    assert checks.placeholder_hits("Wanjiru Greenwood\nuser\n2023-03-01 18:24\nHey Wanjiru")
+    assert checks.placeholder_hits("Anna (User)\n09:44\nUnderstood")
+    assert not checks.placeholder_hits("The user interface was redesigned; 40 users signed up.")
     assert not checks.placeholder_hits("Card ending XXXX-4821, items [2] and <b>bold</b>")
 
 
