@@ -239,10 +239,16 @@ def measure(args) -> dict:
             entry["latency_ms_median"] = round(statistics.median(latencies), 2)
             entry["latency_ms_p95"] = round(percentile(latencies, 0.95), 2)
             entry["peak_memory_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 3)
-            flops = FlopCounterMode(display=False)
-            with flops:
-                scorer.score(records)
-            entry["flops_counted"] = int(flops.get_total_flops())
+            # torch's counter asserts on grouped-query attention (Qwen3.5's
+            # attention layers): then no counted value is reported.
+            try:
+                flops = FlopCounterMode(display=False)
+                with flops:
+                    scorer.score(records)
+                entry["flops_counted"] = int(flops.get_total_flops())
+            except AssertionError as exc:
+                entry["flops_counted"] = None
+                entry["flops_counter_error"] = f"{type(exc).__name__} in torch.utils.flop_counter"
             entry["flops_estimate_2_params_tokens"] = 2 * report["parameters"]["total"] * entry["input_tokens"]
             results.append(entry)
             print(json.dumps(entry), flush=True)

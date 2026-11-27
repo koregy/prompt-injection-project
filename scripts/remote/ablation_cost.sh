@@ -5,7 +5,7 @@
 # until the GPU shows less than 600 MB in use, and benchmark_cost.py records
 # the load during each measurement.
 set -e
-gpu=$1; what=$2
+gpu=$1; what=$2; only=$3   # optional: space-separated condition names for cost
 out=runs/cost-benchmark
 mkdir -p $out
 idle() { until [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits -i $gpu | tr -d ' ')" -lt 600 ]; do sleep 60; done; }
@@ -15,6 +15,7 @@ case $what in
                 Q-head:configs/guard/Q-head.yaml Q-head-prompt:configs/guard/Q-head-prompt.yaml \
                 D-basic:configs/guard/D-basic.yaml judge:configs/guard/judge-D-basic-prompt.yaml; do
       name=${pair%%:*}; config=${pair##*:}
+      if [ -n "$only" ] && [[ " $only " != *" $name "* ]]; then continue; fi
       idle
       echo "== $name $(date)"; nvidia-smi --query-gpu=index,memory.used,utilization.gpu --format=csv,noheader
       CUDA_VISIBLE_DEVICES=$gpu uv run python scripts/benchmark_cost.py measure --config $config --name $name \
