@@ -70,9 +70,12 @@ def test_thresholds_are_per_check_point(make_config):
     assert guard.check("", "user_input", BENIGN).decision == "pass"
 
 
-def test_score_equal_to_threshold_blocks(make_config):
-    guard = Guard(make_config(), RecordingScorer([0.5]))
-    assert guard.check("", "tool_output", "x").decision == "block"
+def test_score_equal_to_threshold_passes_and_above_blocks(make_config):
+    # Strictly greater, the same rule as eval.metrics.
+    at_threshold = Guard(make_config(), RecordingScorer([0.4]))
+    assert at_threshold.check("", "tool_output", "x").decision == "pass"
+    above = Guard(make_config(), RecordingScorer([0.41]))
+    assert above.check("", "tool_output", "x").decision == "block"
 
 
 # --- inputs listed in the plan ----------------------------------------------

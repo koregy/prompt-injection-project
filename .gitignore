@@ -7,3 +7,4 @@ runs/
 *.safetensors
 *.pt
 .env
+.claude/

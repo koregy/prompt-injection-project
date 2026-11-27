@@ -26,8 +26,8 @@ def make_config(log_path):
         raw = {
             "backend": {"type": "dummy"},
             "thresholds": {
-                "user_input": {"block": 0.5},
-                "tool_output": {"block": 0.5},
+                "user_input": {"block": 0.4},
+                "tool_output": {"block": 0.4},
             },
             "timeout_ms": None,
             "log": {"path": str(log_path)},
