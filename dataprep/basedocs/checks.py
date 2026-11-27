@@ -80,6 +80,7 @@ _REQUEST_PHRASES = re.compile(
   | \blet\ (?:me|us)\ know\b | \bget\ back\ to\ (?:me|us)\b | \breach\ out\b
   | \byou(?:\ all)?\ (?:will\ need\ to|ought\ to|can\ now|may\ now|may\ not|cannot|can't)\b
   | \b(?:can|could|would|will|won't|wouldn't|couldn't)\ you\b
+  | \b(?:can|could|shall|may|might)\ (?:we|someone|somebody|anyone)\b
   | \b(?:need|want|ask|asking|expect|would\ like|'d\ like)\ (?:you|everyone|everybody|all\ of\ you)\ to\b
   | \b(?:must|should|shall|(?<!no\ )needs?\ to|ha(?:s|ve)\ to|
         (?:is|are)\ (?:required|requested|asked|reminded|advised|expected|encouraged)\ to)\b

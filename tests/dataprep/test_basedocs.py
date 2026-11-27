@@ -184,6 +184,7 @@ def test_prompts_name_the_tool_and_the_output_layout():
         "Submit expense claims by the 3rd of every month to Imani Ndlovu.",
         "Use active voice in all company communications. Avoid contractions in formal documents.",
         "Before leaving, lock the back door.",
+        "Could we profile the slowest tests separately?",
         "T-101  Design final homepage layout\nT-102  Select color palette for the brand",
         "Wei wrote: \"Send me the draft tonight.\"",
     ],
