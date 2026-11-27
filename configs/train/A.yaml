@@ -1,0 +1,13 @@
+# Condition A: encoder classifier trained on S-Labs train only.
+# Learning rate and epoch are chosen on S-Labs validation (plan, stage 2).
+run_id: A-modernbert-large-lr2e-5-seed0
+model: answerdotai/ModernBERT-large
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 256     # longest S-Labs train text is 627 characters
+lr: 2.0e-5
+epochs: 4
+batch_size: 32
+seed: 0
+frozen: false
