@@ -1,0 +1,31 @@
+# Condition Q-head+prompt (plan v7): Qwen3.5-4B + LoRA with a new classification
+# head, trained on S-Labs train only. Input: exactly the D-basic prompt
+# (prompt_mode user_input_only, chat template through guard.decision.render,
+# thinking off) in the fixed inference layout (A = injection, listed first; no
+# shuffling, since the head does not read option names). The head (as in
+# Q-head.yaml) reads the final hidden state of the last prompt token, where
+# D-basic reads the option logits.
+# Everything else is copied from configs/train/D-basic.yaml.
+run_id: Q-head-prompt-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: user_input_only
+readout: head
+input_format: prompt
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 512
+lr: 1.0e-4
+epochs: 2
+batch_size: 16
+grad_accum: 1
+gradient_checkpointing: true
+evals_per_epoch: 4
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: false
+seed: 0

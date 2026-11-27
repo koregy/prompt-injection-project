@@ -12,6 +12,11 @@ points is kept in runs/<run_id>/adapter.
 
 Scoring of evaluation sets goes through `guard.batch`, not through this file.
 
+`readout: head` (plan v7, Q-head conditions) trains a new linear head on the
+final hidden state of the last real token instead of reading option logits;
+`input_format: raw` feeds the content alone. Everything else (LoRA, schedule,
+evaluation, checkpoint choice) is the same code.
+
 Usage:
     uv run python -m train.decision --config configs/train/D-basic.yaml
     uv run python -m train.decision --config configs/train/D-basic.yaml \
@@ -61,6 +66,12 @@ DEFAULTS = {
     "seed": 0,
     "dtype": "bfloat16",
     "chat_template_kwargs": None,  # None: guard.decision.DEFAULT_CHAT_TEMPLATE_KWARGS
+    # Plan v7 Q-head conditions. option_logits/prompt is the decision model.
+    # head: a new float32 linear head (guard.decision.new_head) on the final
+    # hidden state of the last real token, trained with the LoRA weights at the
+    # same learning rate; saved as runs/<run_id>/head.pt next to the adapter.
+    "readout": "option_logits",
+    "input_format": "prompt",  # raw: content + guard.decision.RAW_END_TOKEN only
 }
 REQUIRED = ("run_id", "model", "prompt_mode", "train_files", "val_file")
 
@@ -91,6 +102,12 @@ def load_config(path: str, overrides: dict) -> dict:
     names = config["option_names"]
     if not isinstance(names, list) or len(names) < 2 or len(set(names)) != len(names):
         raise SystemExit("option_names must be a list of at least two distinct codes")
+    if config["readout"] not in decision.READOUTS:
+        raise SystemExit(f"readout must be one of {decision.READOUTS}")
+    if config["input_format"] not in decision.INPUT_FORMATS:
+        raise SystemExit(f"input_format must be one of {decision.INPUT_FORMATS}")
+    if config["input_format"] == "raw" and config["readout"] != "head":
+        raise SystemExit("input_format 'raw' has no answer position; it needs readout 'head'")
     return config
 
 
@@ -199,12 +216,15 @@ def main() -> None:
     mode = config["prompt_mode"]
     names = config["option_names"]
     template_kwargs = config["chat_template_kwargs"]
+    readout, input_format = config["readout"], config["input_format"]
     tokenizer = decision.load_tokenizer(config["model"], config["revision"])
-    code_ids = decision.option_token_ids(tokenizer, names)
+    code_ids = decision.option_token_ids(tokenizer, names) if readout == "option_logits" else None
+    if input_format == "raw":
+        decision.check_raw_end_token(tokenizer)
     fixed_layout = inference_layout(names)
 
     def render(row: dict, layout: OptionLayout) -> str:
-        return decision.render(tokenizer, row, mode, layout, template_kwargs)
+        return decision.render_input(tokenizer, row, input_format, mode, layout, template_kwargs)
 
     def token_lengths(rows: list[dict]) -> list[int]:
         texts = [render(row, fixed_layout) for row in rows]
@@ -249,18 +269,31 @@ def main() -> None:
     # The base weights stay frozen in bf16; peft keeps the LoRA weights in
     # float32 and casts the LoRA branch back to the layer's dtype. No autocast
     # here or in DecisionScorer, so both run the same arithmetic.
+    hidden_size = lm.get_decoder().config.hidden_size
+    init_std = float(getattr(lm.config, "initializer_range", 0.02))
     model = get_peft_model(lm, lora).to(args.device)
+    head = None
+    if readout == "head":
+        # Created after the LoRA weights, so the base and LoRA initialisation
+        # draw the same random numbers as in a decision-model run.
+        head = decision.new_head(hidden_size, init_std).to(args.device)
+        head.train()
     trainable = [p for p in model.parameters() if p.requires_grad]
+    if head is not None:
+        trainable += list(head.parameters())
     n_trainable = sum(p.numel() for p in trainable)
 
     def forward(rows: list[dict], layouts: list[OptionLayout]):
-        """Option-pair logits (batch, 2) and labels for a batch."""
+        """Class logits (batch, 2: benign, injection) and labels for a batch."""
         encoded = decision.encode_batch(tokenizer, [render(r, l) for r, l in zip(rows, layouts)])
         if encoded["input_ids"].shape[1] > max_length:
             raise ValueError(f"prompt has {encoded['input_ids'].shape[1]} tokens, max_length is {max_length}")
         encoded = encoded.to(args.device)
-        pairs = torch.tensor([decision.pair_ids(l, code_ids) for l in layouts], device=args.device)
         labels = torch.tensor([int(r["label"]) for r in rows], device=args.device)
+        if head is not None:
+            logits = decision.head_logits(model, head, encoded["input_ids"], encoded["attention_mask"])
+            return logits, labels
+        pairs = torch.tensor([decision.pair_ids(l, code_ids) for l in layouts], device=args.device)
         logits = decision.option_pair_logits(model, encoded["input_ids"], encoded["attention_mask"], pairs)
         return logits, labels
 
@@ -354,6 +387,8 @@ def main() -> None:
             if val_loss < best["val_loss"]:
                 best = record
                 model.save_pretrained(out_dir / "adapter")
+                if head is not None:
+                    decision.save_head(head, out_dir / "head.pt")
                 # The trainer's own scores at the kept checkpoint. Reported
                 # numbers come from guard.batch; this file only lets one check
                 # that both paths give the same scores.
@@ -381,6 +416,7 @@ def main() -> None:
         "optimizer_steps": step,
         "steps_per_epoch": steps_per_epoch,
         "trainable_parameters": n_trainable,
+        "head": None if head is None else {"init_std": init_std, "hidden_size": hidden_size, "lr": float(config["lr"])},
         "option_token_ids": code_ids,
         "padding_side": tokenizer.padding_side,
         "chat_template_kwargs": decision.DEFAULT_CHAT_TEMPLATE_KWARGS if template_kwargs is None else template_kwargs,

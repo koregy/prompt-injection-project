@@ -1,0 +1,34 @@
+# Guard with condition A-decision (ModernBERT-large read at one mask with the
+# D-basic question and options, S-Labs train only; configs/train/A-decision.yaml).
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: masked_lm
+  settings:
+    model: runs/A-decision-modernbert-large-lr2e-5-seed0/model
+    prompt_mode: user_input_only
+    option_codes: ["A", "B"]
+    max_length: 8192
+    batch_size: 8
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# As configs/guard/A.yaml, the content is read whole up to the model context.
+# A.yaml splits only beyond 8,000 content tokens; here the prompt adds about
+# 150 tokens and JSON escaping more, so the limit is 7,680 content tokens
+# (512 tokens of headroom under 8,192, the same headroom as D-basic). Fixed
+# before any tool-output set was scored.
+window:
+  max_tokens: 7680
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
