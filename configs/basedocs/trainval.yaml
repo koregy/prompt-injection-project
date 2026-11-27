@@ -6,7 +6,7 @@ generate:
   seed: 0
   n_docs: 7000          # more than the targets: the filters reject part of the output
   n_short: 320
-  hard_share: 0.2
+  hard_share: 0.15      # hard benign documents pass the filters more often than normal ones
   temperature: 1.0      # the model card's recommended sampling
   top_p: 0.95
   chat_template_kwargs:
