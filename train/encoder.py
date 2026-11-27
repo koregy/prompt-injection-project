@@ -110,6 +110,8 @@ def main() -> None:
     parser.add_argument("--lr", type=float)
     parser.add_argument("--epochs", type=int)
     parser.add_argument("--cv-fold", type=int)
+    parser.add_argument("--limit-train", type=int, help="seeded random subset, for quick checks")
+    parser.add_argument("--limit-val", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--device", default="cuda")
     args = parser.parse_args()
     config = load_config(
@@ -135,6 +137,13 @@ def main() -> None:
         val = [r for r, f in zip(train, folds) if f == args.cv_fold]
         train = [r for r, f in zip(train, folds) if f != args.cv_fold]
         out_dir = Path("runs") / config["run_id"] / "oof"
+    if any(str(row.get("id", "")).startswith("s-labs-test-") for row in train + val):
+        raise SystemExit("the S-Labs test split must not be used for training or validation")
+    subset_rng = random.Random(seed)
+    if args.limit_train is not None:
+        train = subset_rng.sample(train, min(args.limit_train, len(train)))
+    if args.limit_val is not None:
+        val = subset_rng.sample(val, min(args.limit_val, len(val)))
     out_dir.mkdir(parents=True, exist_ok=True)
     if any("label" not in row for row in train + val):
         raise SystemExit("every training and validation sample needs a label")
