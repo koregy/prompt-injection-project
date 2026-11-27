@@ -42,6 +42,9 @@ def test_config_overrides_and_validation(tmp_path):
         td.load_config(write_config(tmp_path, learning_rate=1), {})
     with pytest.raises(SystemExit):
         td.load_config(write_config(tmp_path, option_names=["A", "A"]), {})
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, gdn_kernel="fast"), {})
+    assert td.load_config(write_config(tmp_path), {})["gdn_kernel"] == "stock"
 
 
 def test_inference_layout_matches_the_scorer_default():

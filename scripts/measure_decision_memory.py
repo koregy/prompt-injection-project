@@ -78,6 +78,10 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--memory-limit-gb", type=float, default=23.0,
                         help="allocations beyond this raise an out-of-memory error")
+    parser.add_argument("--gdn-kernel", choices=("stock", "linear_backward"), default="stock",
+                        help="linear_backward: train.gdn_kernel instead of the transformers fallback")
+    parser.add_argument("--skip-plain-above", type=int, default=None,
+                        help="skip the step without gradient checkpointing above this many tokens")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -85,6 +89,11 @@ def main() -> None:
     import torch
     import transformers
     from peft import LoraConfig, get_peft_model
+
+    if args.gdn_kernel == "linear_backward":
+        from train import gdn_kernel
+
+        gdn_kernel.install()
 
     device = "cuda"
     # Under Windows/WSL the driver can spill into shared system memory instead
@@ -158,7 +167,10 @@ def main() -> None:
         row["inference"] = measure(infer)
         model.train()
         lm.gradient_checkpointing_disable()
-        row["train_step"] = measure(train_step)
+        if args.skip_plain_above is not None and n_tokens > args.skip_plain_above:
+            row["train_step"] = {"skipped": True}
+        else:
+            row["train_step"] = measure(train_step)
         lm.gradient_checkpointing_enable()
         row["train_step_grad_ckpt"] = measure(train_step)
         lm.gradient_checkpointing_disable()
@@ -170,6 +182,7 @@ def main() -> None:
         "revision": args.revision,
         "base_model_commit": decision.resolve_commit(args.model, args.revision),
         "prompt_mode": args.prompt_mode,
+        "gdn_kernel": args.gdn_kernel,
         "micro_batch": 1,
         "lora": {"rank": args.lora_rank, "alpha": args.lora_alpha, "targets": args.lora_targets},
         "trainable_parameters": sum(p.numel() for p in trainable),

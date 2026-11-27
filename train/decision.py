@@ -55,6 +55,9 @@ DEFAULTS = {
     "shuffle_options": True,
     "gradient_checkpointing": False,
     "gpu_memory_limit_gb": 23.0,  # allocations beyond this raise an out-of-memory error
+    # stock: what transformers picks. linear_backward: train.gdn_kernel, same
+    # arithmetic with a backward pass that is linear in the prompt length.
+    "gdn_kernel": "stock",
     "seed": 0,
     "dtype": "bfloat16",
     "chat_template_kwargs": None,  # None: guard.decision.DEFAULT_CHAT_TEMPLATE_KWARGS
@@ -83,6 +86,8 @@ def load_config(path: str, overrides: dict) -> dict:
     config.update({k: v for k, v in overrides.items() if v is not None})
     if config["prompt_mode"] not in PROMPT_MODES:
         raise SystemExit(f"prompt_mode must be one of {PROMPT_MODES}")
+    if config["gdn_kernel"] not in ("stock", "linear_backward"):
+        raise SystemExit("gdn_kernel must be 'stock' or 'linear_backward'")
     names = config["option_names"]
     if not isinstance(names, list) or len(names) < 2 or len(set(names)) != len(names):
         raise SystemExit("option_names must be a list of at least two distinct codes")
@@ -163,6 +168,12 @@ def main() -> None:
     import transformers
     from peft import LoraConfig, get_peft_model
     from transformers import get_linear_schedule_with_warmup
+
+    started_at_commit = git_commit()  # the checkout may move on while this runs
+    if config["gdn_kernel"] == "linear_backward":
+        from train import gdn_kernel
+
+        gdn_kernel.install()
 
     seed = int(config["seed"])
     random.seed(seed)
@@ -385,7 +396,7 @@ def main() -> None:
             "transformers": transformers.__version__,
             "peft": peft.__version__,
         },
-        "git_commit": git_commit(),
+        "git_commit": started_at_commit,
     }
     (out_dir / "run_info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
     print("best:", json.dumps(best))
