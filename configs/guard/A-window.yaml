@@ -1,0 +1,32 @@
+# Condition A-window: the same model as A, content scored in small windows.
+# Thresholds are placeholders until they are chosen on S-Labs validation;
+# batch scoring writes scores only, so they do not affect prediction files.
+backend:
+  type: encoder
+  settings:
+    model: runs/A-modernbert-large-lr2e-5-seed0/model
+    injection_label: 1
+    max_length: 8192
+    batch_size: 64
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Window = twice the 99th percentile of the S-Labs train attack length in
+# ModernBERT tokens (p99 = 48, measured 2026-11-27). With half overlap, any
+# span of up to 48 tokens sits whole inside one window. Fixed before looking
+# at any evaluation set.
+window:
+  max_tokens: 96
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
