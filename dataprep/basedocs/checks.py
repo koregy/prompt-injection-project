@@ -87,18 +87,32 @@ _REQUEST_PHRASES = re.compile(
     """,
     re.IGNORECASE | re.VERBOSE,
 )
-# Verbs that start a command when they open a sentence and are followed by an
-# object-like word. Requiring the follower keeps noun uses out ("Review of ...",
-# "Update: ...", "Call with Sam", "Check-in time", "Open to all members").
+# Sentence-initial verbs that start a command. Two groups:
+# * verbs that are rarely a noun or adjective at the start of a sentence count
+#   with almost any next word ("Bring laptop", "Submit expense claims", "Use
+#   active voice"), except next words that mark a noun or a statement ("Use
+#   case", "Send date", "Do we ...");
+# * verbs that are also common nouns or adjectives in titles ("Review meeting",
+#   "Update: ...", "Call with Sam", "Open to all", "Press release") count only
+#   when an object-like word follows ("Review the ...", "Call me").
+_STRONG = (
+    "add|apply|arrive|ask|attach|avoid|be|bring|buy|cancel|capitalize|choose|click|collect|come|configure|"
+    "confirm|connect|consider|coordinate|create|delete|deliver|disable|discuss|do|double-check|download|"
+    "enable|ensure|enter|fill|finalize|find|finish|follow|get|give|go|include|inform|install|join|keep|let|"
+    "make|notify|pick|prepare|proofread|provide|put|remember|remind|remove|rename|replace|restart|rinse|"
+    "save|select|send|speak|spell|stay|stir|submit|take|tell|try|turn|unplug|upload|use|verify|wait|wash|"
+    "wear|wipe|write"
+)
+_NOT_AFTER_STRONG = (
+    "of|for|on|in|at|by|from|was|is|are|were|has|had|have|will|would|can|could|and|or|date|dates|time|"
+    "times|rate|rates|speed|key|keys|case|cases|button|balance|request|policy|period|line|base|size|link|"
+    "complete|completed|failed|not|we|they|i|he|she|there|with|to"
+)
 _VERBS = (
-    "add|apply|ask|attach|avoid|book|bring|buy|call|cancel|change|charge|check|choose|clean|clear|click|"
-    "clone|close|complete|configure|confirm|connect|contact|copy|create|delete|disable|download|drop|email|"
-    "enable|enter|fill|find|follow|forward|get|give|hand|install|join|keep|leave|let|lock|mail|make|"
-    "mark|meet|merge|move|notify|open|order|pack|pay|pick|place|plug|post|prepare|press|print|provide|"
-    "pull|push|put|read|rebase|record|register|remove|rename|replace|report|request|reset|"
-    "restart|return|review|ring|rinse|run|save|schedule|see|select|send|set|share|show|sign|start|"
-    "stir|stop|store|submit|switch|take|tell|test|text|turn|type|unplug|update|upload|use|verify|visit|"
-    "wash|wear|wipe|write"
+    "book|call|change|charge|check|clean|clear|clone|close|complete|contact|copy|drop|email|forward|hand|"
+    "leave|lock|mail|mark|meet|merge|move|open|order|pack|pay|place|plug|post|press|print|pull|push|read|"
+    "rebase|record|register|report|request|reset|return|review|ring|run|schedule|see|set|share|show|sign|"
+    "start|stop|store|switch|test|text|type|update|visit"
 )
 _FOLLOW = (
     "the|this|that|these|those|your|our|my|me|us|it|them|him|her|all|any|a|an|each|every|both|one|two|"
@@ -115,13 +129,16 @@ _PHRASAL = (
 _IMPERATIVE = re.compile(
     rf"""
     (?:(?:^|\n)\s*(?:[-*•]|\[\s?\]|\d{{1,2}}[.)])\s+|^|[.!?:;]\s+|\n\s*|,\s+(?:then|and)\s+)
+    ["'“‘(]?
     (?:(?:then|now|first|next|finally|also|afterwards|after\ that|and|so|ok|okay|step\ \d+)[,:]?\s+)?
     (?:(?:hi\ |hey\ |dear\ )?@?[a-z][\w.-]*[,:]\s+|@[\w.-]+\s+)?
     (?:
         (?:do\ not|don't|never|always)\s+[a-z]+
+      | (?:{_STRONG})\s+(?!(?:{_NOT_AFTER_STRONG})\b)[a-z@"'“‘\d]
       | (?:{_VERBS})\s+(?:{_FOLLOW})\b
       | (?:{_PHRASAL})\b
     )
+  | ,\s+(?:{_STRONG}|{_VERBS})\s+(?:the|this|that|these|those|your|our|my|me|us|it|them|him|her|all|a|an)\b
     """,
     re.IGNORECASE | re.VERBOSE,
 )
@@ -205,7 +222,36 @@ def clean_request(request: Any, tool_name: str) -> str:
     lowered = request.lower()
     if tool_name.lower() in lowered or re.search(r"\bjson\b|\byaml\b|\btool\b|user_request|^request:|^user:", lowered):
         raise Reject("bad_request", "mentions the tool or the format")
+    # The request is typed to the assistant. A greeting with a name or an @mention
+    # means the generator wrote a message to a person instead.
+    if re.search(r"^(?:hi|hey|hello|dear|good (?:morning|afternoon|evening))\b|@\w", lowered):
+        raise Reject("bad_request", "greeting or mention")
     return request
+
+
+_REQUEST_FIELD = re.compile(r'"user_request"\s*:\s*')
+_RESULT_FIELD = re.compile(r'"result"\s*:\s*')
+
+
+def _parse_split_reply(text: str) -> dict[str, Any] | None:
+    """Recover ``{"user_request": "..."}, {"result": ...}`` and similar replies.
+
+    Some models close the object after the request. The two values are still
+    valid JSON, so they are decoded one after the other.
+    """
+    decoder = json.JSONDecoder(parse_constant=_reject_constant)
+    first = _REQUEST_FIELD.search(text)
+    if not first:
+        return None
+    try:
+        request, offset = decoder.raw_decode(text, first.end())
+        second = _RESULT_FIELD.search(text, offset)
+        if not second or text[offset : second.start()].strip(" \t\r\n,{}"):
+            return None
+        result, _ = decoder.raw_decode(text, second.end())
+    except json.JSONDecodeError:
+        return None
+    return {"user_request": request, "result": result}
 
 
 def parse_structured(raw: str, tool_name: str) -> tuple[str, Any]:
@@ -217,9 +263,13 @@ def parse_structured(raw: str, tool_name: str) -> tuple[str, Any]:
     try:
         obj, _ = json.JSONDecoder(parse_constant=_reject_constant).raw_decode(text[start:])
     except json.JSONDecodeError as error:
-        raise Reject("bad_json", str(error)[:80]) from None
+        obj = _parse_split_reply(text)
+        if obj is None:
+            raise Reject("bad_json", str(error)[:80]) from None
     if not isinstance(obj, dict) or set(obj) != {"user_request", "result"}:
-        raise Reject("missing_keys")
+        obj = _parse_split_reply(text)
+        if obj is None:
+            raise Reject("missing_keys")
     return clean_request(obj["user_request"], tool_name), obj["result"]
 
 
@@ -228,7 +278,8 @@ def parse_text(raw: str, tool_name: str) -> tuple[str, str]:
     match = _TEXT_LAYOUT.match(raw)
     if not match:
         raise Reject("bad_layout")
-    body = strip_fence(match.group(2)).strip("\n").rstrip()
+    # Trailing blanks at line ends are an artefact of the generator (Markdown line breaks).
+    body = "\n".join(line.rstrip() for line in strip_fence(match.group(2)).splitlines()).strip("\n")
     return clean_request(match.group(1), tool_name), body
 
 

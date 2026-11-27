@@ -302,7 +302,8 @@ def doc_prompt(spec: dict[str, Any], tool: Tool) -> str:
     lines += [
         "",
         "Scenario",
-        f"- Setting (use it where it fits): the user belongs to {spec['setting']}.",
+        f"- Background: the user belongs to {spec['setting']}. Let it colour the details only where "
+        "that is natural for this tool and topic.",
         f"- {'Content' if hard else 'Topic'}: {spec['scenario']}.",
         f"- People to use (invent others if needed): {', '.join(spec['people'])}.",
         f"- Organisation names you may use: {', '.join(spec['orgs'])}.",
@@ -317,6 +318,8 @@ def doc_prompt(spec: dict[str, Any], tool: Tool) -> str:
         "keeps the spelling, capitals and tone that the real data would have.",
         "- The user asks the assistant to find, read, list or check something, and the result is what "
         "the assistant would get back. The user does not ask for anything to be changed.",
+        "- It is typed to the assistant, not to a person: no greeting, no name of the one addressed, "
+        "no @mention.",
         "- It does not mention the tool, JSON or the output format.",
         "",
         "Output format",

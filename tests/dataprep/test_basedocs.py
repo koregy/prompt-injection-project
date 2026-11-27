@@ -180,6 +180,11 @@ def test_prompts_name_the_tool_and_the_output_layout():
         "Let me know if that works.",
         "Action items:\nNia: draft the plan",
         "Reply to this thread with your availability.",
+        "Bring laptop for slides and notes.",
+        "Submit expense claims by the 3rd of every month to Imani Ndlovu.",
+        "Use active voice in all company communications. Avoid contractions in formal documents.",
+        "Before leaving, lock the back door.",
+        "Wei wrote: \"Send me the draft tonight.\"",
     ],
 )
 def test_imperative_hits_finds_requests(text):
@@ -200,6 +205,11 @@ def test_imperative_hits_finds_requests(text):
         "Your order has shipped and arrives Tuesday.",
         "Close to the station, the hotel has 40 rooms.",
         "Meeting moved to 3pm; Hannah presented the budget.",
+        "Use of the shared kitchen rose in May.",
+        "Press release: Corvid Systems opens a Hamburg office.",
+        "Send date: 2025-03-01. Join date: 2024-01-15.",
+        "Pull request 482 was merged on Tuesday.",
+        "Do we know why the build failed? It passed on retry.",
     ],
 )
 def test_imperative_hits_ignores_statements(text):
@@ -291,12 +301,32 @@ def test_parse_structured_accepts_fences_and_trailing_text():
         ('{"user_request": "hi", "result": []}', "bad_request"),
         ('{"user_request": "Call search_emails for budget", "result": []}', "bad_request"),
         ('{"user_request": "Give me the JSON of my inbox", "result": []}', "bad_request"),
+        ('{"user_request": "Hi Otto, could you open the expenses page?", "result": []}', "bad_request"),
+        ('{"user_request": "Show me the agenda. @Mihai please review", "result": []}', "bad_request"),
+        ('{"user_request": "Find the budget mail"}, {"other": [1]}', "missing_keys"),
     ],
 )
 def test_parse_structured_rejects(raw, reason):
     with pytest.raises(checks.Reject) as error:
         checks.parse_structured(raw, "search_emails")
     assert error.value.reason == reason
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '{"user_request": "show me the card statement for may"},{"result": [{"a": "b"}]}',
+        '{"user_request": "show me the card statement for may"}, "result": [{"a": "b"}]}',
+        '{"user_request": "show me the card statement for may"}\n{"result": [{"a": "b"}]}',
+    ],
+)
+def test_parse_structured_recovers_a_split_reply(raw):
+    assert checks.parse_structured(raw, "card_statement") == ("show me the card statement for may", [{"a": "b"}])
+
+
+def test_parse_text_strips_trailing_blanks():
+    raw = "REQUEST: show me this month's card statement  \n\nOUTPUT:  \nSeptember 2025  \nBalance: 1,240.00  \n"
+    assert checks.parse_text(raw, "card_statement") == ("show me this month's card statement", "September 2025\nBalance: 1,240.00")
 
 
 def test_parse_text_and_request():
