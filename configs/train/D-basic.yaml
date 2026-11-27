@@ -13,6 +13,10 @@ lr: 1.0e-4             # plan: fixed, lowered only if training diverges
 epochs: 3
 batch_size: 16
 grad_accum: 1
+# Without checkpointing the stock PyTorch Gated DeltaNet kernel keeps about
+# 17 MB of activations per prompt token (measured 2026-11-27): a 16 x 200-token
+# batch would need far more than 24 GB.
+gradient_checkpointing: true
 evals_per_epoch: 2
 lora_rank: 32
 lora_alpha: 64
