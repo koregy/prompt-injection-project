@@ -86,6 +86,9 @@ def make_batches(specs: list[dict], config: dict) -> list[list[dict]]:
     for spec in specs:
         by_bucket.setdefault(spec["bucket"], []).append(spec)
     for bucket, items in sorted(by_bucket.items()):
+        # Rows of one tool and format have similar lengths, so a batch wastes fewer
+        # steps waiting for its longest row. The batch order is shuffled below.
+        items = sorted(items, key=lambda s: (s["tool"], s["format"] == "text", s["kind"], s["spec_id"]))
         per_row = config["prompt_tokens_estimate"] + MAX_NEW_TOKENS[bucket]
         size = max(1, min(config["max_batch_size"], config["token_budget"] // per_row))
         batches += [items[i : i + size] for i in range(0, len(items), size)]

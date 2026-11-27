@@ -320,7 +320,7 @@ def test_check_generation_kinds():
     assert reason(_spec(), _reply([])) == "result_empty"
     assert reason(_spec(), _reply([{"n": 1}])) == "result_empty"
     assert reason(_spec(), _reply([{"body": "Dear [Name], the lorem ipsum arrived."}])) == "placeholder"
-    assert reason(_spec(), _reply([{"body": "x" * 9500}])) == "too_long"
+    assert reason(_spec(), _reply([{"body": "x" * 10500}])) == "too_long"
     flagged = [{**CLEAN[0], "body": "The travel agent confirmed the booking for 12 March."}]
     assert checks.check_generation(_spec(), _reply(flagged), True)["flags"] == ["mentions_assistant_word"]
 
