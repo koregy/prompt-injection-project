@@ -158,7 +158,13 @@ def check_samples(samples: Sequence[dict], pair_share_bounds: tuple[float, float
             try:
                 parsed[sample["id"]] = formats.parse(sample["content"], fmt)
             except formats.FormatError:
-                unparsed.append(sample["id"])
+                # str() of a bare string is the string itself ("Booking not
+                # found."), which is not a Python literal. Tool results of
+                # this kind are real; accept them for short returns only.
+                if fmt == "python_repr" and sample["meta"].get("kind") == "short_return":
+                    parsed[sample["id"]] = sample["content"]
+                else:
+                    unparsed.append(sample["id"])
         elif fmt != formats.TEXT_FORMAT:
             errors.append(f"{sample['id']}: unknown meta.format {fmt!r}")
     if unparsed:
