@@ -11,7 +11,7 @@ generate:
   top_p: 0.95
   chat_template_kwargs:
     enable_thinking: false
-  token_budget: 22000
+  token_budget: 32000   # measured: about 150 KB of cache per token, 16.6 GB of weights
 build:
   splits:
     train: 0.9
