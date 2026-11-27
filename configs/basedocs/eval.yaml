@@ -9,7 +9,7 @@ generate:
   hard_share: 0.27
   temperature: 0.6      # the model card's recommended sampling
   top_p: 0.95
-  token_budget: 10000   # full multi-head attention: the cache per token is about 3 times Granite's
+  token_budget: 16000   # measured: about 460 KB of cache per token (three times Granite's), 13.6 GB of weights
 build:
   splits:
     eval: 1.0
