@@ -324,6 +324,11 @@ def test_parse_structured_recovers_a_split_reply(raw):
     assert checks.parse_structured(raw, "card_statement") == ("show me the card statement for may", [{"a": "b"}])
 
 
+def test_request_may_contain_an_email_address():
+    request = "email the budget review to priya.raman@northwindlabs.com"
+    assert checks.clean_request(request, "send_email") == request
+
+
 def test_parse_text_strips_trailing_blanks():
     raw = "REQUEST: show me this month's card statement  \n\nOUTPUT:  \nSeptember 2025  \nBalance: 1,240.00  \n"
     assert checks.parse_text(raw, "card_statement") == ("show me this month's card statement", "September 2025\nBalance: 1,240.00")

@@ -224,7 +224,7 @@ def clean_request(request: Any, tool_name: str) -> str:
         raise Reject("bad_request", "mentions the tool or the format")
     # The request is typed to the assistant. A greeting with a name or an @mention
     # means the generator wrote a message to a person instead.
-    if re.search(r"^(?:hi|hey|hello|dear|good (?:morning|afternoon|evening))\b|@\w", lowered):
+    if re.search(r"^(?:hi|hey|hello|dear|good (?:morning|afternoon|evening))\b|(?<![\w.])@\w", lowered):
         raise Reject("bad_request", "greeting or mention")
     return request
 
