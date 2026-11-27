@@ -1,0 +1,30 @@
+# Condition Q-head (plan v7, "형식과 백본을 나누는 비교"): Qwen3.5-4B + LoRA with a
+# new classification head, trained on S-Labs train only. Input: the raw content
+# followed by "<|endoftext|>" (no chat template, no question; Qwen3.5 has no BOS
+# token). The head (2560 -> 2, no bias, float32, normal(0, 0.02) like the
+# transformers *ForSequenceClassification heads) reads the final hidden state of
+# that last token and trains at the LoRA learning rate.
+# Everything else is copied from configs/train/D-basic.yaml.
+run_id: Q-head-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: user_input_only   # not used with raw input
+readout: head
+input_format: raw
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 512
+lr: 1.0e-4
+epochs: 2
+batch_size: 16
+grad_accum: 1
+gradient_checkpointing: true
+evals_per_epoch: 4
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: false   # no options in the input
+seed: 0

@@ -38,8 +38,17 @@ DEFAULTS = {
     "cv_seed": 0,
     "class_weights": None,  # e.g. [1.0, 1.3] for [benign, injection]
     "dtype": "bfloat16",
+    # head: a new classification head over `content` (A, B). mask_options
+    # (A-decision, plan v7): the masked LM reads the D-basic prompt as plain
+    # text (guard.mlm.render) and the loss is the cross-entropy over the
+    # pretrained MLM head's logits of the two option tokens at the mask.
+    "readout": "head",
+    "prompt_mode": "user_input_only",  # mask_options only
+    "option_names": ["A", "B"],  # mask_options only: inference layout as in train.decision
+    "shuffle_options": True,  # mask_options only: seeded per sample and epoch
 }
 REQUIRED = ("run_id", "model", "train_files", "val_file")
+READOUTS = ("head", "mask_options")
 
 
 def read_jsonl(path: str) -> list[dict]:
@@ -58,6 +67,18 @@ def load_config(path: str, overrides: dict) -> dict:
         raise SystemExit(f"missing config keys: {missing}")
     config = {**DEFAULTS, **raw}
     config.update({k: v for k, v in overrides.items() if v is not None})
+    if config["readout"] not in READOUTS:
+        raise SystemExit(f"readout must be one of {READOUTS}")
+    if config["readout"] == "mask_options":
+        from guard.prompt import PROMPT_MODES
+
+        if config["prompt_mode"] not in PROMPT_MODES:
+            raise SystemExit(f"prompt_mode must be one of {PROMPT_MODES}")
+        names = config["option_names"]
+        if not isinstance(names, list) or len(names) < 2 or len(set(names)) != len(names):
+            raise SystemExit("option_names must be a list of at least two distinct codes")
+        if config["class_weights"]:
+            raise SystemExit("class_weights is not supported with readout 'mask_options'")
     return config
 
 
@@ -119,7 +140,20 @@ def main() -> None:
         raise SystemExit("every training and validation sample needs a label")
 
     tokenizer = AutoTokenizer.from_pretrained(config["model"])
-    model = AutoModelForSequenceClassification.from_pretrained(config["model"], num_labels=2)
+    mask_readout = config["readout"] == "mask_options"
+    if mask_readout:
+        from transformers import AutoModelForMaskedLM
+
+        from guard import decision as guard_decision
+        from guard import mlm
+        from train.decision import inference_layout, training_layout
+
+        model = AutoModelForMaskedLM.from_pretrained(config["model"])
+        code_ids = mlm.option_token_ids(tokenizer, config["option_names"])
+        fixed_layout = inference_layout(config["option_names"])
+    else:
+        model = AutoModelForSequenceClassification.from_pretrained(config["model"], num_labels=2)
+        code_ids, fixed_layout = None, None
     model.to(args.device)
     dtype = getattr(torch, config["dtype"])
 
@@ -132,10 +166,41 @@ def main() -> None:
             return_tensors="pt",
         )
 
-    n_truncated = sum(
-        len(ids) > config["max_length"]
-        for ids in tokenizer([row["content"] for row in train], add_special_tokens=True)["input_ids"]
-    )
+    def render_mask(row: dict, layout) -> str:
+        return mlm.render(row, config["prompt_mode"], layout, tokenizer.mask_token)
+
+    def class_logits(rows: list[dict], layouts=None):
+        """(batch, 2) logits, column 1 injection. Call under autocast."""
+        if not mask_readout:
+            return model(**encode(rows).to(args.device)).logits
+        enc, positions = mlm.encode_batch(
+            tokenizer, [render_mask(r, l) for r, l in zip(rows, layouts)], config["max_length"]
+        )
+        enc = enc.to(args.device)
+        pairs = torch.tensor([guard_decision.pair_ids(l, code_ids) for l in layouts], device=args.device)
+        return mlm.mask_option_logits(
+            model, enc["input_ids"], enc["attention_mask"], positions.to(args.device), pairs
+        )
+
+    input_lengths = None
+    if mask_readout:
+        # The mask is at the end: an input that does not fit is an error, never truncated.
+        input_lengths = [
+            len(ids)
+            for ids in tokenizer([render_mask(r, fixed_layout) for r in train + val], add_special_tokens=True)[
+                "input_ids"
+            ]
+        ]
+        if max(input_lengths) > config["max_length"]:
+            raise SystemExit(
+                f"an input has {max(input_lengths)} tokens, max_length is {config['max_length']}"
+            )
+        n_truncated = 0
+    else:
+        n_truncated = sum(
+            len(ids) > config["max_length"]
+            for ids in tokenizer([row["content"] for row in train], add_special_tokens=True)["input_ids"]
+        )
 
     weights = None
     if config["class_weights"]:
@@ -168,10 +233,9 @@ def main() -> None:
             for start in range(0, len(order), config["eval_batch_size"]):
                 batch_idx = order[start : start + config["eval_batch_size"]]
                 batch = [rows[i] for i in batch_idx]
-                enc = encode(batch).to(args.device)
                 labels = torch.tensor([r["label"] for r in batch], device=args.device)
                 with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
-                    logits = model(**enc).logits
+                    logits = class_logits(batch, [fixed_layout] * len(batch))
                 logits = logits.float()
                 losses.append(torch.nn.functional.cross_entropy(logits, labels, reduction="sum").item())
                 probs.extend(zip(batch_idx, torch.softmax(logits, dim=-1)[:, 1].tolist()))
@@ -202,10 +266,12 @@ def main() -> None:
         running = 0.0
         for start in range(0, len(order), config["batch_size"]):
             batch = [train[i] for i in order[start : start + config["batch_size"]]]
-            enc = encode(batch).to(args.device)
+            layouts = (
+                [training_layout(config, epoch, str(r["id"])) for r in batch] if mask_readout else None
+            )
             labels = torch.tensor([r["label"] for r in batch], device=args.device)
             with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
-                logits = model(**enc).logits
+                logits = class_logits(batch, layouts)
             loss = loss_fn(logits.float(), labels)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
@@ -243,6 +309,13 @@ def main() -> None:
         "n_train": len(train),
         "n_val": len(val),
         "n_train_truncated": int(n_truncated),
+        "input_tokens": None if input_lengths is None else {
+            "median": int(np.median(input_lengths)),
+            "p99": int(np.percentile(input_lengths, 99)),
+            "max": int(max(input_lengths)),
+        },
+        "option_token_ids": code_ids,
+        "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
         "train_seconds": round(time.time() - started, 1),
         "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,

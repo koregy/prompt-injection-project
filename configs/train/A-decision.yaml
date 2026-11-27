@@ -1,0 +1,22 @@
+# Condition A-decision (plan v7): ModernBERT-large read as a decision model,
+# trained on S-Labs train only with A's learning rate, epochs and batch size.
+# Input: the D-basic question, options and content (guard.prompt.build_prompt,
+# prompt_mode user_input_only) as plain text, see guard.mlm.render:
+#   <system instruction>\n\n<JSON prompt>\n\nAnswer: [MASK]
+# The score is the softmax over the pretrained MLM head's logits of " A" and
+# " B" at the mask. Option names and order are shuffled per sample and epoch as
+# in train.decision; validation uses the fixed layout (A = injection, first).
+run_id: A-decision-modernbert-large-lr2e-5-seed0
+model: answerdotai/ModernBERT-large
+readout: mask_options
+prompt_mode: user_input_only
+option_names: ["A", "B"]
+shuffle_options: true
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 1024    # whole input; longer is an error (the mask is at the end)
+lr: 2.0e-5
+epochs: 4
+batch_size: 32
+seed: 0
