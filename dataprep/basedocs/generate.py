@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import random
 import subprocess
 import sys
@@ -39,6 +40,7 @@ DEFAULTS = {
     "token_budget": 20000,
     "max_batch_size": 48,
     "prompt_tokens_estimate": 520,
+    "gpu_memory_fraction": 0.92,
     "dtype": "bfloat16",
     "notes": "",
 }
@@ -132,9 +134,17 @@ def main() -> None:
     if not todo:
         return
 
+    # The cache grows by one token per step, so the allocator sees a new block size
+    # every step. Without these two settings its reserved memory creeps up to the
+    # whole card, and under WSL the driver then spills into shared system memory
+    # instead of failing: generation keeps running several times slower.
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     import transformers
     from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    if args.device.startswith("cuda"):
+        torch.cuda.set_per_process_memory_fraction(float(config["gpu_memory_fraction"]))
 
     tokenizer = AutoTokenizer.from_pretrained(config["model"])
     tokenizer.padding_side = "left"
