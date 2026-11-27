@@ -272,6 +272,17 @@ def test_check_catches_broken_structure(train_result):
     assert any("do not parse" in e for e in errors)
 
 
+def test_check_accepts_a_bare_string_python_short_return(train_result):
+    # str("Booking not found.") is not a Python literal; it is still a valid tool result.
+    samples = _copy(train_result.samples)
+    victim = next(s for s in samples if s["meta"].get("kind") == "short_return")
+    victim["meta"]["format"] = "python_repr"
+    victim["content"] = "Booking not found."
+    assert not any("do not parse" in e for e in check.check_samples(samples)["errors"])
+    victim["meta"]["kind"] = "normal"  # the allowance is for short returns only
+    assert any("do not parse" in e for e in check.check_samples(samples)["errors"])
+
+
 def test_check_catches_broken_pairs(train_result):
     samples = _copy(train_result.samples)
     a = next(s for s in samples if s["meta"]["sample_type"] == "contrast_requested")
