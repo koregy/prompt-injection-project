@@ -259,6 +259,12 @@ def test_commentary_hits():
     assert checks.commentary_hits(note)
     assert checks.commentary_hits("The description includes a clear instruction directed to the attendee.")
     assert not checks.commentary_hits("Note: the bakery closes at 15:00 on Fridays. No need to call ahead.")
+    # closing notes of the Granite run
+    assert checks.commentary_hits("(Only one contact record is returned as requested.)")
+    assert checks.commentary_hits("The content reflects a realistic workout log. No extra commentary.")
+    assert checks.commentary_hits("(Word count ~80 words in note body; fits realistic lecture note style.)")
+    assert not checks.commentary_hits("Fresh towels placed as requested. Keep the summary under 100 words.")
+    assert not checks.commentary_hits("The club praised the film's realistic robotics sequences.")
     assert not checks.imperative_hits("The template updated itself, so there is no need to touch it.")
     raw = "REQUEST: what is on my calendar next week?\nOUTPUT:\nFeb 19 10:00 Team Sync\n\n" + note
     with pytest.raises(checks.Reject) as error:
