@@ -10,4 +10,4 @@ uv run python -I scripts/sample_split.py data/processed/s-labs/validation.jsonl 
 CUDA_VISIBLE_DEVICES=$gpu uv run python -m guard.batch --config configs/guard/judge-sanity.yaml \
   --input "$subset" --run-id $run
 uv run python -m eval.score --data "$subset" --preds runs/$run/preds/s-labs-val400__validation.jsonl \
-  --out runs/$run/report__s-labs-val400__validation.json
+  --out runs/$run/reports/s-labs-val400__validation.json
