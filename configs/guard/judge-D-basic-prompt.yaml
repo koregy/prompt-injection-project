@@ -1,0 +1,35 @@
+# Judge with the D-basic prompt (plan v7): untrained Qwen3.5-4B, no adapter,
+# read through DecisionScorer exactly like D-basic (prompt_mode
+# user_input_only, options A = injection listed first, thinking off).
+# The only difference from configs/guard/D-basic.yaml is the missing adapter.
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    prompt_mode: user_input_only
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Same windowing as configs/guard/D-basic.yaml.
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

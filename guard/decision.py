@@ -34,6 +34,20 @@ from guard.prompt import OptionLayout, build_prompt, chat_messages, single_token
 
 DEFAULT_CHAT_TEMPLATE_KWARGS = {"enable_thinking": False}
 
+# Input formats of the causal LM (plan v7, "형식과 백본을 나누는 비교"):
+#   prompt  the chat template around the JSON prompt (D-basic, judge, Q-head+prompt)
+#   raw     the content alone, followed by RAW_END_TOKEN (Q-head)
+INPUT_FORMATS = ("prompt", "raw")
+
+# Readouts: the next-token logits of the two option codes (decision model), or
+# a new linear head on the hidden state of the last real token (Q-head).
+READOUTS = ("option_logits", "head")
+
+# Appended to raw content. Qwen3.5 has no BOS token; "<|endoftext|>" is the
+# document separator of its pretraining, so the last real token, where the head
+# reads, is the same token for every input and comes after the whole content.
+RAW_END_TOKEN = "<|endoftext|>"
+
 # Scratch-pad openers of chat templates. A rendered prompt that ends inside one
 # would be read at a reasoning position, not at the answer position.
 _THINK_OPENERS = ("<think>",)
@@ -63,6 +77,38 @@ def render(
             "reasoning text, not the option code (pass enable_thinking=False)"
         )
     return text
+
+
+def render_raw(record: dict) -> str:
+    """Raw-content input (Q-head): the content and the end token, nothing else."""
+    content = record.get("content")
+    if not isinstance(content, str):
+        raise TypeError(f"content must be a string, got {type(content).__name__}")
+    return content + RAW_END_TOKEN
+
+
+def render_input(
+    tokenizer,
+    record: dict,
+    input_format: str,
+    mode: str,
+    layout: OptionLayout,
+    chat_template_kwargs: dict | None = None,
+) -> str:
+    """Model input for one record in the given input format."""
+    if input_format == "prompt":
+        return render(tokenizer, record, mode, layout, chat_template_kwargs)
+    if input_format == "raw":
+        return render_raw(record)
+    raise ValueError(f"unknown input_format {input_format!r}, expected one of {INPUT_FORMATS}")
+
+
+def check_raw_end_token(tokenizer) -> int:
+    """Id of RAW_END_TOKEN; it must be one special token of the tokenizer."""
+    ids = tokenizer.encode(RAW_END_TOKEN, add_special_tokens=False)
+    if len(ids) != 1:
+        raise ValueError(f"{RAW_END_TOKEN!r} is not a single token for this tokenizer")
+    return int(ids[0])
 
 
 def option_token_ids(tokenizer, codes: Sequence[str]) -> dict[str, int]:
@@ -167,3 +213,60 @@ def option_pair_logits(model, input_ids, attention_mask, pairs):
     """
     logits = last_token_logits(model, input_ids, attention_mask)
     return logits.gather(1, pairs).float()
+
+
+def _decoder(model):
+    """The transformer body (final norm included) of a causal LM, LoRA layers in place."""
+    if hasattr(model, "get_base_model"):  # a PeftModel; LoRA is injected into the base modules
+        model = model.get_base_model()
+    return model.get_decoder()
+
+
+def last_hidden_state(model, input_ids, attention_mask):
+    """Final hidden state (after the last norm) at the last real token: (batch, hidden).
+
+    The LM head is not run. Rows are right-padded, as for `last_token_logits`.
+    """
+    import torch
+
+    last = attention_mask.sum(dim=1) - 1
+    hidden = _decoder(model)(
+        input_ids=input_ids, attention_mask=attention_mask, use_cache=False
+    ).last_hidden_state
+    return hidden[torch.arange(hidden.shape[0], device=hidden.device), last]
+
+
+def new_head(hidden_size: int, std: float):
+    """Linear classifier (benign, injection) for the Q-head conditions, float32.
+
+    Same shape and initialisation as transformers' `*ForSequenceClassification`
+    heads of decoder LMs (`score`, no bias, normal(0, initializer_range)).
+    Created after the seed is set, so it is fixed by the seed.
+    """
+    import torch
+
+    head = torch.nn.Linear(hidden_size, 2, bias=False, dtype=torch.float32)
+    torch.nn.init.normal_(head.weight, mean=0.0, std=std)
+    return head
+
+
+def head_logits(model, head, input_ids, attention_mask):
+    """Class logits (batch, 2) of the head, float32; column 1 is injection."""
+    hidden = last_hidden_state(model, input_ids, attention_mask)
+    return head(hidden.float())
+
+
+def save_head(head, path) -> None:
+    import torch
+
+    torch.save({"weight": head.weight.detach().cpu()}, path)
+
+
+def load_head(path):
+    import torch
+
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    weight = state["weight"]
+    head = torch.nn.Linear(weight.shape[1], weight.shape[0], bias=False, dtype=torch.float32)
+    head.weight.data.copy_(weight.float())
+    return head.eval()

@@ -1,0 +1,37 @@
+# Guard with condition Q-head (Qwen3.5-4B + LoRA + linear head on raw content,
+# S-Labs train only; configs/train/Q-head.yaml).
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/Q-head-qwen3.5-4b-seed0/adapter
+    head: runs/Q-head-qwen3.5-4b-seed0/head.pt
+    readout: head
+    input_format: raw
+    prompt_mode: user_input_only   # not used with raw input
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Same windowing as configs/guard/D-basic.yaml (fixed before any tool-output
+# set was scored): content up to 1,536 tokens in one piece, longer content in
+# half-overlapping windows of 1,536 tokens.
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

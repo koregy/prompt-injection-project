@@ -1,0 +1,37 @@
+# Guard with condition A-decision (ModernBERT-large read at one mask with the
+# D-basic question and options, S-Labs train only; configs/train/A-decision.yaml).
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: masked_lm
+  settings:
+    model: runs/A-decision-modernbert-large-lr2e-5-seed0/model
+    prompt_mode: user_input_only
+    option_codes: ["A", "B"]
+    max_length: 8192
+    batch_size: 8
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# As configs/guard/A.yaml, the content is read whole up to the model context.
+# A.yaml splits only beyond 8,000 content tokens; here the prompt adds about
+# 165 tokens and JSON escaping more. The limit is 6,144 content tokens, the
+# same window-to-max_length ratio as D-basic (1,536 / 2,048).
+# Fix (2026-11-28): the first setting, 7,680, was a bug: 15 AgentDojo rows had
+# windows that grew to 9,136 tokens after JSON escaping and failed. Found from
+# the batch error, before any AgentDojo score existed. Rows of at most 6,144
+# content tokens (all of the S-Labs insertion set) are scored the same way.
+window:
+  max_tokens: 6144
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

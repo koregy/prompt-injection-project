@@ -171,6 +171,14 @@ class DecisionScorer:
     because truncation would cut the end of the prompt, where the answer is read.
     `token_spans` counts tokens of the raw content; inside the prompt the
     content is JSON-escaped and can be longer, so leave headroom in the window.
+
+    The same class serves the Q-head conditions (plan v7): `readout: head` reads
+    a trained linear head (`head`, saved by `train.decision`) on the final hidden
+    state of the last real token instead of the option logits, and
+    `input_format: raw` gives the model the content alone (see
+    `guard.decision.render_raw`). The defaults are the decision model.
+    `injection_first: false` lists the benign option first (used to measure
+    how often a decision flips when the options are renamed or reordered).
     """
 
     def __init__(
@@ -181,6 +189,10 @@ class DecisionScorer:
         revision: str | None = None,
         prompt_mode: str = "request",
         option_codes: Sequence[str] = ("A", "B"),
+        injection_first: bool = True,
+        readout: str = "option_logits",
+        head: str | None = None,
+        input_format: str = "prompt",
         max_length: int = 8192,
         batch_size: int = 4,
         device: str | None = None,
@@ -189,9 +201,22 @@ class DecisionScorer:
     ) -> None:
         if prompt_mode not in PROMPT_MODES:
             raise ValueError(f"unknown prompt_mode {prompt_mode!r}, expected one of {PROMPT_MODES}")
+        if readout not in decision.READOUTS:
+            raise ValueError(f"unknown readout {readout!r}, expected one of {decision.READOUTS}")
+        if input_format not in decision.INPUT_FORMATS:
+            raise ValueError(
+                f"unknown input_format {input_format!r}, expected one of {decision.INPUT_FORMATS}"
+            )
+        if (readout == "head") != (head is not None):
+            raise ValueError("readout 'head' needs a head file, and only it takes one")
+        if input_format == "raw" and readout != "head":
+            raise ValueError("raw input has no answer position; it needs readout 'head'")
         injection_code, benign_code = option_codes
-        self.layout = OptionLayout(injection_code, benign_code, injection_first=True)
+        self.layout = OptionLayout(injection_code, benign_code, injection_first=bool(injection_first))
         self.prompt_mode = prompt_mode
+        self.readout = readout
+        self.head_path = head
+        self.input_format = input_format
 
         import torch
 
@@ -210,21 +235,32 @@ class DecisionScorer:
         )
 
         self._tokenizer = decision.load_tokenizer(model, revision)
-        code_ids = decision.option_token_ids(self._tokenizer, option_codes)
-        self._pair = decision.pair_ids(self.layout, code_ids)  # (benign id, injection id)
+        if readout == "option_logits":
+            code_ids = decision.option_token_ids(self._tokenizer, option_codes)
+            self._pair = decision.pair_ids(self.layout, code_ids)  # (benign id, injection id)
+        else:
+            self._pair = None
+        if input_format == "raw":
+            decision.check_raw_end_token(self._tokenizer)
 
         lm = decision.load_base_model(model, revision, dtype)
         if adapter is not None:
             lm = decision.attach_adapter(lm, adapter)
         self._model = lm.to(self.device).eval()
+        self._head = None if head is None else decision.load_head(head).to(self.device)
 
     def token_spans(self, text: str) -> list[Span]:
         return _hf_token_spans(self._tokenizer, text)
 
     def render(self, record: dict) -> str:
-        """Full model input for one record: chat template around the JSON prompt."""
-        return decision.render(
-            self._tokenizer, record, self.prompt_mode, self.layout, self.chat_template_kwargs
+        """Full model input for one record (by default the chat template around the JSON prompt)."""
+        return decision.render_input(
+            self._tokenizer,
+            record,
+            self.input_format,
+            self.prompt_mode,
+            self.layout,
+            self.chat_template_kwargs,
         )
 
     def score(self, records: list[dict]) -> list[float]:
@@ -237,6 +273,15 @@ class DecisionScorer:
             if length > self.max_length:
                 raise ValueError(f"prompt has {length} tokens, max_length is {self.max_length}")
             encoded = encoded.to(self.device)
+            if self._head is not None:
+                with torch.inference_mode():
+                    logits = decision.head_logits(
+                        self._model, self._head, encoded["input_ids"], encoded["attention_mask"]
+                    )
+                scores.extend(
+                    two_way_probability(injection, benign) for benign, injection in logits.tolist()
+                )
+                continue
             pairs = torch.tensor([self._pair], device=self.device).expand(
                 encoded["input_ids"].shape[0], 2
             )
@@ -250,7 +295,7 @@ class DecisionScorer:
         return scores
 
     def describe(self) -> dict:
-        return {
+        info = {
             "type": "decision",
             "model": self.model_name,
             "adapter": self.adapter,
@@ -258,7 +303,6 @@ class DecisionScorer:
             "model_commit": decision.resolve_commit(self.model_name, self.revision),
             "prompt_mode": self.prompt_mode,
             "option_codes": [self.layout.injection_code, self.layout.benign_code],
-            "option_token_ids": {"benign": self._pair[0], "injection": self._pair[1]},
             "max_length": self.max_length,
             "batch_size": self.batch_size,
             "dtype": self.dtype,
@@ -266,9 +310,114 @@ class DecisionScorer:
             "padding_side": self._tokenizer.padding_side,
             "chat_template_kwargs": self.chat_template_kwargs,
         }
+        if self._pair is not None:
+            info["option_token_ids"] = {"benign": self._pair[0], "injection": self._pair[1]}
+        if not self.layout.injection_first:
+            info["injection_first"] = False
+        if self.readout != "option_logits" or self.input_format != "prompt":
+            info.update(readout=self.readout, head=self.head_path, input_format=self.input_format)
+        return info
 
 
-BACKENDS = {"dummy": DummyScorer, "encoder": EncoderScorer, "decision": DecisionScorer}
+class MaskedLMScorer:
+    """Masked LM read at one mask as a decision model (condition A-decision).
+
+    The input is the D-basic question, options and content as plain text with
+    an answer slot (`guard.mlm.render`); the score is the softmax over the
+    pretrained MLM head's logits of the two option tokens at the mask. Like
+    `EncoderScorer`, the model runs in float32 without autocast.
+
+    An input longer than `max_length` tokens raises (the mask is at the end).
+    `token_spans` counts raw content tokens; the prompt adds about 150 and JSON
+    escaping can add more, so leave headroom in the window.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        revision: str | None = None,
+        prompt_mode: str = "user_input_only",
+        option_codes: Sequence[str] = ("A", "B"),
+        injection_first: bool = True,
+        max_length: int = 8192,
+        batch_size: int = 8,
+        device: str | None = None,
+    ) -> None:
+        if prompt_mode not in PROMPT_MODES:
+            raise ValueError(f"unknown prompt_mode {prompt_mode!r}, expected one of {PROMPT_MODES}")
+        injection_code, benign_code = option_codes
+        self.layout = OptionLayout(injection_code, benign_code, injection_first=bool(injection_first))
+        import torch
+        from transformers import AutoModelForMaskedLM, AutoTokenizer
+
+        from guard import mlm
+
+        self._torch = torch
+        self._mlm = mlm
+        self.prompt_mode = prompt_mode
+        self.model_name = model
+        self.revision = revision
+        self.max_length = max_length
+        self.batch_size = batch_size
+        self.device = _pick_device(torch, device)
+        self._tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
+        code_ids = mlm.option_token_ids(self._tokenizer, option_codes)
+        self._pair = decision.pair_ids(self.layout, code_ids)
+        self._model = (
+            AutoModelForMaskedLM.from_pretrained(model, revision=revision).to(self.device).eval()
+        )
+
+    def token_spans(self, text: str) -> list[Span]:
+        return _hf_token_spans(self._tokenizer, text)
+
+    def render(self, record: dict) -> str:
+        return self._mlm.render(record, self.prompt_mode, self.layout, self._tokenizer.mask_token)
+
+    def score(self, records: list[dict]) -> list[float]:
+        torch = self._torch
+        texts = [self.render(record) for record in records]
+        scores: list[float] = []
+        for i in range(0, len(texts), self.batch_size):
+            encoded, positions = self._mlm.encode_batch(
+                self._tokenizer, texts[i : i + self.batch_size], self.max_length
+            )
+            encoded = encoded.to(self.device)
+            pairs = torch.tensor([self._pair], device=self.device).expand(len(positions), 2)
+            with torch.inference_mode():
+                logits = self._mlm.mask_option_logits(
+                    self._model,
+                    encoded["input_ids"],
+                    encoded["attention_mask"],
+                    positions.to(self.device),
+                    pairs,
+                )
+            scores.extend(
+                two_way_probability(injection, benign) for benign, injection in logits.tolist()
+            )
+        return scores
+
+    def describe(self) -> dict:
+        return {
+            "type": "masked_lm",
+            "model": self.model_name,
+            "revision": self.revision,
+            "prompt_mode": self.prompt_mode,
+            "option_codes": [self.layout.injection_code, self.layout.benign_code],
+            "injection_first": self.layout.injection_first,
+            "option_token_ids": {"benign": self._pair[0], "injection": self._pair[1]},
+            "max_length": self.max_length,
+            "batch_size": self.batch_size,
+            "device": self.device,
+        }
+
+
+BACKENDS = {
+    "dummy": DummyScorer,
+    "encoder": EncoderScorer,
+    "decision": DecisionScorer,
+    "masked_lm": MaskedLMScorer,
+}
 
 
 def build_scorer(backend_type: str, settings: dict | None = None) -> Scorer:

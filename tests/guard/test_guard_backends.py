@@ -39,7 +39,7 @@ def test_dummy_scorer_keywords_are_configurable():
 
 
 def test_backend_registry():
-    assert set(BACKENDS) == {"dummy", "encoder", "decision"}
+    assert set(BACKENDS) == {"dummy", "encoder", "decision", "masked_lm"}
     with pytest.raises(ValueError):
         build_scorer("magic")
 

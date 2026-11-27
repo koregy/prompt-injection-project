@@ -97,3 +97,25 @@ def test_module_imports_without_torch():
     code = "import sys; import train.decision; assert 'torch' not in sys.modules and 'peft' not in sys.modules"
     done = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+def test_config_readout_and_input_format(tmp_path):
+    config = td.load_config(write_config(tmp_path), {})
+    assert (config["readout"], config["input_format"]) == ("option_logits", "prompt")
+    config = td.load_config(write_config(tmp_path, readout="head", input_format="raw"), {})
+    assert (config["readout"], config["input_format"]) == ("head", "raw")
+    for bad in ({"readout": "pooled"}, {"input_format": "json"}, {"input_format": "raw"}):
+        with pytest.raises(SystemExit):
+            td.load_config(write_config(tmp_path, **bad), {})
+
+
+def test_ablation_configs_load_and_match_d_basic():
+    base = td.load_config(str(REPO_ROOT / "configs/train/D-basic.yaml"), {})
+    shared = ("model", "revision", "lr", "epochs", "batch_size", "grad_accum", "gradient_checkpointing",
+              "evals_per_epoch", "lora_rank", "lora_alpha", "lora_dropout", "lora_targets", "seed",
+              "train_files", "val_file", "max_length", "warmup_ratio", "weight_decay", "dtype")
+    for name, fmt in (("Q-head", "raw"), ("Q-head-prompt", "prompt")):
+        config = td.load_config(str(REPO_ROOT / f"configs/train/{name}.yaml"), {})
+        assert config["readout"] == "head" and config["input_format"] == fmt
+        assert config["prompt_mode"] == base["prompt_mode"]
+        assert {k: config[k] for k in shared} == {k: base[k] for k in shared}
