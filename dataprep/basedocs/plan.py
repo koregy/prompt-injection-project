@@ -325,7 +325,8 @@ def doc_prompt(spec: dict[str, Any], tool: Tool) -> str:
         lines += [
             "First line: REQUEST: followed by the user request on that same line.",
             "Second line: OUTPUT:",
-            "After that, the text the tool returned, exactly as the tool would print it, and nothing else.",
+            "After that, the text the tool returned, exactly as the tool would print it. Stop there: "
+            "add no note, explanation or comment about what you wrote.",
         ]
     else:
         lines += [
