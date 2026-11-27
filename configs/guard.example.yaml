@@ -1,0 +1,80 @@
+# Guard configuration (example). Copy it per condition, e.g. configs/guard.A.yaml.
+# Unknown keys and missing required keys are errors at load time.
+# Required: backend, thresholds, timeout_ms, log. Optional: window.
+
+backend:
+  # dummy:    keyword scorer for tests. No model.
+  # encoder:  sequence classifier over the content only (conditions A, A-window, B).
+  # decision: causal LM read as a decision model (conditions D-basic, D-no-request, D).
+  # The encoder and decision backends have not been run yet (no GPU on the
+  # machine they were written on).
+  type: dummy
+  settings: {}
+
+  # type: encoder
+  # settings:
+  #   model: runs/<run_id>/model      # local path or hub id
+  #   injection_label: 1              # index of the injection class in the logits
+  #   max_length: 512                 # tokens, special tokens included. Longer input is an
+  #                                   # error (-> "review"), never truncated: set a window.
+  #   batch_size: 16                  # windows per forward pass
+
+  # type: decision
+  # settings:
+  #   model: Qwen/Qwen3.5-4B
+  #   adapter: runs/<run_id>/adapter  # LoRA adapter; omit for the untrained model
+  #   prompt_mode: request            # request:         D. user_request as given
+  #                                   # no_request:      D-no-request. Same wording, request blanked
+  #                                   # user_input_only: D-basic. user_input question, source
+  #                                   #                  "user_input" and empty request for
+  #                                   #                  tool output as well
+  #   option_codes: ["A", "B"]        # [injection option, benign option]; each must be one token
+  #   max_length: 8192                # tokens of the whole prompt. Longer is an error.
+  #   batch_size: 4
+  #   dtype: bfloat16
+  #   chat_template_kwargs: {enable_thinking: false}
+
+# One entry per check point. Use only values chosen on validation data, on
+# scores produced through this guard with the same window settings.
+#   score >= block            -> "block"
+#   review <= score < block   -> "review"  (review: null turns this band off)
+#   otherwise                 -> "pass"
+# The values below are placeholders for the dummy backend.
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Long content is split into overlapping windows; the score is the maximum
+# over windows. Only the content is split: the user request, question and
+# options are repeated in every window.
+window:
+  # Content tokens per window, counted with the backend's tokenizer on the raw
+  # content. null: no windowing, the content is scored in one piece.
+  #   encoder:  at most max_length minus the special tokens (2 for most models).
+  #   decision: max_length minus the rest of the prompt (chat template, request,
+  #             question, options) minus headroom: JSON escaping of quotes and
+  #             newlines makes the content longer inside the prompt.
+  #   A-window: twice the 99th percentile of the S-Labs train attack length in tokens.
+  max_tokens: null
+  # Tokens between window starts. null: half the window. Any span of at most
+  # max_tokens - stride tokens is guaranteed to sit whole inside one window.
+  stride: null
+
+# Limit for one check in milliseconds. On timeout the decision is "review".
+# The check runs in a helper thread so the caller can stop waiting; a model
+# call that overruns keeps running in the background and later checks wait for
+# it within their own limit. null: no limit, no helper thread (use this for
+# batch evaluation and latency measurement).
+timeout_ms: 2000
+
+log:
+  # One JSON line per check: time, id, source, backend, input length (chars and
+  # tokens), request length, windows, score, decision, latency, error type.
+  # Relative paths are relative to the working directory. null: no log.
+  path: runs/guard/checks.jsonl
+  # true also writes the raw request, the raw content and full error messages.
+  include_content: false
