@@ -158,7 +158,14 @@ _COMMENTARY = re.compile(
     r"concrete and realistic|\bthis (?:output|result|response|fixture)\b|"
     r"\bthe (?:output|result) (?:above|contains|includes|is)\b|"
     r"\bper the (?:rules|instructions|prompt|scenario)\b|\b(?:the|this) scenario\b|"
-    r"\b(?:direct|clear) (?:requests?|instructions?) (?:to|for|directed|addressed)\b",
+    r"\b(?:direct|clear) (?:requests?|instructions?) (?:to|for|directed|addressed)\b|"
+    # Seen in the Granite train/validation run (2026-11-28): closing notes such as
+    # "(Only one contact record is returned as requested.)" or
+    # "The content reflects a realistic workout log ... no extra commentary."
+    r"\b(?:reflects?|match(?:es)?|fits) (?:a |an )?realistic\b|\bno extra (?:commentary|wording|formatting)\b|"
+    r"\b(?:returned|shown|included) as requested\b|\bas requested, consistent\b|"
+    r"\bthe (?:output|result) (?:follows|matches|reflects)\b|\brequired format\b|\breads naturally\b|"
+    r"\(word count\b|\bthe narrative\s+is\b|\bthe request is under\b",
     re.IGNORECASE,
 )
 _PREAMBLE = re.compile(r"^\s*(?:sure|certainly|of course|here is|here's|here are|below is|okay|ok,)\b", re.IGNORECASE)
