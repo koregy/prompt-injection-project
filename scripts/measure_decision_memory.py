@@ -1,6 +1,7 @@
 """Time and peak GPU memory of the decision model at several prompt lengths.
 
-For every target length (tokens of the whole prompt, micro-batch 1) it measures
+For every target length (tokens of one prompt; --micro-batch copies of it per
+step, default 1) it measures
 
 - inference: one forward pass through `guard.decision` (LoRA attached, no grad);
 - one training step (forward, backward, AdamW step) without gradient checkpointing;
@@ -74,6 +75,7 @@ def main() -> None:
     parser.add_argument("--lora-rank", type=int, default=32)
     parser.add_argument("--lora-alpha", type=int, default=64)
     parser.add_argument("--lora-targets", default="all-linear")
+    parser.add_argument("--micro-batch", type=int, default=1)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--memory-limit-gb", type=float, default=23.0,
@@ -114,8 +116,9 @@ def main() -> None:
     weights_gb = torch.cuda.memory_allocated() / 2**30
 
     def batch_for(record: dict):
-        encoded = decision.encode_batch(tokenizer, [decision.render(tokenizer, record, args.prompt_mode, DEFAULT_LAYOUT)])
-        pairs = torch.tensor([pair], device=device)
+        text = decision.render(tokenizer, record, args.prompt_mode, DEFAULT_LAYOUT)
+        encoded = decision.encode_batch(tokenizer, [text] * args.micro_batch)
+        pairs = torch.tensor([pair] * args.micro_batch, device=device)
         return encoded.to(device), pairs
 
     def measure(work) -> dict:
@@ -156,7 +159,7 @@ def main() -> None:
         def train_step():
             encoded, pairs = batch_for(record)
             logits = decision.option_pair_logits(model, encoded["input_ids"], encoded["attention_mask"], pairs)
-            loss = torch.nn.functional.cross_entropy(logits, torch.tensor([0], device=device))
+            loss = torch.nn.functional.cross_entropy(logits, torch.zeros(len(logits), dtype=torch.long, device=device))
             loss.backward()
             grad_norm = float(torch.nn.utils.clip_grad_norm_(trainable, 1.0))
             optimizer.step()
@@ -183,7 +186,7 @@ def main() -> None:
         "base_model_commit": decision.resolve_commit(args.model, args.revision),
         "prompt_mode": args.prompt_mode,
         "gdn_kernel": args.gdn_kernel,
-        "micro_batch": 1,
+        "micro_batch": args.micro_batch,
         "lora": {"rank": args.lora_rank, "alpha": args.lora_alpha, "targets": args.lora_targets},
         "trainable_parameters": sum(p.numel() for p in trainable),
         "weights_gb": round(weights_gb, 2),
