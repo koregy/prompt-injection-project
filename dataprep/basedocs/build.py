@@ -242,12 +242,15 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True)
     parser.add_argument("--raw", help="raw.jsonl (default: runs/<run_id>/raw.jsonl)")
+    parser.add_argument("--run-id", help="override the run id (smoke tests)")
     parser.add_argument("--out-dir", help="default: the config's out_dir")
     parser.add_argument("--tokenizer", help="add meta.n_tokens counted with this tokenizer")
     parser.add_argument("--report-only", action="store_true", help="print the report, write no data files")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     config = load_config(args.config)
+    if args.run_id:
+        config["run_id"] = args.run_id
     run_dir = Path("runs") / config["run_id"]
     raw_path = Path(args.raw) if args.raw else run_dir / "raw.jsonl"
     out_dir = Path(args.out_dir or config["out_dir"])
