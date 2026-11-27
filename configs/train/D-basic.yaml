@@ -25,3 +25,9 @@ lora_targets: all-linear   # every linear layer of the 32 blocks; the LM head is
 option_names: ["A", "B"]
 shuffle_options: true
 seed: 0
+notes: >
+  Run on 2026-11-27 (commit 7913449, GPU 0): 108 minutes for 2 epochs including
+  8 evaluations, peak 12.1 GB allocated. Validation loss per evaluation: 0.0435,
+  0.0328, 0.0198, 0.0556, 0.0526, 0.0293, 0.0345, 0.0288; the kept adapter is
+  step 521 (0.75 epoch). Scored through configs/guard/D-basic.yaml. Not frozen:
+  the S-Labs test split has not been scored.
