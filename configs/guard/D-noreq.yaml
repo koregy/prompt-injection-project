@@ -1,0 +1,36 @@
+# Guard with the condition D-noreq decision model (Qwen3.5-4B + LoRA, S-Labs train +
+# synth train + Nemotron train, prompt mode no_request). Same settings as D-basic's guard.
+# Thresholds are placeholders; batch scoring writes scores only, and the reported
+# thresholds are chosen on validation predictions by eval.score.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/D-noreq-qwen3.5-4b-seed0/adapter
+    prompt_mode: no_request
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Content up to 1,536 tokens is read in one piece; longer content is split
+# (as D-basic). Training prompts were capped at 2,048 tokens in request mode.
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

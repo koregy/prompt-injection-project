@@ -119,3 +119,27 @@ def test_ablation_configs_load_and_match_d_basic():
         assert config["readout"] == "head" and config["input_format"] == fmt
         assert config["prompt_mode"] == base["prompt_mode"]
         assert {k: config[k] for k in shared} == {k: base[k] for k in shared}
+
+
+def test_token_chunks_respect_the_budget_and_keep_every_sample():
+    lengths = [100, 900, 1000, 2000, 2048, 50, 4000]
+    batch = [5, 0, 1, 2, 3, 4, 6]
+    assert td.token_chunks(batch, lengths, None) == [batch]
+    chunks = td.token_chunks(batch, lengths, 4096)
+    assert [i for c in chunks for i in c] == batch
+    for chunk in chunks:
+        assert len(chunk) == 1 or len(chunk) * max(lengths[i] for i in chunk) <= 4096
+    assert [6] in chunks  # longer than the budget: alone
+    assert td.token_chunks([0, 5], lengths, 4096) == [[0, 5]]
+
+
+def test_extended_decision_configs_differ_only_in_prompt_mode():
+    noreq = td.load_config(str(REPO_ROOT / "configs/train/D-noreq.yaml"), {})
+    full = td.load_config(str(REPO_ROOT / "configs/train/D.yaml"), {})
+    assert (noreq["prompt_mode"], full["prompt_mode"]) == ("no_request", "request")
+    differ = {k for k in set(noreq) | set(full) if noreq.get(k) != full.get(k)}
+    assert differ == {"prompt_mode", "run_id"}
+    assert full["gdn_kernel"] == "linear_backward" and full["gradient_checkpointing"] is True
+    assert full["max_length"] == 2048 and full["lr"] == 1e-4 and full["drop_too_long"] is False
+    assert full["train_files"] == ["data/processed/extended/train.jsonl"]
+    assert full["val_file"] == "data/processed/extended/validation_capped.jsonl"
