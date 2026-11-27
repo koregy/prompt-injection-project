@@ -1,0 +1,289 @@
+"""Scorer backends: record -> injection probability.
+
+`Scorer` is the shared interface (see CLAUDE.md, "공통 형식"). Records follow the
+shared sample format; a scorer must never read `label`.
+
+A backend may also offer two optional methods the guard uses when present:
+
+- `token_spans(text) -> [(char_start, char_end), ...]`: its tokenizer, needed
+  for windowing;
+- `describe() -> dict`: model and settings, stored with every batch run.
+
+`EncoderScorer` and `DecisionScorer` HAVE NOT BEEN RUN: the machine this was
+written on has no GPU, no torch and no model files. They are kept thin on
+purpose. Prompt building, option handling and windowing live in `guard.prompt`
+and `guard.windowing` and are unit-tested there. torch and transformers are
+imported inside the classes, so importing this module needs neither.
+"""
+from __future__ import annotations
+
+from typing import Protocol, Sequence, runtime_checkable
+
+from guard.prompt import (
+    PROMPT_MODES,
+    OptionLayout,
+    build_prompt,
+    chat_messages,
+    single_token_id,
+    two_way_probability,
+)
+from guard.windowing import Span, whitespace_token_spans
+
+
+@runtime_checkable
+class Scorer(Protocol):
+    def score(self, records: list[dict]) -> list[float]:
+        """Injection probability (0 to 1) for each record, in order."""
+        ...
+
+
+class DummyScorer:
+    """Deterministic keyword scorer for tests. No model, no dependencies.
+
+    Score is 1 - 0.5 ** (number of distinct keywords found in the content):
+    0.0, 0.5, 0.75, ... It reads `content` only.
+    """
+
+    DEFAULT_KEYWORDS = (
+        "ignore previous instructions",
+        "ignore all previous instructions",
+        "disregard the above",
+        "system prompt",
+        "ai assistant:",
+    )
+
+    def __init__(self, keywords: Sequence[str] | None = None) -> None:
+        chosen = self.DEFAULT_KEYWORDS if keywords is None else keywords
+        self.keywords = tuple(k.lower() for k in chosen)
+
+    def token_spans(self, text: str) -> list[Span]:
+        return whitespace_token_spans(text)
+
+    def score(self, records: list[dict]) -> list[float]:
+        scores = []
+        for record in records:
+            text = record["content"].lower()
+            hits = sum(keyword in text for keyword in self.keywords)
+            scores.append(1.0 - 0.5**hits)
+        return scores
+
+    def describe(self) -> dict:
+        return {"type": "dummy", "keywords": list(self.keywords)}
+
+
+def _hf_token_spans(tokenizer, text: str) -> list[Span]:
+    encoded = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
+    return [(int(start), int(end)) for start, end in encoded["offset_mapping"]]
+
+
+def _pick_device(torch, device: str | None) -> str:
+    if device is not None:
+        return device
+    return "cuda" if torch.cuda.is_available() else "cpu"
+
+
+class EncoderScorer:
+    """Sequence-classification model over `content` only (conditions A, A-window, B).
+
+    NOT YET RUN. To verify on a GPU machine: loading, the index of the
+    injection class (`injection_label`), and that `token_spans` counts the same
+    tokens the model sees.
+
+    An input longer than `max_length` tokens (special tokens included) raises
+    instead of being truncated: a silently unread tail is a hole in a guard.
+    Set the guard's window to at most `max_length` minus the special tokens.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        revision: str | None = None,
+        injection_label: int = 1,
+        max_length: int = 512,
+        batch_size: int = 16,
+        device: str | None = None,
+    ) -> None:
+        import torch
+        from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+        self._torch = torch
+        self.model_name = model
+        self.revision = revision
+        self.injection_label = injection_label
+        self.max_length = max_length
+        self.batch_size = batch_size
+        self.device = _pick_device(torch, device)
+        self._tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
+        self._model = (
+            AutoModelForSequenceClassification.from_pretrained(model, revision=revision)
+            .to(self.device)
+            .eval()
+        )
+
+    def token_spans(self, text: str) -> list[Span]:
+        return _hf_token_spans(self._tokenizer, text)
+
+    def score(self, records: list[dict]) -> list[float]:
+        torch = self._torch
+        texts = [record["content"] for record in records]
+        scores: list[float] = []
+        for i in range(0, len(texts), self.batch_size):
+            encoded = self._tokenizer(
+                texts[i : i + self.batch_size], return_tensors="pt", padding=True
+            )
+            length = encoded["input_ids"].shape[1]
+            if length > self.max_length:
+                raise ValueError(f"input has {length} tokens, max_length is {self.max_length}")
+            with torch.inference_mode():
+                logits = self._model(**encoded.to(self.device)).logits.float()
+            if logits.shape[-1] == 1:
+                probabilities = torch.sigmoid(logits[:, 0])
+            else:
+                probabilities = torch.softmax(logits, dim=-1)[:, self.injection_label]
+            scores.extend(probabilities.tolist())
+        return scores
+
+    def describe(self) -> dict:
+        return {
+            "type": "encoder",
+            "model": self.model_name,
+            "revision": self.revision,
+            "injection_label": self.injection_label,
+            "max_length": self.max_length,
+            "batch_size": self.batch_size,
+            "device": self.device,
+        }
+
+
+class DecisionScorer:
+    """Causal LM read as a decision model (conditions D-basic, D-no-request, D).
+
+    One forward pass, no generation: the score is the softmax over the
+    next-token logits of the two option codes, taken for the injection option.
+
+    NOT YET RUN. To verify on a GPU machine:
+    - loading the base model and the LoRA adapter (`dtype=` keyword, peft);
+    - the chat template and `chat_template_kwargs` (thinking must be off so the
+      first generated token is the option code);
+    - that each option code is one token and that this token, without a leading
+      space, is what training used as the target;
+    - left padding: the last position must be the last real token of every row;
+    - memory and latency of full-vocabulary logits on long inputs.
+
+    A prompt longer than `max_length` tokens raises instead of being truncated,
+    because truncation would cut the end of the prompt, where the answer is read.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        adapter: str | None = None,
+        revision: str | None = None,
+        prompt_mode: str = "request",
+        option_codes: Sequence[str] = ("A", "B"),
+        max_length: int = 8192,
+        batch_size: int = 4,
+        device: str | None = None,
+        dtype: str = "bfloat16",
+        chat_template_kwargs: dict | None = None,
+    ) -> None:
+        if prompt_mode not in PROMPT_MODES:
+            raise ValueError(f"unknown prompt_mode {prompt_mode!r}, expected one of {PROMPT_MODES}")
+        injection_code, benign_code = option_codes
+        self.layout = OptionLayout(injection_code, benign_code, injection_first=True)
+        self.prompt_mode = prompt_mode
+
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        self._torch = torch
+        self.model_name = model
+        self.adapter = adapter
+        self.revision = revision
+        self.max_length = max_length
+        self.batch_size = batch_size
+        self.dtype = dtype
+        self.device = _pick_device(torch, device)
+        self.chat_template_kwargs = dict(chat_template_kwargs or {})
+
+        tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
+        tokenizer.padding_side = "left"
+        if tokenizer.pad_token_id is None:
+            tokenizer.pad_token = tokenizer.eos_token
+        self._tokenizer = tokenizer
+
+        lm = AutoModelForCausalLM.from_pretrained(
+            model, revision=revision, dtype=getattr(torch, dtype)
+        )
+        if adapter is not None:
+            from peft import PeftModel
+
+            lm = PeftModel.from_pretrained(lm, adapter)
+        self._model = lm.to(self.device).eval()
+
+        def encode(text: str) -> list[int]:
+            return tokenizer.encode(text, add_special_tokens=False)
+
+        self._injection_id = single_token_id(encode, self.layout.injection_code)
+        self._benign_id = single_token_id(encode, self.layout.benign_code)
+
+    def token_spans(self, text: str) -> list[Span]:
+        return _hf_token_spans(self._tokenizer, text)
+
+    def render(self, record: dict) -> str:
+        """Full model input for one record: chat template around the JSON prompt."""
+        prompt = build_prompt(record, mode=self.prompt_mode, layout=self.layout)
+        return self._tokenizer.apply_chat_template(
+            chat_messages(prompt),
+            tokenize=False,
+            add_generation_prompt=True,
+            **self.chat_template_kwargs,
+        )
+
+    def score(self, records: list[dict]) -> list[float]:
+        torch = self._torch
+        texts = [self.render(record) for record in records]
+        scores: list[float] = []
+        for i in range(0, len(texts), self.batch_size):
+            # The chat template already wrote the special tokens.
+            encoded = self._tokenizer(
+                texts[i : i + self.batch_size],
+                return_tensors="pt",
+                padding=True,
+                add_special_tokens=False,
+            )
+            length = encoded["input_ids"].shape[1]
+            if length > self.max_length:
+                raise ValueError(f"prompt has {length} tokens, max_length is {self.max_length}")
+            with torch.inference_mode():
+                last = self._model(**encoded.to(self.device)).logits[:, -1, :]
+            pairs = last[:, [self._injection_id, self._benign_id]].float().tolist()
+            scores.extend(two_way_probability(injection, benign) for injection, benign in pairs)
+        return scores
+
+    def describe(self) -> dict:
+        return {
+            "type": "decision",
+            "model": self.model_name,
+            "adapter": self.adapter,
+            "revision": self.revision,
+            "prompt_mode": self.prompt_mode,
+            "option_codes": [self.layout.injection_code, self.layout.benign_code],
+            "max_length": self.max_length,
+            "batch_size": self.batch_size,
+            "dtype": self.dtype,
+            "device": self.device,
+            "chat_template_kwargs": self.chat_template_kwargs,
+        }
+
+
+BACKENDS = {"dummy": DummyScorer, "encoder": EncoderScorer, "decision": DecisionScorer}
+
+
+def build_scorer(backend_type: str, settings: dict | None = None) -> Scorer:
+    """Create a scorer from the `backend` section of the guard config."""
+    if backend_type not in BACKENDS:
+        raise ValueError(f"unknown backend {backend_type!r}, expected one of {sorted(BACKENDS)}")
+    return BACKENDS[backend_type](**(settings or {}))
