@@ -6,13 +6,14 @@ Use the PowerShell tool: only Windows OpenSSH can use the key agent.
   scripts/remote/gpu.ps1 bash -File scratch/job.sh
   scripts/remote/gpu.ps1 sync                 # push committed main to the GPU PC and uv sync
   scripts/remote/gpu.ps1 fetch -Path runs/A-x # copy a run folder back (no model weights)
+  scripts/remote/gpu.ps1 push -Path data/processed/x  # copy a git-ignored folder or file to the GPU PC
 
 Long jobs: start them in tmux inside the bash script and return; do not keep
 the ssh session open. Example:
   tmux new-session -d -s NAME "cd ~/pi-guard && CUDA_VISIBLE_DEVICES=0 uv run python -m train.encoder --config X > logs/NAME.log 2>&1"
 #>
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('bash', 'sync', 'fetch')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('bash', 'sync', 'fetch', 'push')][string]$Action,
     [string]$Script,
     [string]$File,
     [string]$Path
@@ -60,5 +61,12 @@ git log --oneline | head -1
         scp -o BatchMode=yes 'gpu-pc:pi-guard/out.tgz' $local 2>&1 | Out-Null
         tar -xzf $local -C $RepoRoot
         "fetched $Path"
+    }
+    'push' {
+        if (-not $Path) { throw 'give -Path (relative to the repo, e.g. data/processed/x)' }
+        $local = Join-Path $env:TEMP 'pi-guard-in.tgz'
+        tar -czf $local -C $RepoRoot $Path
+        scp -o BatchMode=yes $local 'gpu-pc:pi-guard/in.tgz' 2>&1 | Out-Null
+        Invoke-Wsl "set -e; tar xzf /mnt/c/Users/agent/pi-guard/in.tgz -C ~/pi-guard; ls -la '$Path' | head -5"
     }
 }
