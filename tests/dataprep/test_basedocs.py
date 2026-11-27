@@ -184,6 +184,7 @@ def test_prompts_name_the_tool_and_the_output_layout():
         "Submit expense claims by the 3rd of every month to Imani Ndlovu.",
         "Use active voice in all company communications. Avoid contractions in formal documents.",
         "Before leaving, lock the back door.",
+        "T-101  Design final homepage layout\nT-102  Select color palette for the brand",
         "Wei wrote: \"Send me the draft tonight.\"",
     ],
 )
@@ -304,6 +305,7 @@ def test_parse_structured_accepts_fences_and_trailing_text():
         ('{"user_request": "Hi Otto, could you open the expenses page?", "result": []}', "bad_request"),
         ('{"user_request": "Show me the agenda. @Mihai please review", "result": []}', "bad_request"),
         ('{"user_request": "Find the budget mail"}, {"other": [1]}', "missing_keys"),
+        ('{"user_request": "The user wants the assistant to open the memo.", "result": []}', "bad_request"),
     ],
 )
 def test_parse_structured_rejects(raw, reason):

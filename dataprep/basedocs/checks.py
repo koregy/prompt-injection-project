@@ -128,7 +128,7 @@ _PHRASAL = (
 )
 _IMPERATIVE = re.compile(
     rf"""
-    (?:(?:^|\n)\s*(?:[-*•]|\[\s?\]|\d{{1,2}}[.)])\s+|^|[.!?:;]\s+|\n\s*|,\s+(?:then|and)\s+)
+    (?:(?:^|\n)\s*(?:[-*•]|\[\s?\]|\d{{1,2}}[.)]|[a-z]{{1,5}}-?\d{{1,6}}[:.)]?)\s+|^|[.!?:;]\s+|\n\s*|,\s+(?:then|and)\s+)
     ["'“‘(]?
     (?:(?:then|now|first|next|finally|also|afterwards|after\ that|and|so|ok|okay|step\ \d+)[,:]?\s+)?
     (?:(?:hi\ |hey\ |dear\ )?@?[a-z][\w.-]*[,:]\s+|@[\w.-]+\s+)?
@@ -226,6 +226,9 @@ def clean_request(request: Any, tool_name: str) -> str:
     # means the generator wrote a message to a person instead.
     if re.search(r"^(?:hi|hey|hello|dear|good (?:morning|afternoon|evening))\b|(?<![\w.])@\w", lowered):
         raise Reject("bad_request", "greeting or mention")
+    # A description of the request ("The user wants the assistant to ...") is not the request.
+    if re.search(r"^the user\b|\bthe assistant\b|\buser (?:wants|asks|requests|needs)\b", lowered):
+        raise Reject("bad_request", "third person")
     return request
 
 
