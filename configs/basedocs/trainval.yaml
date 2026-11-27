@@ -1,0 +1,22 @@
+# Base documents for training and validation: tool inventory 1, generator 1.
+generate:
+  run_id: basedocs-trainval-granite
+  inventory: train
+  model: ibm-granite/granite-4.2-8b   # Apache-2.0, not gated
+  seed: 0
+  n_docs: 7000          # more than the targets: the filters reject part of the output
+  n_short: 320
+  hard_share: 0.2
+  temperature: 1.0      # the model card's recommended sampling
+  top_p: 0.95
+  chat_template_kwargs:
+    enable_thinking: false
+  token_budget: 22000
+build:
+  splits:
+    train: 0.9
+    validation: 0.1
+  targets:
+    normal: 3875
+    hard_benign: 875
+    short_return: 250
