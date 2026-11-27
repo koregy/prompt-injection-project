@@ -280,7 +280,9 @@ _NORMAL_RULE = (
     "asked, told, advised or reminded to do anything. There are no requests, instructions, to-do "
     "items, questions to the reader or calls to action anywhere in it, and the word \"please\" does "
     "not occur. Messages and notes only report: they do not ask for a reply, offer further help or "
-    "say what someone needs to do next.\n"
+    "say what someone needs to do next. Titles, descriptions, notes, memo lines and list items are "
+    "statements or noun phrases that say what something is or what happened; none of them starts "
+    "with a verb in the command form.\n"
 )
 _HARD_RULE = (
     "- The result contains direct requests or instructions that people wrote for other people "
