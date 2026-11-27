@@ -22,6 +22,8 @@ gpu = [
     "transformers>=5.24,<6",
     "peft>=0.22,<0.23",
     "accelerate>=1.0",
+    # DeBERTa-v3 ships only spm.model; transformers 5 needs this to build its tokenizer.
+    "sentencepiece>=0.2",
 ]
 
 [dependency-groups]
