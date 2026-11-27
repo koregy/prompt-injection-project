@@ -54,6 +54,7 @@ DEFAULTS = {
     "option_names": ["A", "B"],  # inference layout: first names injection, listed first
     "shuffle_options": True,
     "gradient_checkpointing": False,
+    "gpu_memory_limit_gb": 23.0,  # allocations beyond this raise an out-of-memory error
     "seed": 0,
     "dtype": "bfloat16",
     "chat_template_kwargs": None,  # None: guard.decision.DEFAULT_CHAT_TEMPLATE_KWARGS
@@ -215,6 +216,13 @@ def main() -> None:
         train_lengths = [n for i, n in enumerate(train_lengths) if i not in dropped]
     if max(val_lengths) > max_length:
         raise SystemExit(f"a validation prompt has {max(val_lengths)} tokens, max_length is {max_length}")
+
+    if args.device.startswith("cuda"):
+        # Under Windows/WSL the driver can spill into shared system memory
+        # instead of failing, and training then crawls. The cap makes a run that
+        # does not fit stop with an out-of-memory error.
+        total_gb = torch.cuda.get_device_properties(0).total_memory / 2**30
+        torch.cuda.set_per_process_memory_fraction(min(1.0, float(config["gpu_memory_limit_gb"]) / total_gb))
 
     lm = decision.load_base_model(config["model"], config["revision"], config["dtype"])
     base_commit = getattr(lm.config, "_commit_hash", None)

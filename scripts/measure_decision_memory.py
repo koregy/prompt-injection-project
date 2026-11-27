@@ -76,6 +76,8 @@ def main() -> None:
     parser.add_argument("--lora-targets", default="all-linear")
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--memory-limit-gb", type=float, default=23.0,
+                        help="allocations beyond this raise an out-of-memory error")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
@@ -85,6 +87,10 @@ def main() -> None:
     from peft import LoraConfig, get_peft_model
 
     device = "cuda"
+    # Under Windows/WSL the driver can spill into shared system memory instead
+    # of failing, which is far slower. The cap turns that into a clean OOM.
+    total_gb = torch.cuda.get_device_properties(0).total_memory / 2**30
+    torch.cuda.set_per_process_memory_fraction(min(1.0, args.memory_limit_gb / total_gb))
     tokenizer = decision.load_tokenizer(args.model, args.revision)
     code_ids = decision.option_token_ids(tokenizer, ("A", "B"))
     pair = decision.pair_ids(DEFAULT_LAYOUT, code_ids)
@@ -169,7 +175,8 @@ def main() -> None:
         "trainable_parameters": sum(p.numel() for p in trainable),
         "weights_gb": round(weights_gb, 2),
         "gpu": torch.cuda.get_device_name(0),
-        "gpu_total_gb": round(torch.cuda.get_device_properties(0).total_memory / 2**30, 2),
+        "gpu_total_gb": round(total_gb, 2),
+        "memory_limit_gb": args.memory_limit_gb,
         "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__},
         "rows": rows,
     }
