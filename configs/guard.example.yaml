@@ -36,7 +36,7 @@ backend:
 
 # One entry per check point. Use only values chosen on validation data, on
 # scores produced through this guard with the same window settings.
-#   score >= block            -> "block"
+#   score > block             -> "block" (strictly greater, same as eval)
 #   review <= score < block   -> "review"  (review: null turns this band off)
 #   otherwise                 -> "pass"
 # The values below are placeholders for the dummy backend.

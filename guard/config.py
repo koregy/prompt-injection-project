@@ -18,18 +18,21 @@ from guard.windowing import resolve_stride
 class Thresholds:
     """Decision rule of one check point.
 
-    score >= block             -> "block"
-    review <= score < block    -> "review" (only if `review` is set)
+    score > block              -> "block"
+    review < score <= block    -> "review" (only if `review` is set)
     otherwise                  -> "pass"
+
+    Strictly greater, the same rule as `eval.metrics`: thresholds picked there
+    (e.g. the 1% FPR threshold, where ties stay unflagged) mean the same here.
     """
 
     block: float
     review: float | None = None
 
     def decide(self, score: float) -> str:
-        if score >= self.block:
+        if score > self.block:
             return "block"
-        if self.review is not None and score >= self.review:
+        if self.review is not None and score > self.review:
             return "review"
         return "pass"
 
