@@ -270,16 +270,13 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
 16. 바탕 문서 레인을 합쳤습니다 (전체 테스트 725개 통과). 평가용 문서는 완료, 학습·검증용은 GPU 1에서 생성 중입니다.
     - `dataprep/basedocs/`: 생성 계획, 생성, 걸러내기, 중복 제거, 분할. `scripts/check_basedocs.py`로 검사
     - 생성이 끝나면 `dataprep.basedocs.build`로 `train.jsonl`과 `validation.jsonl`을 만듦 (문서 단위 90/10)
+17. S-Labs 삽입 평가 세트를 조립해 GPU PC로 보내고, A, A-창, D-기본을 채점했습니다 (`scripts/remote/score_insert_eval.sh`). 3단계 완료.
 18. D-기본을 AgentDojo에서 채점했습니다.
 
 ### 2026년 11월 28일
 
 1. 계획서 v7을 만들었습니다: 형식과 백본을 나누는 비교, 비용 측정.
 2. 이 비교를 맡을 Opus agent를 띄웠습니다 (조건 세 개 학습, 판정자 채점, 비용 측정, 선택지 이름 뒤집힘 비율).
-
-### 2026년 11월 27일 (이어서)
-
-17. S-Labs 삽입 평가 세트를 조립해 GPU PC로 보내고, A, A-창, D-기본을 채점했습니다 (`scripts/remote/score_insert_eval.sh`). 3단계 완료.
 
 ## 아직 확인되지 않은 것
 
