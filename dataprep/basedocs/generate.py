@@ -68,6 +68,15 @@ def git_commit() -> str:
         return "unknown"
 
 
+def drop_cut_off_tail(path: Path) -> None:
+    """Remove a last line without a line break (an interrupted write) so that appending stays valid."""
+    if not path.exists():
+        return
+    data = path.read_bytes()
+    if data and not data.endswith(b"\n"):
+        path.write_bytes(data[: data.rfind(b"\n") + 1])
+
+
 def read_done(path: Path) -> set[str]:
     done: set[str] = set()
     if path.exists():
@@ -127,6 +136,7 @@ def main() -> None:
     out_dir = Path("runs") / config["run_id"]
     out_dir.mkdir(parents=True, exist_ok=True)
     raw_path = out_dir / "raw.jsonl"
+    drop_cut_off_tail(raw_path)
     done = read_done(raw_path)
     todo = [spec for spec in plan if spec["spec_id"] not in done]
     batches = make_batches(todo, config)
