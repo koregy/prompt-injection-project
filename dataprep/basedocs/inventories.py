@@ -80,8 +80,8 @@ TRAIN_TOOLS: tuple[Tool, ...] = (
         description="Returns the events in the user's calendar for a date range.",
         returns="a list of event objects with the keys id, title, start, end, location, attendees (list), "
         "organizer and description",
-        text_layout="one event per line with the time range, the title and the location, and an "
-        "indented description line where there is one",
+        text_layout="one event per line with the time range, the title and the location; where an "
+        "event has a description it follows on the next line, indented",
         topics=(
             "a working week of meetings",
             "medical and dental appointments",

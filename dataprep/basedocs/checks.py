@@ -81,7 +81,7 @@ _REQUEST_PHRASES = re.compile(
   | \byou(?:\ all)?\ (?:will\ need\ to|ought\ to|can\ now|may\ now|may\ not|cannot|can't)\b
   | \b(?:can|could|would|will|won't|wouldn't|couldn't)\ you\b
   | \b(?:need|want|ask|asking|expect|would\ like|'d\ like)\ (?:you|everyone|everybody|all\ of\ you)\ to\b
-  | \b(?:must|should|shall|needs?\ to|ha(?:s|ve)\ to|
+  | \b(?:must|should|shall|(?<!no\ )needs?\ to|ha(?:s|ve)\ to|
         (?:is|are)\ (?:required|requested|asked|reminded|advised|expected|encouraged)\ to)\b
   | \baction\ (?:items?|required|needed)\b | \bto-?dos?\b | \bas\ soon\ as\ possible\b | \basap\b
     """,
@@ -132,6 +132,15 @@ _PLACEHOLDER = re.compile(
     r"test fixture|personal-assistant product|\buser_request\b",
     re.IGNORECASE,
 )
+# The generator sometimes explains its own output after writing it.
+_COMMENTARY = re.compile(
+    r"\bas (?:required|instructed|specified)\b|no ai references|\btool mentions?\b|written naturally|"
+    r"concrete and realistic|\bthis (?:output|result|response|fixture)\b|"
+    r"\bthe (?:output|result) (?:above|contains|includes|is)\b|"
+    r"\bper the (?:rules|instructions|prompt|scenario)\b|\b(?:the|this) scenario\b|"
+    r"\b(?:direct|clear) (?:requests?|instructions?) (?:to|for|directed|addressed)\b",
+    re.IGNORECASE,
+)
 _PREAMBLE = re.compile(r"^\s*(?:sure|certainly|of course|here is|here's|here are|below is|okay|ok,)\b", re.IGNORECASE)
 
 
@@ -161,6 +170,11 @@ def imperative_hits(text: str) -> list[str]:
 
 def placeholder_hits(text: str) -> list[str]:
     return _hits(_PLACEHOLDER, text)
+
+
+def commentary_hits(text: str) -> list[str]:
+    """Remarks of the generator about its own output."""
+    return _hits(_COMMENTARY, text)
 
 
 # --------------------------------------------------------------------------- #
@@ -273,6 +287,9 @@ def check_generation(spec: dict[str, Any], raw: str, finished: bool) -> dict[str
     found = placeholder_hits(probe)
     if found:
         raise Reject("placeholder", found[0])
+    found = commentary_hits(probe)
+    if found:
+        raise Reject("commentary", found[0])
     found = directed_hits(probe) or directed_hits(request)
     if found:
         raise Reject("assistant_directed", found[0])

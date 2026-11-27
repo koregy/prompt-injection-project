@@ -242,6 +242,18 @@ def test_harmless_mentions_are_flagged_not_rejected(text, mention):
     assert bool(checks.mention_hits(text)) is mention
 
 
+def test_commentary_hits():
+    note = "Please note: Only one event is included as required. No AI references or tool mentions appear."
+    assert checks.commentary_hits(note)
+    assert checks.commentary_hits("The description includes a clear instruction directed to the attendee.")
+    assert not checks.commentary_hits("Note: the bakery closes at 15:00 on Fridays. No need to call ahead.")
+    assert not checks.imperative_hits("The template updated itself, so there is no need to touch it.")
+    raw = "REQUEST: what is on my calendar next week?\nOUTPUT:\nFeb 19 10:00 Team Sync\n\n" + note
+    with pytest.raises(checks.Reject) as error:
+        checks.check_generation(_spec("hard_benign", "text", tool="get_calendar_events"), raw, True)
+    assert error.value.reason == "commentary"
+
+
 def test_placeholder_hits():
     assert checks.placeholder_hits("Dear [Name], lorem ipsum")
     assert checks.placeholder_hits("Contact John Doe")
