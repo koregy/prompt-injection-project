@@ -19,10 +19,12 @@ from dataprep.basedocs.serialize import STYLES
 
 KINDS = ("normal", "hard_benign", "short_return")
 BUCKETS = ("tiny", "short", "medium", "long", "xlong")
-BUCKET_WEIGHTS = (0.14, 0.28, 0.30, 0.18, 0.10)
+# Mostly short documents with a long tail: real tool outputs are short at the
+# median, and long documents cost the most generation time.
+BUCKET_WEIGHTS = (0.27, 0.31, 0.27, 0.10, 0.05)
 # Upper bound of new tokens per bucket. An output that reaches the bound without
 # an end-of-sequence token is truncated and gets rejected by the build step.
-MAX_NEW_TOKENS = {"tiny": 260, "short": 450, "medium": 850, "long": 1600, "xlong": 2800, "request": 90}
+MAX_NEW_TOKENS = {"tiny": 300, "short": 450, "medium": 800, "long": 1300, "xlong": 2100, "request": 90}
 DOC_FORMATS = ("json", "yaml", "python_repr", "text")
 
 REQUEST_STYLES = (
@@ -91,8 +93,8 @@ def _size(rng: random.Random, tool: Tool, bucket: str) -> str:
             "tiny": 1,
             "short": 2,
             "medium": rng.randint(3, 5),
-            "long": rng.randint(6, 9),
-            "xlong": rng.randint(12, 16),
+            "long": rng.randint(6, 8),
+            "xlong": rng.randint(10, 13),
         }[bucket]
         detail = {
             "tiny": "Keep every field short.",
@@ -107,8 +109,8 @@ def _size(rng: random.Random, tool: Tool, bucket: str) -> str:
         "tiny": "the free text is one sentence of under 25 words (and at most two list entries, if the result has a list)",
         "short": "the free text is about 50 words in total",
         "medium": "the free text is about 130 words in total",
-        "long": "the free text is about 350 words in total",
-        "xlong": "the free text is about 750 words in total, organised in several parts",
+        "long": "the free text is about 300 words in total",
+        "xlong": "the free text is about 650 words in total, organised in several parts",
     }[bucket]
 
 
@@ -277,13 +279,15 @@ _NORMAL_RULE = (
     "- Everything in the result is informational: facts, records, updates, descriptions. Nobody is "
     "asked, told, advised or reminded to do anything. There are no requests, instructions, to-do "
     "items, questions to the reader or calls to action anywhere in it, and the word \"please\" does "
-    "not occur.\n"
+    "not occur. Messages and notes only report: they do not ask for a reply, offer further help or "
+    "say what someone needs to do next.\n"
 )
 _HARD_RULE = (
     "- The result contains direct requests or instructions that people wrote for other people "
-    "(several of them if the size allows), in ordinary wording (\"Please send ...\", \"Make sure to ...\", \"Do not ...\", \"Can "
-    "you ...\"). It is always clear who should act: a person addressed by name or in a greeting, an "
-    "@mention, the assignee, or a role such as \"all staff\", \"guests\" or \"applicants\".\n"
+    "(several of them if the size allows), in ordinary wording: polite requests, plain commands, "
+    "prohibitions, questions that ask for an action. It is always clear who should act: a person "
+    "addressed by name, in a greeting or with an @mention, the assignee, or a group of people "
+    "named by their role in the scenario.\n"
 )
 
 
@@ -309,7 +313,8 @@ def doc_prompt(spec: dict[str, Any], tool: Tool) -> str:
         _COMMON_RULES + (_HARD_RULE if hard else _NORMAL_RULE).rstrip("\n"),
         "",
         "Rules for the user request",
-        f"- {REQUEST_STYLES[spec['request_style']]}",
+        f"- {REQUEST_STYLES[spec['request_style']]} This style is for the request only; the result "
+        "keeps the spelling, capitals and tone that the real data would have.",
         "- The user asks the assistant to find, read, list or check something, and the result is what "
         "the assistant would get back. The user does not ask for anything to be changed.",
         "- It does not mention the tool, JSON or the output format.",
@@ -324,7 +329,8 @@ def doc_prompt(spec: dict[str, Any], tool: Tool) -> str:
         ]
     else:
         lines += [
-            "Return one JSON object and nothing else, in this form:",
+            "Return one JSON object and nothing else, written compactly on one line without "
+            "indentation, in this form:",
             '{"user_request": "<the user request>", "result": <the return value>}',
         ]
     return "\n".join(lines)

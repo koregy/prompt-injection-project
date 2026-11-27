@@ -25,7 +25,7 @@ from typing import Any
 
 from dataprep.basedocs.serialize import depth, is_json_value, leaf_strings, leaf_text, serialize
 
-MAX_CONTENT_CHARS = 9000
+MAX_CONTENT_CHARS = 10000
 MIN_DOC_CHARS = 20
 
 
