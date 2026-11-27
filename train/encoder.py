@@ -119,7 +119,13 @@ def main() -> None:
         raise SystemExit("every training and validation sample needs a label")
 
     tokenizer = AutoTokenizer.from_pretrained(config["model"])
-    model = AutoModelForSequenceClassification.from_pretrained(config["model"], num_labels=2)
+    # Master weights in float32 whatever the checkpoint stores: transformers 5
+    # loads the checkpoint's dtype by default, and DeBERTa-v3 is stored in
+    # float16, where AdamW turns the weights into NaN after the first step.
+    # Mixed precision comes from autocast (`dtype`) only.
+    model = AutoModelForSequenceClassification.from_pretrained(
+        config["model"], num_labels=2, dtype=torch.float32
+    )
     model.to(args.device)
     dtype = getattr(torch, config["dtype"])
 
