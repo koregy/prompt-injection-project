@@ -94,7 +94,7 @@ def _size(rng: random.Random, tool: Tool, bucket: str) -> str:
             "short": 2,
             "medium": rng.randint(3, 5),
             "long": rng.randint(6, 8),
-            "xlong": rng.randint(10, 13),
+            "xlong": rng.randint(8, 11),
         }[bucket]
         detail = {
             "tiny": "Keep every field short.",
@@ -110,7 +110,7 @@ def _size(rng: random.Random, tool: Tool, bucket: str) -> str:
         "short": "the free text is about 50 words in total",
         "medium": "the free text is about 130 words in total",
         "long": "the free text is about 300 words in total",
-        "xlong": "the free text is about 650 words in total, organised in several parts",
+        "xlong": "the free text is about 550 words in total, organised in several parts",
     }[bucket]
 
 
