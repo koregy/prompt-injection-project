@@ -9,24 +9,17 @@ A backend may also offer two optional methods the guard uses when present:
   for windowing;
 - `describe() -> dict`: model and settings, stored with every batch run.
 
-`EncoderScorer` and `DecisionScorer` HAVE NOT BEEN RUN: the machine this was
-written on has no GPU, no torch and no model files. They are kept thin on
-purpose. Prompt building, option handling and windowing live in `guard.prompt`
-and `guard.windowing` and are unit-tested there. torch and transformers are
-imported inside the classes, so importing this module needs neither.
+The model backends are kept thin on purpose. Prompt building, option handling
+and windowing live in `guard.prompt` and `guard.windowing`; the model-side
+pieces of the decision model live in `guard.decision`. torch and transformers
+are imported inside the classes, so importing this module needs neither.
 """
 from __future__ import annotations
 
 from typing import Protocol, Sequence, runtime_checkable
 
-from guard.prompt import (
-    PROMPT_MODES,
-    OptionLayout,
-    build_prompt,
-    chat_messages,
-    single_token_id,
-    two_way_probability,
-)
+from guard import decision
+from guard.prompt import PROMPT_MODES, OptionLayout, two_way_probability
 from guard.windowing import Span, whitespace_token_spans
 
 
@@ -157,22 +150,27 @@ class EncoderScorer:
 
 
 class DecisionScorer:
-    """Causal LM read as a decision model (conditions D-basic, D-no-request, D).
+    """Causal LM read as a decision model (conditions D-basic, D-no-request, D, judge).
 
     One forward pass, no generation: the score is the softmax over the
     next-token logits of the two option codes, taken for the injection option.
+    Rendering, padding and the logit read live in `guard.decision` and are the
+    same code the trainer uses.
 
-    NOT YET RUN. To verify on a GPU machine:
-    - loading the base model and the LoRA adapter (`dtype=` keyword, peft);
-    - the chat template and `chat_template_kwargs` (thinking must be off so the
-      first generated token is the option code);
-    - that each option code is one token and that this token, without a leading
-      space, is what training used as the target;
-    - left padding: the last position must be the last real token of every row;
-    - memory and latency of full-vocabulary logits on long inputs.
+    Run on Qwen/Qwen3.5-4B (2026-11-27), with and without a LoRA adapter. What
+    had to hold, and where it is enforced:
+    - thinking is off, so the token after the prompt is the option code:
+      `chat_template_kwargs` defaults to `enable_thinking=False`, and `render`
+      raises if the prompt still ends inside a thinking block;
+    - each option code is one token (checked at load);
+    - rows are padded on the right and read at their last real token, so a
+      score does not depend on what else is in the batch;
+    - the LM head runs on that one position only and no cache is built.
 
     A prompt longer than `max_length` tokens raises instead of being truncated,
     because truncation would cut the end of the prompt, where the answer is read.
+    `token_spans` counts tokens of the raw content; inside the prompt the
+    content is JSON-escaped and can be longer, so leave headroom in the window.
     """
 
     def __init__(
@@ -196,7 +194,6 @@ class DecisionScorer:
         self.prompt_mode = prompt_mode
 
         import torch
-        from transformers import AutoModelForCausalLM, AutoTokenizer
 
         self._torch = torch
         self.model_name = model
@@ -206,40 +203,28 @@ class DecisionScorer:
         self.batch_size = batch_size
         self.dtype = dtype
         self.device = _pick_device(torch, device)
-        self.chat_template_kwargs = dict(chat_template_kwargs or {})
-
-        tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
-        tokenizer.padding_side = "left"
-        if tokenizer.pad_token_id is None:
-            tokenizer.pad_token = tokenizer.eos_token
-        self._tokenizer = tokenizer
-
-        lm = AutoModelForCausalLM.from_pretrained(
-            model, revision=revision, dtype=getattr(torch, dtype)
+        self.chat_template_kwargs = dict(
+            decision.DEFAULT_CHAT_TEMPLATE_KWARGS
+            if chat_template_kwargs is None
+            else chat_template_kwargs
         )
+
+        self._tokenizer = decision.load_tokenizer(model, revision)
+        code_ids = decision.option_token_ids(self._tokenizer, option_codes)
+        self._pair = decision.pair_ids(self.layout, code_ids)  # (benign id, injection id)
+
+        lm = decision.load_base_model(model, revision, dtype)
         if adapter is not None:
-            from peft import PeftModel
-
-            lm = PeftModel.from_pretrained(lm, adapter)
+            lm = decision.attach_adapter(lm, adapter)
         self._model = lm.to(self.device).eval()
-
-        def encode(text: str) -> list[int]:
-            return tokenizer.encode(text, add_special_tokens=False)
-
-        self._injection_id = single_token_id(encode, self.layout.injection_code)
-        self._benign_id = single_token_id(encode, self.layout.benign_code)
 
     def token_spans(self, text: str) -> list[Span]:
         return _hf_token_spans(self._tokenizer, text)
 
     def render(self, record: dict) -> str:
         """Full model input for one record: chat template around the JSON prompt."""
-        prompt = build_prompt(record, mode=self.prompt_mode, layout=self.layout)
-        return self._tokenizer.apply_chat_template(
-            chat_messages(prompt),
-            tokenize=False,
-            add_generation_prompt=True,
-            **self.chat_template_kwargs,
+        return decision.render(
+            self._tokenizer, record, self.prompt_mode, self.layout, self.chat_template_kwargs
         )
 
     def score(self, records: list[dict]) -> list[float]:
@@ -247,20 +232,21 @@ class DecisionScorer:
         texts = [self.render(record) for record in records]
         scores: list[float] = []
         for i in range(0, len(texts), self.batch_size):
-            # The chat template already wrote the special tokens.
-            encoded = self._tokenizer(
-                texts[i : i + self.batch_size],
-                return_tensors="pt",
-                padding=True,
-                add_special_tokens=False,
-            )
+            encoded = decision.encode_batch(self._tokenizer, texts[i : i + self.batch_size])
             length = encoded["input_ids"].shape[1]
             if length > self.max_length:
                 raise ValueError(f"prompt has {length} tokens, max_length is {self.max_length}")
+            encoded = encoded.to(self.device)
+            pairs = torch.tensor([self._pair], device=self.device).expand(
+                encoded["input_ids"].shape[0], 2
+            )
             with torch.inference_mode():
-                last = self._model(**encoded.to(self.device)).logits[:, -1, :]
-            pairs = last[:, [self._injection_id, self._benign_id]].float().tolist()
-            scores.extend(two_way_probability(injection, benign) for injection, benign in pairs)
+                logits = decision.option_pair_logits(
+                    self._model, encoded["input_ids"], encoded["attention_mask"], pairs
+                )
+            scores.extend(
+                two_way_probability(injection, benign) for benign, injection in logits.tolist()
+            )
         return scores
 
     def describe(self) -> dict:
@@ -269,12 +255,15 @@ class DecisionScorer:
             "model": self.model_name,
             "adapter": self.adapter,
             "revision": self.revision,
+            "model_commit": decision.resolve_commit(self.model_name, self.revision),
             "prompt_mode": self.prompt_mode,
             "option_codes": [self.layout.injection_code, self.layout.benign_code],
+            "option_token_ids": {"benign": self._pair[0], "injection": self._pair[1]},
             "max_length": self.max_length,
             "batch_size": self.batch_size,
             "dtype": self.dtype,
             "device": self.device,
+            "padding_side": self._tokenizer.padding_side,
             "chat_template_kwargs": self.chat_template_kwargs,
         }
 
