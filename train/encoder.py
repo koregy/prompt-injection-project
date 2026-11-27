@@ -207,6 +207,8 @@ def main() -> None:
             with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
                 logits = model(**enc).logits
             loss = loss_fn(logits.float(), labels)
+            if not torch.isfinite(loss):
+                raise SystemExit(f"non-finite training loss at epoch {epoch}, batch start {start}")
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
