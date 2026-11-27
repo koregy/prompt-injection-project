@@ -101,6 +101,17 @@ def load_tokenizer(model: str, revision: str | None = None):
     return tokenizer
 
 
+def resolve_commit(model: str, revision: str | None = None) -> str | None:
+    """Commit hash of the cached hub snapshot that `model` resolves to, if any."""
+    try:
+        from huggingface_hub import snapshot_download
+
+        path = snapshot_download(model, revision=revision, local_files_only=True)
+    except Exception:  # a local directory, or nothing cached
+        return None
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+
+
 def load_base_model(model: str, revision: str | None = None, dtype: str = "bfloat16"):
     """The causal LM in `dtype`, on the CPU, in eval mode."""
     import torch

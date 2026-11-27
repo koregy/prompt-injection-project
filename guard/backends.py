@@ -255,6 +255,7 @@ class DecisionScorer:
             "model": self.model_name,
             "adapter": self.adapter,
             "revision": self.revision,
+            "model_commit": decision.resolve_commit(self.model_name, self.revision),
             "prompt_mode": self.prompt_mode,
             "option_codes": [self.layout.injection_code, self.layout.benign_code],
             "option_token_ids": {"benign": self._pair[0], "injection": self._pair[1]},

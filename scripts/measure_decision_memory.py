@@ -168,7 +168,7 @@ def main() -> None:
     report = {
         "model": args.model,
         "revision": args.revision,
-        "base_model_commit": getattr(lm.config, "_commit_hash", None),
+        "base_model_commit": decision.resolve_commit(args.model, args.revision),
         "prompt_mode": args.prompt_mode,
         "micro_batch": 1,
         "lora": {"rank": args.lora_rank, "alpha": args.lora_alpha, "targets": args.lora_targets},
