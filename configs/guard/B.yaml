@@ -1,0 +1,30 @@
+# Guard with the condition B encoder (ModernBERT-large, S-Labs train + synth train
+# + Nemotron train). The model path is the learning rate chosen on the combined
+# validation loss. Thresholds are placeholders (see configs/guard/A.yaml).
+backend:
+  type: encoder
+  settings:
+    model: runs/B-modernbert-large-lr2e-5-seed0/model
+    injection_label: 1
+    max_length: 8192
+    batch_size: 8
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# As condition A: the content is read in one piece up to the model context
+# (8,192 tokens). Only longer content is split (15 of 1,017 AD-Matched rows).
+window:
+  max_tokens: 8000
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

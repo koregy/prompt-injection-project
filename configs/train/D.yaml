@@ -1,0 +1,30 @@
+# Condition D (plan stage 5): Qwen3.5-4B + LoRA decision model on S-Labs train
+# + synth train + Nemotron train (data/processed/extended). Prompt mode request:
+# the user request is in the prompt. Identical to configs/train/D-noreq.yaml
+# apart from prompt_mode and run_id (see that file for the length cap and the
+# checkpoint rule; checked by tests/train/test_train_decision.py).
+run_id: D-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: request
+train_files:
+  - data/processed/extended/train.jsonl
+val_file: data/processed/extended/validation_capped.jsonl
+max_length: 2048
+drop_too_long: false
+lr: 1.0e-4
+epochs: 2
+batch_size: 16
+grad_accum: 1
+eval_batch_size: 64
+micro_batch_tokens: 8192
+gradient_checkpointing: true
+gdn_kernel: linear_backward
+evals_per_epoch: 4
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: true
+seed: 0
