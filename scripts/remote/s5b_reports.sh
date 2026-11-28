@@ -146,6 +146,10 @@ declare -A RUN=(
 # Predictions on the contrast-free combined validation set: the full-set
 # predictions filtered to its ids (the subset is scored row by row, so the
 # scores are the same as a separate scoring would give).
+have() { [ -s ${RUN[$1]}/preds/contrast-eval__human.jsonl ]; }  # all predictions written (last set scored)
+for cond in "${!RUN[@]}"; do
+  have $cond || { echo "skip $cond (predictions not complete)"; unset "RUN[$cond]"; }
+done
 for cond in "${!RUN[@]}"; do
   uv run python scripts/filter_preds.py ${RUN[$cond]}/preds/extended__validation.jsonl $extnc \
     $out/preds/${cond}__extended-nocontrast__validation.jsonl
@@ -172,6 +176,7 @@ done
 mkdir -p $out/compare
 for pair in "B-nocontrast B" "D-noreq-nocontrast D-noreq" "D D-noreq-nocontrast"; do
   set -- $pair; a=$1; b=$2
+  [ -n "${RUN[$a]}" ] && [ -n "${RUN[$b]}" ] || { echo "skip ${a}_vs_$b"; continue; }
   for data in $sets; do
     name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
     case $name in contrast-eval__*) [ "$a" != D ] && continue ;; esac
