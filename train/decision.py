@@ -43,7 +43,9 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import random
+import socket
 import subprocess
 import sys
 import time
@@ -536,6 +538,8 @@ def main() -> None:
         "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
         "peak_gpu_mem_reserved_gb": round(torch.cuda.max_memory_reserved() / 2**30, 2),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "host": socket.gethostname(),
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
         "versions": {
             "python": sys.version.split()[0],
             "torch": torch.__version__,
