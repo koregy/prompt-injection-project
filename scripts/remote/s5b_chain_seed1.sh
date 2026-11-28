@@ -24,7 +24,7 @@ for step in $(printf '%s\n' 1059 2822 $best | sort -nu); do
   [ -d runs/$run/checkpoint-$step ] || { echo "no checkpoint-$step"; exit 1; }
   bash scripts/remote/s5b_score.sh $gpu configs/guard/$cond.yaml runs/$run/checkpoint-$step $run-step$step \
     data/processed/extended/validation.jsonl data/processed/agentdojo-corrected/test.jsonl \
-    data/processed/contrast-eval/draft.jsonl data/processed/slabs-insert/eval.jsonl
+    data/processed/contrast-eval/draft.jsonl data/processed/contrast-eval/human.jsonl data/processed/slabs-insert/eval.jsonl
   uv run python scripts/filter_preds.py runs/$run-step$step/preds/extended__validation.jsonl \
     data/processed/s-labs/validation.jsonl runs/$run-step$step/preds/s-labs__validation.jsonl
 done

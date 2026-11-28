@@ -14,6 +14,7 @@ date > logs/s5b-dnc-train.DONE
 bash scripts/remote/s5b_score.sh $gpu configs/guard/D-noreq.yaml runs/$run/adapter $run \
   data/processed/s-labs/validation.jsonl data/processed/extended/validation.jsonl \
   data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl \
-  data/processed/agentdojo-matched/test.jsonl data/processed/contrast-eval/draft.jsonl
+  data/processed/agentdojo-matched/test.jsonl data/processed/contrast-eval/draft.jsonl \
+  data/processed/contrast-eval/human.jsonl
 date > logs/s5b-dnc-score.DONE
 echo "== done: $(date)"
