@@ -63,14 +63,25 @@ def derive(by: str, source_rows: list[dict], source_scores: dict, target_rows: l
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--by", choices=("id", "position"), required=True)
-    parser.add_argument("--from-data", required=True)
-    parser.add_argument("--from-preds", required=True)
+    parser.add_argument("--from-data", action="append", required=True,
+                        help="repeatable with --by id: the sources are merged (an id must not repeat)")
+    parser.add_argument("--from-preds", action="append", required=True)
     parser.add_argument("--to-data", required=True)
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    with open(args.from_preds, encoding="utf-8") as handle:
-        scores = {r["id"]: r["score"] for r in map(json.loads, filter(str.strip, handle))}
-    rows = derive(args.by, read_samples(args.from_data), scores, read_samples(args.to_data))
+    if len(args.from_data) != len(args.from_preds):
+        parser.error("one --from-preds per --from-data")
+    if args.by == "position" and len(args.from_data) != 1:
+        parser.error("--by position takes one source")
+    source_rows, scores = [], {}
+    for data_path, preds_path in zip(args.from_data, args.from_preds):
+        rows = read_samples(data_path)
+        if {r["id"] for r in rows} & {r["id"] for r in source_rows}:
+            raise SystemExit("an id appears in two sources")
+        source_rows += rows
+        with open(preds_path, encoding="utf-8") as handle:
+            scores.update({r["id"]: r["score"] for r in map(json.loads, filter(str.strip, handle))})
+    rows = derive(args.by, source_rows, scores, read_samples(args.to_data))
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "w", encoding="utf-8", newline="\n") as handle:
@@ -81,10 +92,10 @@ def main() -> None:
         "derived": True,
         "by": args.by,
         "from_data": args.from_data,
-        "from_data_sha256": sha256(args.from_data),
+        "from_data_sha256": [sha256(p) for p in args.from_data],
         "from_preds": args.from_preds,
-        "from_preds_sha256": sha256(args.from_preds),
-        "from_meta": str(Path(args.from_preds).with_suffix(".meta.json")),
+        "from_preds_sha256": [sha256(p) for p in args.from_preds],
+        "from_meta": [str(Path(p).with_suffix(".meta.json")) for p in args.from_preds],
         "to_data": args.to_data,
         "n": len(rows),
     }
