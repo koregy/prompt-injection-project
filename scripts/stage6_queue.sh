@@ -15,10 +15,12 @@ export CUDA_VISIBLE_DEVICES=1 HF_HUB_OFFLINE=1
 while IFS= read -r line; do
   case "$line" in ''|'#'*) continue ;; esac
   echo "[$(date '+%F %T')] start: $line" >> "$log"
-  if bash -c "$line"; then
+  bash -c "$line"
+  status=$?
+  if [ $status = 0 ]; then
     echo "[$(date '+%F %T')] ok" >> "$log"
   else
-    echo "[$(date '+%F %T')] FAILED ($?): $line" >> "$log"
+    echo "[$(date '+%F %T')] FAILED ($status): $line" >> "$log"
   fi
 done < "$queue"
 echo "[$(date '+%F %T')] queue done" >> "$log"
