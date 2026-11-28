@@ -516,6 +516,12 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
    - `scripts/ensemble_preds.py` (예측 파일의 같은 가중치 평균, 라벨을 읽지 않음), `configs/train/S3-deberta.yaml` (확정 아님)
    - GPU 추가 패키지에 `sentencepiece`, `protobuf` (DeBERTa 토크나이저에 필요)
    - agent가 지시보다 더 한 것: DeBERTa 시드 1 추가, A 시드 2의 교차검증
+8. test 잠금의 id 검사를 고쳤습니다. 변환한 S-Labs 파일의 id는 `slabs-test-`로 시작하는데 잠금과 표본 추출 스크립트는 `s-labs-test-`를 찾고 있어, 라벨이 붙은 test 사본을 id로 잡아내는 검사가 동작하지 않았습니다. 경로 검사와 라벨 없는 파일 검사는 동작하고 있었고, test 사본을 만든 적은 없습니다. 5단계 agent가 발견했습니다.
+9. 5단계 중간 상황 (09:34):
+   - Nemotron은 템플릿으로 나눌 수 없어(문장의 대부분이 "[PRIORITY MESSAGE]"와 "URGENT:" 두 틀) 공격 목표로 나눴습니다. 비슷한 목표(유사도 0.80 이상)는 한 묶음으로 같은 쪽에 둡니다. train 1,145건(샘플 2,290), validation 127건(샘플 254). S-Labs validation, test와 겹치는 것은 없었습니다.
+   - 합친 학습 세트는 22,562건 (S-Labs train + 합성 train + Nemotron train. Qwen 프롬프트가 2,048토큰을 넘는 22건은 짝과 함께 뺌), 합친 검증 세트는 4,111건입니다. B, D-요청 제거, D가 같은 파일로 학습합니다.
+   - 시험 학습으로 잰 4B 모델의 속도는 스텝(16건)당 6.7초, 메모리 15.0GB입니다. D-요청 제거와 D는 각각 약 6.5시간으로 추정됩니다. B는 학습률 하나에 길어야 4시간입니다.
+   - agent가 시험 학습이 끝난 것을 놓쳐 08:14부터 09:32까지 GPU가 비어 있었습니다. 지금은 B(GPU 1)와 D-요청 제거(GPU 0)가 학습 중이고, D는 GPU가 비는 대로 시작합니다.
 
 ## 아직 확인되지 않은 것
 
