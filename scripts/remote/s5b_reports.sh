@@ -43,7 +43,49 @@ if [ "$1" = reqswap ]; then
   exit 0
 fi
 
-[ "$1" = e ] || { echo "usage: $0 reqswap|e"; exit 2; }
+if [ "$1" = seed1 ]; then
+  # Per checkpoint: thresholds from the combined validation set of that checkpoint.
+  # Seed 0 references: D (step 1059) and D-noreq (step 2822), the stage 5 adapters.
+  O=$out/seed1; mkdir -p $O/compare
+  declare -A CK=([D-qwen3.5-4b-seed0-step1059]=$D [D-noreq-qwen3.5-4b-seed0-step2822]=$P/D-noreq-qwen3.5-4b-seed0)
+  for dir in runs/D-qwen3.5-4b-seed1-step* runs/D-noreq-qwen3.5-4b-seed1-step*; do CK[$(basename $dir)]=$dir; done
+  for name in "${!CK[@]}"; do
+    R=${CK[$name]}; mkdir -p $O/$name
+    score --data $ext --preds $R/preds/extended__validation.jsonl --breakdown-by sample_type --out $O/$name/extended__validation.json
+    score --data $slv --preds $R/preds/s-labs__validation.jsonl --out $O/$name/s-labs__validation.json
+    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl; do
+      set_name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
+      score --data $data --preds $R/preds/$set_name.jsonl --threshold-data $ext --threshold-preds $R/preds/extended__validation.jsonl \
+        $(extra_args $set_name) --out $O/$name/$set_name.json
+    done
+    echo "done $name"
+  done
+  # D minus D-noreq at the same step (seed 1), and seed 1 best against best.
+  bestD=$(python3 -c "import json; print(json.load(open('runs/D-qwen3.5-4b-seed1/run_info.json'))['best']['step'])")
+  bestN=$(python3 -c "import json; print(json.load(open('runs/D-noreq-qwen3.5-4b-seed1/run_info.json'))['best']['step'])")
+  for pair in "1059 1059" "2822 2822" "$bestD $bestN"; do
+    set -- $pair
+    a=runs/D-qwen3.5-4b-seed1-step$1; b=runs/D-noreq-qwen3.5-4b-seed1-step$2
+    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl; do
+      set_name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
+      score --data $data --preds $a/preds/$set_name.jsonl --threshold-data $ext --threshold-preds $a/preds/extended__validation.jsonl \
+        --compare-preds $b/preds/$set_name.jsonl --compare-threshold-preds $b/preds/extended__validation.jsonl \
+        $(extra_args $set_name) --out $O/compare/D-step$1_vs_D-noreq-step$2__$set_name.json
+    done
+  done
+  # Same condition, two steps: does the checkpoint position alone move the AgentDojo FPR?
+  for cond in D D-noreq; do
+    a=runs/$cond-qwen3.5-4b-seed1-step1059; b=runs/$cond-qwen3.5-4b-seed1-step2822
+    data=data/processed/agentdojo-corrected/test.jsonl; set_name=agentdojo-corrected__test
+    score --data $data --preds $a/preds/$set_name.jsonl --threshold-data $ext --threshold-preds $a/preds/extended__validation.jsonl \
+      --compare-preds $b/preds/$set_name.jsonl --compare-threshold-preds $b/preds/extended__validation.jsonl \
+      $(extra_args $set_name) --out $O/compare/$cond-step1059_vs_$cond-step2822__$set_name.json
+  done
+  date > logs/s5b-reports-seed1.DONE
+  exit 0
+fi
+
+[ "$1" = e ] || { echo "usage: $0 reqswap|e|seed1"; exit 2; }
 best=$(python3 -c "import json; print(json.load(open('runs/B-nocontrast-lr-choice.json'))['chosen_lr'])")
 declare -A RUN=(
   [B]=$P/B-modernbert-large-lr5e-5-seed0
