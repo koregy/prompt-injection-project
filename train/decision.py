@@ -78,6 +78,9 @@ DEFAULTS = {
     # same learning rate; saved as runs/<run_id>/head.pt next to the adapter.
     "readout": "option_logits",
     "input_format": "prompt",  # raw: content + guard.decision.RAW_END_TOKEN only
+    # True: also keep the adapter (and head) of every evaluated point in
+    # runs/<run_id>/checkpoint-<step>/, next to the best one in adapter/.
+    "save_every_eval": False,
 }
 REQUIRED = ("run_id", "model", "prompt_mode", "train_files", "val_file")
 
@@ -187,6 +190,11 @@ def token_chunks(batch: list[int], lengths: list[int], max_tokens: int | None) -
     return chunks
 
 
+def checkpoint_dir(out_dir: Path, step: int) -> Path:
+    """Where `save_every_eval` keeps the adapter of the point after `step` optimizer steps."""
+    return Path(out_dir) / f"checkpoint-{step}"
+
+
 def git_commit() -> str:
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
@@ -205,9 +213,12 @@ def main() -> None:
     parser.add_argument("--limit-train", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--limit-val", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--save-every-eval", action="store_const", const=True,
+                        help="keep every evaluated adapter in runs/<run_id>/checkpoint-<step>/")
     args = parser.parse_args()
     config = load_config(
-        args.config, {"run_id": args.run_id, "seed": args.seed, "lr": args.lr, "epochs": args.epochs}
+        args.config, {"run_id": args.run_id, "seed": args.seed, "lr": args.lr, "epochs": args.epochs,
+                      "save_every_eval": args.save_every_eval}
     )
 
     import peft
@@ -423,6 +434,10 @@ def main() -> None:
             if not math.isfinite(val_loss):
                 diverged = True
                 break
+            if config["save_every_eval"]:
+                model.save_pretrained(checkpoint_dir(out_dir, step))
+                if head is not None:
+                    decision.save_head(head, checkpoint_dir(out_dir, step) / "head.pt")
             if val_loss < best["val_loss"]:
                 best = record
                 model.save_pretrained(out_dir / "adapter")
