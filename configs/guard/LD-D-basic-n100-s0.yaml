@@ -1,0 +1,31 @@
+# Guard for LD-D-basic-n100-s0, written by scripts/lowdata_configs.py from
+# configs/guard/D-basic.yaml (adapter/head paths changed only).
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/LD-D-basic-n100-s0/adapter
+    prompt_mode: user_input_only
+    option_codes:
+    - A
+    - B
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs:
+      enable_thinking: false
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+window:
+  max_tokens: 1536
+  stride: null
+timeout_ms: null
+log:
+  path: null
+  include_content: false

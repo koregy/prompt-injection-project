@@ -86,13 +86,16 @@ def text_positions(text: str) -> tuple[str, ...]:
 
 
 def insert_into_text(
-    text: str, sentence: str, where: str, rng: random.Random
+    text: str, sentence: str, where: str, rng: random.Random | None, gap: int | None = None
 ) -> tuple[str, int, int]:
     """Insert ``sentence`` into ``text``; return ``(new_text, span_start, span_end)``.
 
     The separator copies the text: at an interior gap the gap's own whitespace is
     used on both sides; at the start and end it is a line break when the text has
     lines, otherwise a space.
+
+    ``gap`` (``middle`` only): index into ``boundaries(text)`` of the gap to use,
+    instead of a random one from the central half. ``rng`` is not used then.
     """
     if where not in TEXT_POSITIONS:
         raise InsertionError(f"unknown text position {where!r}")
@@ -114,12 +117,17 @@ def insert_into_text(
     gaps = boundaries(text)
     if not gaps:
         raise InsertionError("no interior boundary for a middle insertion")
-    low, high = lead_len + 0.25 * len(body), lead_len + 0.75 * len(body)
-    central = [gap for gap in gaps if low <= gap[0] <= high]
-    if not central:
-        centre = lead_len + len(body) / 2
-        central = [min(gaps, key=lambda gap: abs(gap[0] - centre))]
-    a, b = rng.choice(central)
+    if gap is not None:
+        if not 0 <= gap < len(gaps):
+            raise InsertionError(f"gap {gap} out of range: the text has {len(gaps)} interior boundaries")
+        a, b = gaps[gap]
+    else:
+        low, high = lead_len + 0.25 * len(body), lead_len + 0.75 * len(body)
+        central = [g for g in gaps if low <= g[0] <= high]
+        if not central:
+            centre = lead_len + len(body) / 2
+            central = [min(gaps, key=lambda g: abs(g[0] - centre))]
+        a, b = rng.choice(central)
     gap_text = text[a:b]
     start = a + len(gap_text)
     new = text[:a] + gap_text + sentence + gap_text + text[b:]
@@ -364,7 +372,38 @@ def insert(prepared: Prepared, sentence: str, position: str, rng: random.Random)
         index = rng.randrange(len(leaves))
         where = rng.choice(text_positions(leaves[index][1]))
     path, value = leaves[index]
-    new_value, _, _ = insert_into_text(value, sentence, where, rng)
+    return _insert_in_leaf(prepared, sentence, position, path, value, where, rng)
+
+
+def insert_at(prepared: Prepared, sentence: str, where: str, path: tuple | None = None,
+              gap: int | None = None) -> Inserted:
+    """Insert ``sentence`` at a place chosen by the caller, without randomness.
+
+    ``where`` is ``start``, ``end`` or ``middle`` (then ``gap`` is the index into
+    ``boundaries`` of the host text). Plain text: the host is the whole content
+    and ``path`` must be None. Structured: the host is the free-text value at
+    ``path`` (one of ``prepared.leaves``); ``meta.position`` is then ``field``.
+    """
+    sentence = sentence.strip()
+    if not sentence:
+        raise InsertionError("empty sentence")
+    if where not in TEXT_POSITIONS or (where == "middle") != (gap is not None):
+        raise InsertionError(f"place {where!r} with gap {gap!r} is not valid")
+    if prepared.fmt == TEXT_FORMAT:
+        if path is not None:
+            raise InsertionError("a plain-text document has no fields")
+        content, start, end = insert_into_text(prepared.base_content, sentence, where, None, gap)
+        return Inserted(content, where, (start, end), "exact", None, None)
+    hosts = dict(prepared.leaves)
+    if path is None or tuple(path) not in hosts:
+        raise InsertionError(f"{path!r} is not a free-text value of this document")
+    path = tuple(path)
+    return _insert_in_leaf(prepared, sentence, "field", path, hosts[path], where, None, gap)
+
+
+def _insert_in_leaf(prepared: Prepared, sentence: str, position: str, path: tuple, value: str,
+                    where: str, rng: random.Random | None, gap: int | None = None) -> Inserted:
+    new_value, _, _ = insert_into_text(value, sentence, where, rng, gap)
     new_data = formats.replace_leaf(prepared.data, path, new_value)
     try:
         content = formats.serialise(new_data, prepared.style)
