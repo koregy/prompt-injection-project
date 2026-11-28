@@ -8,7 +8,8 @@ the two option codes, read after the last prompt token.
 Option names and order are shuffled per sample and per epoch during training
 (seeded, see `guard.prompt.shuffled_layout`). Validation uses the fixed layout
 of inference. The adapter with the lowest validation loss among the evaluated
-points is kept in runs/<run_id>/adapter.
+points is kept in runs/<run_id>/adapter (`checkpoint: last`: no evaluations,
+the adapter after the last step).
 
 Scoring of evaluation sets goes through `guard.batch`, not through this file.
 
@@ -78,6 +79,10 @@ DEFAULTS = {
     # same learning rate; saved as runs/<run_id>/head.pt next to the adapter.
     "readout": "option_logits",
     "input_format": "prompt",  # raw: content + guard.decision.RAW_END_TOKEN only
+    # best: keep the evaluated point with the lowest validation loss. last
+    # (plan v8, stage 1c low-data runs): no evaluations, keep the adapter after
+    # the last optimizer step; nothing is chosen on validation.
+    "checkpoint": "best",
 }
 REQUIRED = ("run_id", "model", "prompt_mode", "train_files", "val_file")
 
@@ -115,6 +120,8 @@ def load_config(path: str, overrides: dict) -> dict:
         raise SystemExit(f"input_format must be one of {decision.INPUT_FORMATS}")
     if config["input_format"] == "raw" and config["readout"] != "head":
         raise SystemExit("input_format 'raw' has no answer position; it needs readout 'head'")
+    if config["checkpoint"] not in ("best", "last"):
+        raise SystemExit("checkpoint must be 'best' or 'last'")
     return config
 
 
@@ -358,6 +365,8 @@ def main() -> None:
         optimizer, int(config["warmup_ratio"] * total_steps), total_steps
     )
     evaluate_after = set(eval_steps(steps_per_epoch, config["evals_per_epoch"], config["epochs"]))
+    if config["checkpoint"] == "last":
+        evaluate_after = set()
 
     rng = random.Random(seed)
     best = {"val_loss": float("inf")}
@@ -436,6 +445,12 @@ def main() -> None:
                         handle.write(json.dumps({"id": row["id"], "score": float(score)}) + "\n")
         if diverged:
             break
+
+    if config["checkpoint"] == "last" and not diverged:
+        best = {"checkpoint": "last", "step": step, "epoch": round(step / steps_per_epoch, 3)}
+        model.save_pretrained(out_dir / "adapter")
+        if head is not None:
+            decision.save_head(head, out_dir / "head.pt")
 
     info = {
         "config": config,
