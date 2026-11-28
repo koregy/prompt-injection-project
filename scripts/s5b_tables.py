@@ -9,7 +9,8 @@ import json
 import sys
 from pathlib import Path
 
-EVAL_SETS = ("slabs-insert__eval", "agentdojo-corrected__test", "agentdojo-matched__test", "contrast-eval__draft")
+EVAL_SETS = ("slabs-insert__eval", "agentdojo-corrected__test", "agentdojo-matched__test", "contrast-eval__draft",
+             "contrast-eval__human", "tau-bench-matched__test", "agentdojo-replay__test")
 
 
 def load(path: Path) -> dict | None:
@@ -37,7 +38,7 @@ def dci(node, scale=100, digits=1) -> str:
 
 def reqswap(root: Path) -> None:
     print("== request swap on D (threshold: D's max-F1 on the combined validation set)")
-    for name in ("agentdojo-corrected", "slabs-insert", "contrast-eval"):
+    for name in ("agentdojo-corrected", "slabs-insert", "contrast-eval", "tau-bench-matched"):
         for variant in ("empty", "foreign"):
             r = load(root / "reqswap" / f"{name}__{variant}.json")
             if r is None:
@@ -95,6 +96,9 @@ def condition_rows(root: Path, conds: list[str]) -> None:
                         f"TPR@1%FPR(eval) {pct(full['eval_set_fpr']['detection_rate'])}")
                 if "per_cluster" in t:
                     line += f" | per-doc FPR {ci(t['per_cluster']['fpr'])} det {ci(t['per_cluster']['detection_rate'])}"
+                if t.get("benign_task_block_rate", {}).get("point") is not None:
+                    line += (f" | benign task block {ci(t['benign_task_block_rate'])} attacked task det "
+                             f"{ci(t['attacked_task_detection_rate'])}")
                 if "pair_rank_accuracy" in full:
                     line += f" | pair rank {ci(full['pair_rank_accuracy'])} pair acc {ci(t['pair_accuracy'])}"
                     ex = r["results"].get("excluding_ids")
@@ -127,7 +131,8 @@ def seed1_rows(root: Path) -> None:
                f"{ext['results']['full']['self_max_f1']['threshold']['point']:.4f}; S-Labs val F1 " \
                f"{ci(slv['results']['full']['self_max_f1']['f1'])}"
         print(head)
-        for name in ("slabs-insert__eval", "agentdojo-corrected__test", "contrast-eval__draft"):
+        for name in ("slabs-insert__eval", "agentdojo-corrected__test", "contrast-eval__draft", "contrast-eval__human",
+                     "tau-bench-matched__test", "agentdojo-replay__test"):
             r = load(d / f"{name}.json")
             if r is None:
                 continue

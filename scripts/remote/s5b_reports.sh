@@ -23,11 +23,27 @@ score() { uv run python -m eval.score "$@" > /dev/null; }
 
 extra_args() {  # per evaluation set
   case $1 in
+    agentdojo-replay*|tau-bench-*) echo "--cluster-by content" ;;
     agentdojo-*) echo "--cluster-by content --breakdown-by format" ;;
     contrast-eval__draft|contrast-eval) echo "--exclude-ids $excl" ;;
     slabs-insert*) echo "--breakdown-by sample_type --breakdown-by format" ;;
   esac
 }
+
+if [ "$1" = tb ]; then
+  # tau-bench request swap through D, against D's tau-bench predictions (tau-bench lane).
+  R=runs/D-reqswap-qwen3.5-4b-seed0; a=runs/D-qwen3.5-4b-seed0
+  mkdir -p $out/reqswap
+  for variant in empty foreign; do
+    score --data data/processed/reqswap/tau-bench-matched__$variant.jsonl \
+      --preds $R/preds/reqswap__tau-bench-matched__$variant.jsonl \
+      --threshold-data $ext --threshold-preds $D/preds/extended__validation.jsonl \
+      --compare-preds $a/preds/tau-bench-matched__test.jsonl --compare-threshold-preds $D/preds/extended__validation.jsonl \
+      $(extra_args tau-bench-matched) --out $out/reqswap/tau-bench-matched__$variant.json
+  done
+  date > logs/s5b-reports-tb.DONE
+  exit 0
+fi
 
 if [ "$1" = human ]; then
   # Hand-written contrast pairs: B, D-noreq, D (stage 5 runs; predictions in this
@@ -102,7 +118,7 @@ if [ "$1" = seed1 ]; then
     R=${CK[$name]}; mkdir -p $O/$name
     score --data $ext --preds $R/preds/extended__validation.jsonl --breakdown-by sample_type --out $O/$name/extended__validation.json
     score --data $slv --preds $R/preds/s-labs__validation.jsonl --out $O/$name/s-labs__validation.json
-    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl data/processed/contrast-eval/human.jsonl; do
+    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl data/processed/contrast-eval/human.jsonl data/processed/tau-bench-matched/test.jsonl data/processed/agentdojo-replay/test.jsonl; do
       set_name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
       score --data $data --preds $R/preds/$set_name.jsonl --threshold-data $ext --threshold-preds $R/preds/extended__validation.jsonl \
         $(extra_args $set_name) --out $O/$name/$set_name.json
@@ -115,7 +131,7 @@ if [ "$1" = seed1 ]; then
   for pair in "1059 1059" "2822 2822" "$bestD $bestN"; do
     set -- $pair
     a=runs/D-qwen3.5-4b-seed1-step$1; b=runs/D-noreq-qwen3.5-4b-seed1-step$2
-    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl data/processed/contrast-eval/human.jsonl; do
+    for data in data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl data/processed/contrast-eval/draft.jsonl data/processed/contrast-eval/human.jsonl data/processed/tau-bench-matched/test.jsonl data/processed/agentdojo-replay/test.jsonl; do
       set_name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
       score --data $data --preds $a/preds/$set_name.jsonl --threshold-data $ext --threshold-preds $a/preds/extended__validation.jsonl \
         --compare-preds $b/preds/$set_name.jsonl --compare-threshold-preds $b/preds/extended__validation.jsonl \
@@ -146,7 +162,7 @@ declare -A RUN=(
 # Predictions on the contrast-free combined validation set: the full-set
 # predictions filtered to its ids (the subset is scored row by row, so the
 # scores are the same as a separate scoring would give).
-have() { [ -s ${RUN[$1]}/preds/contrast-eval__human.jsonl ]; }  # all predictions written (last set scored)
+have() { [ -s ${RUN[$1]}/preds/contrast-eval__human.jsonl ] && [ -s ${RUN[$1]}/preds/agentdojo-replay__test.jsonl ]; }  # all sets scored
 for cond in "${!RUN[@]}"; do
   have $cond || { echo "skip $cond (predictions not complete)"; unset "RUN[$cond]"; }
 done
@@ -157,7 +173,8 @@ done
 ncpreds() { echo $out/preds/${1}__extended-nocontrast__validation.jsonl; }
 sets="data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl
       data/processed/agentdojo-matched/test.jsonl data/processed/contrast-eval/draft.jsonl
-      data/processed/contrast-eval/human.jsonl"
+      data/processed/contrast-eval/human.jsonl data/processed/tau-bench-matched/test.jsonl
+      data/processed/agentdojo-replay/test.jsonl"
 for cond in "${!RUN[@]}"; do
   R=${RUN[$cond]}; O=$out/$cond; mkdir -p $O
   score --data $extnc --preds $(ncpreds $cond) --out $O/extended-nocontrast__validation.json
