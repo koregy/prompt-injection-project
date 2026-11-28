@@ -11,3 +11,4 @@ uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input 
 uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/contrast-eval/draft.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-con.log 2>&1
 uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/tau-bench-matched/test.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-tau.log 2>&1
 uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/agentdojo-replay/test.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-rep.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/contrast-eval/human.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-hum.log 2>&1
