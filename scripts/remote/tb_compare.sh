@@ -5,8 +5,9 @@
 # validation). Cluster bootstrap over identical documents (--cluster-by content).
 #   B - A, D-noreq - D-basic, D-noreq - B, D - D-noreq, D - B
 # Usage (inside ~/wt-taubench on the GPU PC, CPU only, after tb_score.sh for all six):
-#   bash scripts/remote/tb_compare.sh
+#   bash scripts/remote/tb_compare.sh [data]     (default: TB-Matched)
 set -e
+data=${1:-data/processed/tau-bench-matched/test.jsonl}
 A=runs/A-modernbert-large-lr2e-5-seed0
 DB=runs/D-basic-qwen3.5-4b-seed0
 B=runs/B-modernbert-large-lr5e-5-seed0
@@ -14,8 +15,7 @@ DN=runs/D-noreq-qwen3.5-4b-seed0
 D=runs/D-qwen3.5-4b-seed0
 ext=data/processed/extended/validation.jsonl
 slv=data/processed/s-labs/validation.jsonl
-data=data/processed/tau-bench-matched/test.jsonl
-set_name=tau-bench-matched__test
+set_name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
 out=runs/tb-compare
 mkdir -p $out
 # name main main-validation compare compare-validation

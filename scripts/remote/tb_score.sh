@@ -12,14 +12,17 @@
 #   runs/<run>/reports/tau-bench-matched__test.slabs-thr.json   (extended-data conditions:
 #                                                               S-Labs validation threshold, continuity)
 # Usage (inside ~/wt-taubench on the GPU PC):
-#   bash scripts/remote/tb_score.sh <gpu> <guard config> <run_id> <weights run_id> <slabs|ext>
+#   bash scripts/remote/tb_score.sh <gpu> <guard config> <run_id> <weights run_id> <slabs|ext> [data] [breakdown fields]
+# data defaults to TB-Matched; breakdown fields (space-separated meta fields) default to
+# "format tool domain attack_setting".
 set -e
 gpu=$1; config=$2; run=$3; weights=$4; val=$5
+data=${6:-data/processed/tau-bench-matched/test.jsonl}
+fields=${7:-format tool domain attack_setting}
 src=~/pi-guard/runs
 ext=data/processed/extended/validation.jsonl
 slv=data/processed/s-labs/validation.jsonl
-data=data/processed/tau-bench-matched/test.jsonl
-name=tau-bench-matched__test
+name=$(basename "$(dirname "$data")")__$(basename "$data" .jsonl)
 mkdir -p runs/$run/preds runs/$run/reports runs/$weights
 for part in model adapter; do
   if [ -e "$src/$weights/$part" ] && [ ! -e "runs/$weights/$part" ]; then ln -s "$src/$weights/$part" "runs/$weights/$part"; fi
@@ -32,7 +35,8 @@ if [ ! -s "runs/$run/preds/$name.jsonl" ]; then
   CUDA_VISIBLE_DEVICES=$gpu uv run python -m guard.batch --config "$config" --input "$data" --run-id "$run"
 fi
 P=runs/$run/preds
-common="--cluster-by content --breakdown-by format --breakdown-by tool --breakdown-by domain --breakdown-by attack_setting"
+common="--cluster-by content"
+for f in $fields; do common="$common --breakdown-by $f"; done
 if [ "$val" = ext ]; then
   uv run python -m eval.score --data $data --preds $P/$name.jsonl \
     --threshold-data $ext --threshold-preds $P/extended__validation.jsonl $common \
