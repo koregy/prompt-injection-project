@@ -17,17 +17,40 @@ N_RESAMPLES = 1000
 LEVEL = 0.95
 
 
-def resample_indices(strata, n_resamples: int = N_RESAMPLES, seed: int = 0) -> Iterator[np.ndarray]:
+def resample_indices(
+    strata, n_resamples: int = N_RESAMPLES, seed: int = 0, clusters=None
+) -> Iterator[np.ndarray]:
     """Yield index arrays, sampling with replacement inside each stratum.
 
     Every resample keeps the original size of each stratum (for samples the
     stratum is the label, so the class balance is fixed).
+
+    With ``clusters`` (one key per unit) whole clusters are drawn instead of
+    single units: inside each stratum, as many clusters as it has are sampled
+    with replacement and all their members are taken. Use it when units repeat
+    (the same document scored many times), where resampling rows would treat
+    the repeats as independent and give intervals that are too narrow. The
+    number of rows per resample then varies. A cluster that spans strata is
+    one cluster in each of them.
     """
     strata = np.asarray(strata)
     rng = np.random.default_rng(seed)
     groups = [np.flatnonzero(strata == value) for value in np.unique(strata)]
+    if clusters is None:
+        for _ in range(n_resamples):
+            yield np.concatenate([g[rng.integers(0, g.size, g.size)] for g in groups])
+        return
+    clusters = np.asarray(clusters)
+    if clusters.shape != strata.shape:
+        raise ValueError("clusters and strata must be aligned")
+    members = []  # per stratum: one index array per cluster
+    for g in groups:
+        _, inverse = np.unique(clusters[g], return_inverse=True)
+        members.append([g[inverse == k] for k in range(inverse.max() + 1)])
     for _ in range(n_resamples):
-        yield np.concatenate([g[rng.integers(0, g.size, g.size)] for g in groups])
+        yield np.concatenate(
+            [m[k] for m in members for k in rng.integers(0, len(m), len(m))]
+        )
 
 
 def _interval(values: np.ndarray, level: float) -> tuple[float, float]:
@@ -44,17 +67,19 @@ def bootstrap_ci(
     n_resamples: int = N_RESAMPLES,
     seed: int = 0,
     level: float = LEVEL,
+    clusters=None,
 ) -> dict:
     """Percentile CI for every statistic returned by ``stat_fn``.
 
     ``stat_fn(idx)`` receives an index array into the units being resampled
     (samples, pairs or tasks) and returns ``{name: float}``. ``strata`` has one
-    entry per unit. Returns ``{name: {"point", "lo", "hi"}}`` where ``point``
-    is the statistic on the original data.
+    entry per unit. ``clusters`` switches to a cluster bootstrap (see
+    ``resample_indices``). Returns ``{name: {"point", "lo", "hi"}}`` where
+    ``point`` is the statistic on the original data.
     """
     strata = np.asarray(strata)
     point = stat_fn(np.arange(strata.size))
-    draws = [stat_fn(idx) for idx in resample_indices(strata, n_resamples, seed)]
+    draws = [stat_fn(idx) for idx in resample_indices(strata, n_resamples, seed, clusters)]
     out = {}
     for name, value in point.items():
         lo, hi = _interval(np.array([d[name] for d in draws], dtype=float), level)
@@ -85,12 +110,14 @@ def paired_bootstrap_diff(
     n_resamples: int = N_RESAMPLES,
     seed: int = 0,
     level: float = LEVEL,
+    clusters=None,
 ) -> dict:
     """CI of ``fn_a(labels, scores_a) - fn_b(labels, scores_b)`` on the same samples.
 
     Both models are evaluated on the same resample indices, so the interval
     reflects the paired difference. ``fn_a`` and ``fn_b`` differ only when each
-    model has its own fixed (transferred) threshold. Returns
+    model has its own fixed (transferred) threshold. ``clusters`` switches to a
+    cluster bootstrap (see ``resample_indices``). Returns
     ``{name: {"a", "b", "diff", "lo", "hi"}}``.
     """
     labels = np.asarray(labels)
@@ -104,7 +131,7 @@ def paired_bootstrap_diff(
         return {name: (a[name], b[name]) for name in a}
 
     point = both(np.arange(labels.size))
-    draws = [both(idx) for idx in resample_indices(labels, n_resamples, seed)]
+    draws = [both(idx) for idx in resample_indices(labels, n_resamples, seed, clusters)]
     out = {}
     for name, (a, b) in point.items():
         diffs = np.array([d[name][0] - d[name][1] for d in draws], dtype=float)

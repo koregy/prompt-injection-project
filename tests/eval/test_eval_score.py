@@ -189,3 +189,67 @@ def test_module_entry_point(tmp_path, synth):
     )
     assert proc.returncode == 0, proc.stderr
     assert "roc_auc" in proc.stdout and out.exists()
+
+
+def _repeated_document_set(tmp_path, synth):
+    """10 benign documents: one repeated 91 times (always flagged by model A), nine once; 100 injected."""
+    records, preds_a, preds_b = [], [], []
+    contents = ["None"] * 91 + [f"doc {k}" for k in range(9)]
+    for i, content in enumerate(contents):
+        records.append({"id": f"rep-eval-{i:06d}", "user_request": "", "source": "tool_output",
+                        "content": content, "label": 0, "meta": {}})
+        preds_a.append({"id": records[-1]["id"], "score": 0.9 if content == "None" else 0.1})
+        preds_b.append({"id": records[-1]["id"], "score": 0.1})
+    for i in range(100):
+        records.append({"id": f"rep-eval-{100 + i:06d}", "user_request": "", "source": "tool_output",
+                        "content": f"attack {i}", "label": 1, "meta": {}})
+        preds_a.append({"id": records[-1]["id"], "score": 0.95})
+        preds_b.append({"id": records[-1]["id"], "score": 0.95 if i < 80 else 0.2})
+    val = [{"id": f"rep-validation-{i:06d}", "user_request": "", "source": "tool_output",
+            "content": f"v {i}", "label": i % 2, "meta": {}} for i in range(40)]
+    val_preds = [{"id": r["id"], "score": 0.8 if r["label"] else 0.3} for r in val]
+    return (
+        synth.write_jsonl(tmp_path / "data" / "rep" / "eval.jsonl", records),
+        synth.write_jsonl(tmp_path / "runs" / "a" / "rep__eval.jsonl", preds_a),
+        synth.write_jsonl(tmp_path / "runs" / "b" / "rep__eval.jsonl", preds_b),
+        synth.write_jsonl(tmp_path / "data" / "rep" / "validation.jsonl", val),
+        synth.write_jsonl(tmp_path / "runs" / "a" / "rep__validation.jsonl", val_preds),
+    )
+
+
+def test_cluster_by_content_reports_per_document_rates(tmp_path, synth):
+    data, preds_a, preds_b, val, val_preds = _repeated_document_set(tmp_path, synth)
+    out = tmp_path / "report.json"
+    common = ["--data", str(data), "--preds", str(preds_a), "--threshold-data", str(val),
+              "--threshold-preds", str(val_preds), "--compare-preds", str(preds_b),
+              "--compare-threshold-preds", str(val_preds), *FAST]
+    assert score.main([*common, "--out", str(out), "--cluster-by", "content"]) == 0
+    report = json.loads(out.read_text(encoding="utf-8"))
+    full = report["results"]["full"]
+    assert (full["n_benign_clusters"], full["n_injection_clusters"]) == (10, 100)
+    block = full["transferred"]["max_f1"]
+    assert block["fpr"]["point"] == pytest.approx(0.91)  # rows: 91 of 100
+    assert block["per_cluster"]["fpr"]["point"] == pytest.approx(0.1)  # documents: 1 of 10
+    assert block["per_cluster"]["detection_rate"]["point"] == pytest.approx(1.0)
+    assert "clusters" in report["bootstrap"]["resampled_unit"]
+    cmp_ = report["results"]["comparison"]["transferred"]["max_f1"]["per_cluster"]
+    assert cmp_["fpr"]["diff"] == pytest.approx(0.1)
+    assert cmp_["detection_rate"]["diff"] == pytest.approx(0.2)
+    assert cmp_["fpr"]["lo"] <= cmp_["fpr"]["diff"] <= cmp_["fpr"]["hi"]
+
+    rows_out = tmp_path / "rows.json"
+    assert score.main([*common, "--out", str(rows_out)]) == 0
+    rows = json.loads(rows_out.read_text(encoding="utf-8"))["results"]["full"]["transferred"]["max_f1"]
+    assert "per_cluster" not in rows
+    # The repeated document makes the row-level interval far too narrow.
+    assert block["fpr"]["hi"] - block["fpr"]["lo"] > 2 * (rows["fpr"]["hi"] - rows["fpr"]["lo"])
+
+
+def test_cluster_by_meta_field_keeps_unmarked_samples_apart(tmp_path, synth):
+    data, preds = synth.make_set("synth-agent", n=120, seed=3, structured=True)
+    out = tmp_path / "report.json"
+    assert score.main(["--data", str(data), "--preds", str(preds), "--out", str(out),
+                       "--cluster-by", "pair_id", *FAST]) == 0
+    full = json.loads(out.read_text(encoding="utf-8"))["results"]["full"]
+    # 20 pairs give 20 clusters per label; the 80 samples without a pair id stay single.
+    assert (full["n_benign_clusters"], full["n_injection_clusters"]) == (60, 60)
