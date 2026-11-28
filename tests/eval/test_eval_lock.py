@@ -168,6 +168,15 @@ def test_a_labelled_copy_of_the_test_set_is_still_locked(env, synth):
     assert report["locked"] is True and len(env.log_lines()) == 1
 
 
+@pytest.mark.parametrize("prefix", ["slabs-test-", "s-labs-test-"])
+def test_test_ids_lock_a_labelled_file_under_any_path(tmp_path, prefix):
+    # "slabs-test-" is what the converted S-Labs files use (dataprep.slabs.make_id)
+    records = [{"id": f"{prefix}{n:06d}", "label": n % 2} for n in range(4)]
+    assert lock.is_locked(tmp_path / "copy" / "mine.jsonl", records, inline_labels=True)
+    others = [{"id": f"slabs-validation-{n:06d}", "label": n % 2} for n in range(4)]
+    assert not lock.is_locked(tmp_path / "copy" / "mine.jsonl", others, inline_labels=True)
+
+
 def test_validation_is_not_locked(env):
     report = _run(env.argv(data=env.val_data, preds=env.val_preds, threshold_data=None,
                            threshold_preds=None, frozen_config=None))

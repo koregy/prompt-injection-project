@@ -13,7 +13,7 @@ import json
 import random
 from pathlib import Path
 
-TEST_ID_PREFIX = "s-labs-test-"
+TEST_ID_PREFIX = ("slabs-test-", "s-labs-test-")  # the converted files use the first
 
 
 def main() -> None:

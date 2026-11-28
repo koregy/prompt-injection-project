@@ -17,7 +17,9 @@ from . import io
 
 LOG_PATH = Path(__file__).with_name("test_scoring_log.jsonl")
 LOCKED_SET = ("s-labs", "test")  # data/processed/s-labs/test.jsonl
-LOCKED_ID_PREFIX = "s-labs-test-"
+# The converted S-Labs files use "slabs-test-" (dataprep.slabs.make_id). The older
+# spelling "s-labs-test-" is kept so that either one locks.
+LOCKED_ID_PREFIX = ("slabs-test-", "s-labs-test-")
 
 HUMAN_ONLY = (
     "There is no override flag. If this scoring really must be repeated, a human "
@@ -46,7 +48,7 @@ def is_locked(data_path, records: list[dict], inline_labels: bool) -> bool:
 
     Any one of these is enough: the samples carry no labels (labels live in a
     separate file, the layout reserved for S-Labs test), the path is
-    ``.../s-labs/test.jsonl``, or an id starts with ``s-labs-test-``. The last
+    ``.../s-labs/test.jsonl``, or an id starts with ``slabs-test-`` (or ``s-labs-test-``). The last
     two catch a labelled copy of the test set.
     """
     path = Path(data_path).resolve()
