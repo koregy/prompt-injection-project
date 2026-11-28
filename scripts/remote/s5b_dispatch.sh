@@ -5,7 +5,8 @@
 # (logs/s5b-gpu<N>.busy) and it has less than 2 GB in use. Each job runs in its
 # own tmux session s5b-<name> as `bash <script> <gpu>`, logs to
 # logs/s5b-<name>.log and releases the GPU when it ends.
-# Usage (run inside tmux): bash scripts/remote/s5b_dispatch.sh name=script [name=script ...]
+# Extra arguments after the GPU index follow the script, separated by commas.
+# Usage (run inside tmux): bash scripts/remote/s5b_dispatch.sh name=script[,arg...] [name=script ...]
 cd "$(dirname "$0")/../.."
 log=logs/s5b-dispatch.log
 free_gpu() {
@@ -26,7 +27,7 @@ for job in "$@"; do
       if free_gpu $gpu; then
         date > "logs/s5b-gpu$gpu.busy"
         tmux new-session -d -s "s5b-$name" \
-          "cd $PWD && bash $script $gpu > logs/s5b-$name.log 2>&1; echo exit \$? >> logs/s5b-$name.log; rm -f logs/s5b-gpu$gpu.busy"
+          "cd $PWD && bash ${script%%,*} $gpu $(echo "$script" | cut -s -d, -f2- | tr , ' ') > logs/s5b-$name.log 2>&1; echo exit \$? >> logs/s5b-$name.log; rm -f logs/s5b-gpu$gpu.busy"
         echo "$(date) started $name on GPU $gpu" >> $log
         continue 3
       fi
