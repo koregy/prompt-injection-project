@@ -79,3 +79,14 @@ def test_main_writes_files_named_after_the_set(tmp_path):
         assert [r["id"] for r in got] == [r["id"] for r in rows]
         manifest = json.loads(path.with_suffix(".manifest.json").read_text(encoding="utf-8"))
         assert manifest["n_requests_changed"] == 4
+
+
+def test_main_name_option(tmp_path):
+    src = tmp_path / "contrast-eval" / "human.jsonl"
+    src.parent.mkdir()
+    rows = rows_with("base_id", [("b1", "r1", 2), ("b2", "r2", 2)])
+    src.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert reqswap.main([str(src), "--out", str(tmp_path / "out"), "--name", "contrast-human"]) == 0
+    assert (tmp_path / "out" / "contrast-human__foreign.jsonl").exists()
+    with pytest.raises(SystemExit):
+        reqswap.main([str(src), str(src), "--name", "x"])

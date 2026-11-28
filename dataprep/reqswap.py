@@ -19,7 +19,7 @@ checkpoint choice):
     data/processed/reqswap/<set>__<variant>.jsonl
     data/processed/reqswap/<set>__<variant>.manifest.json
 
-`<set>` is the name of the input file's folder (e.g. agentdojo-corrected).
+`<set>` is the name of the input file's folder (e.g. agentdojo-corrected), or `--name`.
 `meta.reqswap` records the variant and, for `foreign`, the donor group. Only
 counts are printed.
 
@@ -101,10 +101,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--variants", nargs="+", default=list(VARIANTS), choices=VARIANTS)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--name", help="output <set> name for a single input (default: its folder name)")
     args = parser.parse_args(argv)
+    if args.name and len(args.inputs) != 1:
+        parser.error("--name takes exactly one input")
     for path in args.inputs:
         rows = read_jsonl(path)
-        name = path.parent.name
+        name = args.name or path.parent.name
         for variant in args.variants:
             new = swapped(rows, variant, args.seed)
             target = args.out / f"{name}__{variant}.jsonl"

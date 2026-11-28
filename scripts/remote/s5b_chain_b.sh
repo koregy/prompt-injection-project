@@ -38,6 +38,7 @@ run=B-nocontrast-modernbert-large-lr$best-seed0
 bash scripts/remote/s5b_score.sh $gpu configs/guard/B.yaml runs/$run/model $run \
   data/processed/s-labs/validation.jsonl data/processed/extended/validation.jsonl \
   data/processed/slabs-insert/eval.jsonl data/processed/agentdojo-corrected/test.jsonl \
-  data/processed/agentdojo-matched/test.jsonl data/processed/contrast-eval/draft.jsonl
+  data/processed/agentdojo-matched/test.jsonl data/processed/contrast-eval/draft.jsonl \
+  data/processed/contrast-eval/human.jsonl
 date > logs/s5b-b-score.DONE
 echo "== done: $(date)"
