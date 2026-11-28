@@ -25,6 +25,8 @@ from pathlib import Path
 import numpy as np
 import yaml
 
+from train.cv import split_fold
+
 DEFAULTS = {
     "max_length": 256,
     "lr": 2e-5,
@@ -91,18 +93,6 @@ def load_config(path: str, overrides: dict) -> dict:
     return config
 
 
-def stratified_folds(labels: list[int], n_folds: int, seed: int) -> np.ndarray:
-    """Fold index per sample, balanced per label, fixed by `seed`."""
-    rng = np.random.default_rng(seed)
-    folds = np.empty(len(labels), dtype=int)
-    labels_arr = np.asarray(labels)
-    for label in np.unique(labels_arr):
-        idx = np.flatnonzero(labels_arr == label)
-        rng.shuffle(idx)
-        folds[idx] = np.arange(len(idx)) % n_folds
-    return folds
-
-
 def git_commit() -> str:
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
@@ -151,9 +141,7 @@ def main() -> None:
         val = read_jsonl(config["val_file"])
         out_dir = Path("runs") / config["run_id"]
     else:
-        folds = stratified_folds([r["label"] for r in train], config["cv_folds"], config["cv_seed"])
-        val = [r for r, f in zip(train, folds) if f == args.cv_fold]
-        train = [r for r, f in zip(train, folds) if f != args.cv_fold]
+        train, val = split_fold(train, config["cv_folds"], config["cv_seed"], args.cv_fold)
         out_dir = Path("runs") / config["run_id"] / "oof"
     if any(str(row.get("id", "")).startswith(("s-labs-test-", "slabs-test-")) for row in train + val):
         raise SystemExit("the S-Labs test split must not be used for training or validation")

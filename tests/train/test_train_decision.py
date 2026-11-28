@@ -148,6 +148,9 @@ def test_save_every_eval_is_off_by_default_and_names_checkpoints_by_step(tmp_pat
     assert td.load_config(write_config(tmp_path), {})["save_every_eval"] is False
     assert td.load_config(write_config(tmp_path), {"save_every_eval": True})["save_every_eval"] is True
     assert td.checkpoint_dir(Path("runs/x"), 1059) == Path("runs/x/checkpoint-1059")
+    assert td.checkpoint_dir(Path("runs/x/oof"), 7, cv_fold=2) == Path("runs/x/oof/fold2.checkpoint-7")
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, checkpoint="last", save_every_eval=True), {})
 
 
 def test_contrast_free_d_noreq_config_differs_only_in_data_and_checkpoints():
@@ -157,3 +160,10 @@ def test_contrast_free_d_noreq_config_differs_only_in_data_and_checkpoints():
     assert differ == {"run_id", "train_files", "val_file", "save_every_eval"}
     assert nc["train_files"] == ["data/processed/extended-nocontrast/train.jsonl"]
     assert nc["val_file"] == "data/processed/extended-nocontrast/validation_capped.jsonl"
+
+
+def test_checkpoint_option(tmp_path):
+    assert td.load_config(write_config(tmp_path), {})["checkpoint"] == "best"
+    assert td.load_config(write_config(tmp_path, checkpoint="last"), {})["checkpoint"] == "last"
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, checkpoint="final"), {})
