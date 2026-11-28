@@ -120,3 +120,41 @@ def test_mcnemar_exact_hand_computed():
 
 def test_mcnemar_without_disagreement():
     assert stats.mcnemar([True, False], [True, False]) == {"a_only": 0, "b_only": 0, "p_value": 1.0}
+
+
+def test_cluster_resampling_draws_whole_clusters_inside_each_stratum():
+    y = np.array([0] * 6 + [1] * 4)
+    clusters = np.array([0, 0, 0, 0, 1, 2, 3, 3, 4, 5])  # benign: sizes 4, 1, 1; injected: 2, 1, 1
+    sizes = set()
+    for idx in stats.resample_indices(y, n_resamples=200, seed=1, clusters=clusters):
+        for label, n_clusters in ((0, 3), (1, 3)):
+            picked = clusters[idx][y[idx] == label]
+            counts = np.bincount(picked, minlength=6)
+            full = np.bincount(clusters[y == label], minlength=6)
+            draws = counts[full > 0] / full[full > 0]
+            assert np.all(draws == np.round(draws))  # a cluster is taken whole, possibly several times
+            assert draws.sum() == n_clusters  # as many clusters as the stratum has
+        sizes.add(idx.size)
+    assert len(sizes) > 1  # the number of rows varies
+
+
+def test_cluster_bootstrap_is_wider_when_rows_repeat():
+    # 20 benign documents, each repeated 30 times; a false positive is a whole document.
+    rng = np.random.default_rng(0)
+    doc_scores = rng.random(20)
+    y = np.array([0] * 600 + [1] * 200)
+    s = np.concatenate([np.repeat(doc_scores, 30), rng.random(200) * 0.5 + 0.5])
+    clusters = np.concatenate([np.repeat(np.arange(20), 30), 20 + np.arange(200)])
+
+    def fpr(i):
+        return {"fpr": M.false_positive_rate(y[i], s[i], 0.7)}
+
+    rows = stats.bootstrap_ci(fpr, y, n_resamples=300, seed=0)["fpr"]
+    docs = stats.bootstrap_ci(fpr, y, n_resamples=300, seed=0, clusters=clusters)["fpr"]
+    assert docs["point"] == rows["point"]
+    assert docs["hi"] - docs["lo"] > 2 * (rows["hi"] - rows["lo"])
+
+
+def test_clusters_must_be_aligned_with_strata():
+    with pytest.raises(ValueError):
+        list(stats.resample_indices(np.array([0, 1, 1]), n_resamples=1, clusters=np.array([0, 1])))

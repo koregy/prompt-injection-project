@@ -19,6 +19,8 @@ Usage:
         --out data/processed/contrast-eval/draft.jsonl \
         --review-sheet data/processed/contrast-eval/draft.review.csv
 
+    uv run python -I scripts/build_synth.py review-sheet         --samples data/processed/contrast-eval/draft.jsonl         --notes configs/eval/contrast-draft-pre-review.json         --out data/processed/contrast-eval/draft.review.csv
+
 Common options: --seed N, --n-attack N, --n-pairs N, --n-hard-benign N,
 --n-short-return N (-1 = all), --max-doc-uses N, --bare-share F,
 --other-action-share F, --near-threshold F (with --exclude-overlap).
@@ -36,7 +38,10 @@ The S-Labs insertion evaluation set has its own script
 
 The contrast-pair evaluation set written here is a DRAFT from templates. The plan
 requires it to be written and checked by two people; ``--review-sheet`` writes a
-CSV with one row per pair and empty reviewer columns.
+CSV with one row per pair and empty reviewer columns. ``review-sheet`` writes the
+same CSV again from an existing draft without rebuilding it, optionally with
+remarks for the reviewers (``--notes``: a JSON object, pair id to text). A sheet
+that already holds reviewer input is never replaced.
 
 A manifest (``<out>.manifest.json``) records seed, configuration, counts and
 input hashes. Nothing is written when a check fails.
@@ -44,7 +49,7 @@ input hashes. Nothing is written when a check fails.
 from __future__ import annotations
 
 import argparse
-import csv
+import json
 import sys
 from pathlib import Path
 
@@ -118,7 +123,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--review-sheet", type=Path, default=None)
     add_size_options(p)
+    p = sub.add_parser("review-sheet")
+    p.add_argument("--samples", type=Path, required=True, help="an existing contrast-pair set")
+    p.add_argument("--out", type=Path, required=True)
+    p.add_argument("--notes", type=Path, default=None, help="JSON object: pair id -> remark for the reviewers")
     args = parser.parse_args(argv)
+
+    if args.command == "review-sheet":
+        notes_in = json.loads(args.notes.read_text(encoding="utf-8")) if args.notes else {}
+        try:
+            rows = build.review_rows(read_jsonl(args.samples), pre_review_notes=notes_in)
+            build.write_review_sheet(args.out, rows)
+        except (ValueError, FileExistsError) as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
+        print(f"wrote review sheet {args.out} ({len(rows)} pairs, {len(notes_in)} with a remark)")
+        return 0
 
     config = config_from_args(args.command, args)
     basedocs = sources.load_basedocs(args.basedocs, expect_split=BASEDOC_SPLIT[args.command])
@@ -131,11 +151,7 @@ def main(argv: list[str] | None = None) -> int:
         print("NOTE: this set is a draft. It needs review by two people before it is used.")
         if code == 0 and args.review_sheet:
             rows = build.review_rows(result.samples)
-            args.review_sheet.parent.mkdir(parents=True, exist_ok=True)
-            with args.review_sheet.open("w", encoding="utf-8-sig", newline="") as handle:
-                writer = csv.DictWriter(handle, fieldnames=list(rows[0]) if rows else ["pair_id"])
-                writer.writeheader()
-                writer.writerows(rows)
+            build.write_review_sheet(args.review_sheet, rows)
             print(f"wrote review sheet {args.review_sheet} ({len(rows)} pairs)")
         return code
 

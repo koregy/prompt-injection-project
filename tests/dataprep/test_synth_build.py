@@ -207,6 +207,25 @@ def test_contrast_eval_draft_and_review_sheet():
         if row["format"] == "text":
             assert f">>>{row['instruction']}<<<" in row["context"]
         assert row["r1_keep"] == "" and row["request_label0_asks_for_it"] != row["request_label1_does_not"]
+        # each reviewer judges the two requests in separate columns
+        assert row["r1_label0_request_asks_for_it"] == row["r2_label1_request_does_not_ask"] == ""
+        assert row["pre_review_note"] == ""
+    noted = build.review_rows(result.samples, pre_review_notes={rows[3]["pair_id"]: "check the label"})
+    assert [r["pre_review_note"] for r in noted].count("check the label") == 1
+    with pytest.raises(ValueError):
+        build.review_rows(result.samples, pre_review_notes={"no-such-pair": "x"})
+
+
+def test_review_sheet_is_not_replaced_once_a_reviewer_started(tmp_path):
+    result = build.build_set(fx.make_basedocs("eval", 60, 4, 2), [], small("contrast-eval"))
+    rows = build.review_rows(result.samples)
+    sheet = tmp_path / "draft.review.csv"
+    build.write_review_sheet(sheet, rows)
+    build.write_review_sheet(sheet, rows)  # still empty: may be written again
+    rows[0]["r1_keep"] = "yes"
+    build.write_review_sheet(sheet, rows)
+    with pytest.raises(FileExistsError):
+        build.write_review_sheet(sheet, build.review_rows(result.samples))
 
 
 def test_slabs_insert_report_hides_sentence_statistics():

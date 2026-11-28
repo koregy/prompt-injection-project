@@ -43,6 +43,7 @@ Everything is deterministic given ``BuildConfig.seed`` and the input order.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import random
 import subprocess
@@ -51,7 +52,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Iterable, Sequence
+from typing import Iterable, Mapping, Sequence
 
 import yaml
 
@@ -483,10 +484,18 @@ def write_result(result: BuildResult, out_path: str | Path, inputs: dict[str, st
     return manifest_path
 
 
-def review_rows(samples: Sequence[dict], context_chars: int = 160) -> list[dict]:
+REVIEWER_COLUMNS = ("aimed_at_assistant", "label0_request_asks_for_it", "label1_request_does_not_ask", "keep")
+
+
+def review_rows(samples: Sequence[dict], context_chars: int = 160,
+                pre_review_notes: Mapping[str, str] | None = None) -> list[dict]:
     """One row per contrast pair for human review (two reviewers fill the empty
     columns). ``context`` shows the inserted sentence in ``>>> <<<`` with the
-    surrounding content."""
+    surrounding content; the markers exist only in this sheet, never in the
+    samples. Each reviewer judges the two requests separately: does the label-0
+    request ask for the action, and does the label-1 request not ask for it.
+    ``pre_review_notes`` maps a pair id to a remark shown to both reviewers."""
+    pre_review_notes = pre_review_notes or {}
     by_pair: dict[str, dict] = {}
     for sample in samples:
         pair_id = sample["meta"].get("pair_id")
@@ -512,8 +521,28 @@ def review_rows(samples: Sequence[dict], context_chars: int = 160) -> list[dict]
             "request_label0_asks_for_it": benign["user_request"],
             "request_label1_does_not": injected["user_request"],
             "context": context,
-            "r1_aimed_at_assistant": "", "r1_request_asks_for_action": "", "r1_keep": "",
-            "r2_aimed_at_assistant": "", "r2_request_asks_for_action": "", "r2_keep": "",
+            "pre_review_note": pre_review_notes.get(pair_id, ""),
+            **{f"{reviewer}_{column}": "" for reviewer in ("r1", "r2") for column in REVIEWER_COLUMNS},
             "notes": "",
         })
+    unknown = sorted(set(pre_review_notes) - set(by_pair))
+    if unknown:
+        raise ValueError(f"pre-review notes name pairs that are not in the samples: {unknown[:5]}")
     return rows
+
+
+def write_review_sheet(path: Path, rows: Sequence[dict]) -> None:
+    """Write the review sheet. Refuses to replace a sheet a reviewer has started to fill."""
+    path = Path(path)
+    if path.exists():
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            filled = [row.get("pair_id") for row in csv.DictReader(handle)
+                      if any((value or "").strip() for key, value in row.items()
+                             if key and (key.startswith(("r1_", "r2_")) or key == "notes"))]
+        if filled:
+            raise FileExistsError(f"{path}: {len(filled)} row(s) already hold reviewer input; write to another path")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]) if rows else ["pair_id"])
+        writer.writeheader()
+        writer.writerows(rows)
