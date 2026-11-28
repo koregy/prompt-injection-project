@@ -15,6 +15,9 @@ Thresholds
   target FPR on its benign samples) and applied unchanged to the scored set.
 - "self_max_f1": only without --threshold-data, i.e. when the scored set is
   itself a validation set (max F1 picked on the set it is reported on).
+- "frozen": a fixed threshold written in the frozen config (key ``threshold``),
+  for a decision threshold that was fixed before scoring by a rule that is not
+  "max F1 on --threshold-data" (e.g. taken from cross-validation scores).
 
 Repeated documents
 - With --cluster-by, samples that share a label and the same content (or the
@@ -430,15 +433,30 @@ def run(args: argparse.Namespace) -> dict:
                 "source": lock.set_name(args.compare_threshold_data or args.threshold_data), **other_details
             }
 
+    frozen_threshold = None
+    if args.frozen_config:
+        frozen, _ = lock.load_frozen_config(args.frozen_config)
+        value = frozen.get("threshold")
+        if value is not None:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0.0 <= value <= 1.0:
+                raise io.DataError(f"{args.frozen_config}: 'threshold' must be a number in [0, 1], got {value!r}")
+            frozen_threshold = float(value)
+            thresholds = {**thresholds, "frozen": frozen_threshold}
+            threshold_details = {
+                **(threshold_details or {}),
+                "frozen": {"threshold": frozen_threshold, "source": str(args.frozen_config)},
+            }
+
     data_set = lock.set_name(data_path)
     locked = lock.is_locked(data_path, records, inline_labels)
     labels, log_entry = None, None
     if locked:
         config_hash = lock.check(data_set, args.frozen_config, files["preds"]["sha256"])
-        if not args.threshold_data:
+        if not args.threshold_data and frozen_threshold is None:
             raise lock.LockError(
                 f"'{data_set}' is a locked test set and is scored only once: pass --threshold-data/"
-                "--threshold-preds (validation) so that F1 at the validation threshold is in this report."
+                "--threshold-preds (validation), or put a fixed 'threshold' in the frozen config, so that "
+                "F1 at a threshold chosen before scoring is in this report."
             )
         if args.compare_preds:
             raise lock.LockError(
@@ -460,7 +478,8 @@ def run(args: argparse.Namespace) -> dict:
                 "git_commit": git["commit"],
                 "git_dirty": git["dirty"],
                 "data_hash": files["data"]["sha256"],
-                "threshold_preds_hash": files["threshold_preds"]["sha256"],
+                "threshold_preds_hash": files.get("threshold_preds", {}).get("sha256"),
+                "frozen_threshold": frozen_threshold,
                 "exclude_ids_hash": files.get("exclude_ids", {}).get("sha256"),
                 "exclude_ids_hashes": [
                     files[_exclusion_key("exclude_ids", n)]["sha256"] for n in range(len(keeps))
@@ -474,7 +493,7 @@ def run(args: argparse.Namespace) -> dict:
             files["labels"] = {"path": str(labels_path), "sha256": io.sha256_file(labels_path)}
 
     ds = io.join(records, preds, labels)
-    self_f1 = not locked and not thresholds
+    self_f1 = not locked and not args.threshold_data
     results = {"full": build_section(ds, thresholds, args, self_f1)}
     for n, keep in enumerate(keeps):
         results[_exclusion_key("excluding_ids", n)] = {

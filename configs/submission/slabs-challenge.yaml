@@ -1,0 +1,32 @@
+# Challenge submission for the S-Labs test set (plan v10, "챌린지 제출 모델").
+# Chosen on 2026-11-29 from train cross-validation and validation scores only;
+# confirmed by the user before any test score of this model existed.
+# Do not edit after scoring: the test lock identifies this file by its hash.
+frozen: true
+name: DB2m + D-basic
+members:
+  # Each member is trained on all of S-Labs train and scored through guard.batch.
+  DB2m:               # mean of the two DeBERTa-v3-large seeds (seeds are averaged, not chosen)
+    - run_id: S3-deberta-v3-large-lr2e-5-seed0
+      train_config: configs/train/S3-deberta.yaml   # seed 0
+      guard_config: runs/S3-deberta-v3-large-lr2e-5-seed0/guard.yaml   # configs/guard/A.yaml with this run's model
+    - run_id: S3-deberta-v3-large-lr2e-5-seed1
+      train_config: configs/train/S3-deberta.yaml   # seed 1
+      guard_config: runs/S3-deberta-v3-large-lr2e-5-seed1/guard.yaml
+  D-basic:
+    - run_id: D-basic-qwen3.5-4b-seed0
+      train_config: configs/train/D-basic.yaml
+      guard_config: configs/guard/D-basic.yaml
+combine: >
+  Equal-weight mean of injection probabilities (scripts/ensemble_preds.py --mode prob):
+  first the mean of the two DeBERTa seeds (DB2m), then the mean of DB2m and D-basic.
+# Middle of the range of thresholds (0.320..0.660, grid step 0.005) whose F1 on the
+# train cross-validation scores of this ensemble is within 0.001 of its maximum
+# (0.9911 at 0.497). A sample is flagged iff score > threshold.
+threshold: 0.49
+selection: >
+  Paired comparison on 5-fold cross-validation of S-Labs train (same folds for all
+  members). The three ensembles that contain D-basic are not distinguished from each
+  other (F1 0.9911 to 0.9912) and none is contradicted on validation; among them this
+  one has the fewest models. At threshold 0.49: cross-validation F1 0.9907,
+  validation F1 0.9957. Details: docs/progress.md, "D-기본의 교차검증과 제출 모델 고르기".
