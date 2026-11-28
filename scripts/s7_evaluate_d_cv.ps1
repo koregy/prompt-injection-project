@@ -4,13 +4,17 @@ scripts/s7_evaluate.ps1: data = S-Labs train, threshold = max-F1 on the same
 OOF scores, equal-weight probability means, paired comparisons via
 --compare-preds. No test data is touched.
 
-  scripts/s7_evaluate_d_cv.ps1 [-D runs/D-basic-qwen3.5-4b-seed0/oof] [-Out runs/S7-ensemble-D-cv]
+  scripts/s7_evaluate_d_cv.ps1 [-D runs/D-basic-qwen3.5-4b-seed0/oof_guard] [-Out runs/S7-ensemble-D-cv]
+
+D's members default to oof_guard/ (each held-out fold scored by guard.batch with
+the fold's adapter, as the validation predictions of the existing runs were);
+-D runs/D-basic-qwen3.5-4b-seed0/oof uses the trainer's own scores instead.
 
 Encoder members are the already-averaged OOF files of runs/S7-ensemble/preds/
 (this checkout first, then the main repository).
 #>
 param(
-    [string]$D = 'runs/D-basic-qwen3.5-4b-seed0/oof',
+    [string]$D = 'runs/D-basic-qwen3.5-4b-seed0/oof_guard',
     [string]$Out = 'runs/S7-ensemble-D-cv',
     [string]$MainRepo = 'C:/Users/bigch/Desktop/prompt-injection-project'
 )
