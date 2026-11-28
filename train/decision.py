@@ -22,13 +22,31 @@ Usage:
     uv run python -m train.decision --config configs/train/D-basic.yaml
     uv run python -m train.decision --config configs/train/D-basic.yaml \
         --run-id smoke --limit-train 256 --limit-val 128 --epochs 1   # quick check
+    uv run python -m train.decision --config configs/train/D-basic.yaml --cv-fold 0   # one of 5 folds
+
+With --cv-fold k the validation file is not used: the train files are split
+into the stratified folds of `train.cv` (the folds of `train.encoder --cv-fold`),
+the model trains on the other folds and fold k takes the place of the
+validation file, for checkpoint choice too. Everything goes to
+runs/<run_id>/oof/ and nothing at the top of runs/<run_id>/ is written, so a
+full-train run of the same run_id is left alone:
+
+    oof/fold<k>.jsonl           {"id", "score"} of fold k at the kept checkpoint
+    oof/fold<k>.log.jsonl       evaluation log (train_log.jsonl of a full run)
+    oof/fold<k>.run_info.json   run record
+    oof/fold<k>.adapter/        kept adapter (head.pt beside it for readout head)
+
+The scores are those of the fixed inference layout, read as DecisionScorer
+reads them; scripts/oof_guard_check.py compares them with the guard's.
 """
 from __future__ import annotations
 
 import argparse
 import json
 import math
+import os
 import random
+import socket
 import subprocess
 import sys
 import time
@@ -39,6 +57,7 @@ import yaml
 
 from guard import decision
 from guard.prompt import PROMPT_MODES, OptionLayout, shuffled_layout
+from train.cv import split_fold
 
 DEFAULTS = {
     "revision": None,  # hub revision of the base model
@@ -83,6 +102,10 @@ DEFAULTS = {
     # (plan v8, stage 1c low-data runs): no evaluations, keep the adapter after
     # the last optimizer step; nothing is chosen on validation.
     "checkpoint": "best",
+    # --cv-fold k: the folds of train.cv over the train files in file order,
+    # the same folds train.encoder uses for the same files and cv_seed.
+    "cv_folds": 5,
+    "cv_seed": 0,
 }
 REQUIRED = ("run_id", "model", "prompt_mode", "train_files", "val_file")
 
@@ -194,6 +217,42 @@ def token_chunks(batch: list[int], lengths: list[int], max_tokens: int | None) -
     return chunks
 
 
+def output_paths(run_id: str, cv_fold: int | None) -> dict[str, Path]:
+    """Where a run writes. A fold run writes only under runs/<run_id>/oof/.
+
+    Keys: dir, log, info, adapter, head, scores (the trainer's validation
+    scores of a full run; the out-of-fold scores of a fold run).
+    """
+    run_dir = Path("runs") / run_id
+    if cv_fold is None:
+        return {
+            "dir": run_dir,
+            "log": run_dir / "train_log.jsonl",
+            "info": run_dir / "run_info.json",
+            "adapter": run_dir / "adapter",
+            "head": run_dir / "head.pt",
+            "scores": run_dir / "trainer_val_scores.jsonl",
+        }
+    oof = run_dir / "oof"
+    return {
+        "dir": oof,
+        "log": oof / f"fold{cv_fold}.log.jsonl",
+        "info": oof / f"fold{cv_fold}.run_info.json",
+        "adapter": oof / f"fold{cv_fold}.adapter",
+        "head": oof / f"fold{cv_fold}.adapter" / "head.pt",
+        "scores": oof / f"fold{cv_fold}.jsonl",
+    }
+
+
+def write_scores(path: Path, rows: list[dict], scores) -> None:
+    """`{"id", "score"}` lines, written to a side file and then moved into place."""
+    partial = path.with_name(path.name + ".partial")
+    with partial.open("w", encoding="utf-8", newline="\n") as handle:
+        for row, score in zip(rows, scores):
+            handle.write(json.dumps({"id": row["id"], "score": float(score)}) + "\n")
+    partial.replace(path)
+
+
 def git_commit() -> str:
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
@@ -209,6 +268,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int)
     parser.add_argument("--lr", type=float)
     parser.add_argument("--epochs", type=int)
+    parser.add_argument("--cv-fold", type=int, help="train on the other folds, score this one (see above)")
     parser.add_argument("--limit-train", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--limit-val", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--device", default="cuda")
@@ -236,7 +296,14 @@ def main() -> None:
     torch.cuda.manual_seed_all(seed)
 
     train = [row for path in config["train_files"] for row in read_jsonl(path)]
-    val = read_jsonl(config["val_file"])
+    if any(str(row.get("id", "")).startswith(TEST_ID_PREFIX) for row in train):
+        raise SystemExit("the S-Labs test split must not be used for training or validation")
+    if args.cv_fold is None:
+        val = read_jsonl(config["val_file"])
+    else:
+        if any("label" not in row for row in train):
+            raise SystemExit("every training and validation sample needs a label")
+        train, val = split_fold(train, int(config["cv_folds"]), int(config["cv_seed"]), args.cv_fold)
     if any(str(row.get("id", "")).startswith(TEST_ID_PREFIX) for row in train + val):
         raise SystemExit("the S-Labs test split must not be used for training or validation")
     if any("label" not in row for row in train + val):
@@ -247,8 +314,8 @@ def main() -> None:
     if args.limit_val is not None:
         val = subset_rng.sample(val, min(args.limit_val, len(val)))
 
-    out_dir = Path("runs") / config["run_id"]
-    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = output_paths(config["run_id"], args.cv_fold)
+    paths["dir"].mkdir(parents=True, exist_ok=True)
 
     mode = config["prompt_mode"]
     names = config["option_names"]
@@ -370,7 +437,8 @@ def main() -> None:
 
     rng = random.Random(seed)
     best = {"val_loss": float("inf")}
-    log_path = out_dir / "train_log.jsonl"
+    best_scores = None
+    log_path = paths["log"]
     log_path.write_text("", encoding="utf-8")
     started = time.time()
     eval_seconds = 0.0
@@ -434,27 +502,31 @@ def main() -> None:
                 break
             if val_loss < best["val_loss"]:
                 best = record
-                model.save_pretrained(out_dir / "adapter")
+                best_scores = scores
+                model.save_pretrained(paths["adapter"])
                 if head is not None:
-                    decision.save_head(head, out_dir / "head.pt")
-                # The trainer's own scores at the kept checkpoint. Reported
-                # numbers come from guard.batch; this file only lets one check
-                # that both paths give the same scores.
-                with (out_dir / "trainer_val_scores.jsonl").open("w", encoding="utf-8", newline="\n") as handle:
-                    for row, score in zip(val, scores):
-                        handle.write(json.dumps({"id": row["id"], "score": float(score)}) + "\n")
+                    decision.save_head(head, paths["head"])
+                if args.cv_fold is None:
+                    # The trainer's own scores at the kept checkpoint. Reported
+                    # numbers come from guard.batch; this file only lets one check
+                    # that both paths give the same scores.
+                    write_scores(paths["scores"], val, scores)
         if diverged:
             break
 
     if config["checkpoint"] == "last" and not diverged:
         best = {"checkpoint": "last", "step": step, "epoch": round(step / steps_per_epoch, 3)}
-        model.save_pretrained(out_dir / "adapter")
+        model.save_pretrained(paths["adapter"])
         if head is not None:
-            decision.save_head(head, out_dir / "head.pt")
+            decision.save_head(head, paths["head"])
+    if args.cv_fold is not None and not diverged and best_scores is not None:
+        # Written once, at the end: a fold whose file exists is complete.
+        write_scores(paths["scores"], val, best_scores)
 
     info = {
         "config": config,
         "config_file": args.config,
+        "cv_fold": args.cv_fold,
         "limit_train": args.limit_train,
         "limit_val": args.limit_val,
         "diverged": diverged,
@@ -480,6 +552,8 @@ def main() -> None:
         "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
         "peak_gpu_mem_reserved_gb": round(torch.cuda.max_memory_reserved() / 2**30, 2),
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
+        "host": socket.gethostname(),
+        "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
         "versions": {
             "python": sys.version.split()[0],
             "torch": torch.__version__,
@@ -488,7 +562,7 @@ def main() -> None:
         },
         "git_commit": started_at_commit,
     }
-    (out_dir / "run_info.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+    paths["info"].write_text(json.dumps(info, indent=2), encoding="utf-8")
     print("best:", json.dumps(best))
     if diverged:
         raise SystemExit("training diverged (non-finite loss); lower the learning rate")
