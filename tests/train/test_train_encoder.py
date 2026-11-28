@@ -39,3 +39,18 @@ def test_a_decision_config_keeps_a_training_settings():
             "train_files", "val_file")
     assert {k: ad[k] for k in keys} == {k: a[k] for k in keys}
     assert ad["readout"] == "mask_options" and a["readout"] == "head"
+
+def test_micro_batch_tokens_needs_the_head_readout_without_class_weights(tmp_path):
+    assert te.load_config(write_config(tmp_path, micro_batch_tokens=8192), {})["micro_batch_tokens"] == 8192
+    for bad in ({"readout": "mask_options"}, {"class_weights": [1.0, 2.0]}):
+        with pytest.raises(SystemExit):
+            te.load_config(write_config(tmp_path, micro_batch_tokens=8192, **bad), {})
+
+
+def test_b_config_keeps_a_training_settings_on_the_extended_data():
+    a = te.load_config(str(REPO_ROOT / "configs/train/A.yaml"), {})
+    b = te.load_config(str(REPO_ROOT / "configs/train/B.yaml"), {})
+    keys = ("model", "epochs", "batch_size", "seed", "weight_decay", "warmup_ratio", "dtype", "readout")
+    assert {k: b[k] for k in keys} == {k: a[k] for k in keys}
+    assert b["train_files"] == ["data/processed/extended/train.jsonl"]
+    assert b["val_file"] == "data/processed/extended/validation_capped.jsonl"

@@ -46,6 +46,12 @@ DEFAULTS = {
     "prompt_mode": "user_input_only",  # mask_options only
     "option_names": ["A", "B"],  # mask_options only: inference layout as in train.decision
     "shuffle_options": True,  # mask_options only: seeded per sample and epoch
+    # Memory cap for long inputs (stage 5, condition B). None: a batch runs in
+    # one forward pass. A number: a batch whose padded size (samples x longest
+    # input, after truncation) exceeds it runs in consecutive chunks of similar
+    # length; chunk losses are weighted by their share of the batch, so the
+    # gradient is that of the whole batch (up to float rounding).
+    "micro_batch_tokens": None,
 }
 REQUIRED = ("run_id", "model", "train_files", "val_file")
 READOUTS = ("head", "mask_options")
@@ -79,6 +85,9 @@ def load_config(path: str, overrides: dict) -> dict:
             raise SystemExit("option_names must be a list of at least two distinct codes")
         if config["class_weights"]:
             raise SystemExit("class_weights is not supported with readout 'mask_options'")
+    if config["micro_batch_tokens"] is not None and (config["readout"] != "head" or config["class_weights"]):
+        # Chunk weights by sample count are exact only for an unweighted mean loss.
+        raise SystemExit("micro_batch_tokens needs readout 'head' and no class_weights")
     return config
 
 
@@ -100,6 +109,15 @@ def git_commit() -> str:
         return out.stdout.strip()
     except Exception:
         return "unknown"
+
+
+def _model_commit(model: str) -> str | None:
+    """Commit of the cached hub snapshot of `model` (None for a local folder or no cache)."""
+    if Path(model).exists():
+        return None
+    from guard.decision import resolve_commit
+
+    return resolve_commit(model)
 
 
 def main() -> None:
@@ -137,7 +155,7 @@ def main() -> None:
         val = [r for r, f in zip(train, folds) if f == args.cv_fold]
         train = [r for r, f in zip(train, folds) if f != args.cv_fold]
         out_dir = Path("runs") / config["run_id"] / "oof"
-    if any(str(row.get("id", "")).startswith("s-labs-test-") for row in train + val):
+    if any(str(row.get("id", "")).startswith(("s-labs-test-", "slabs-test-")) for row in train + val):
         raise SystemExit("the S-Labs test split must not be used for training or validation")
     subset_rng = random.Random(seed)
     if args.limit_train is not None:
@@ -212,10 +230,27 @@ def main() -> None:
             )
         n_truncated = 0
     else:
-        n_truncated = sum(
-            len(ids) > config["max_length"]
-            for ids in tokenizer([row["content"] for row in train], add_special_tokens=True)["input_ids"]
-        )
+        raw_lengths = [
+            len(ids) for ids in tokenizer([row["content"] for row in train], add_special_tokens=True)["input_ids"]
+        ]
+        n_truncated = sum(n > config["max_length"] for n in raw_lengths)
+    micro_tokens = config["micro_batch_tokens"]
+    train_tokens = val_tokens = None
+    if micro_tokens is not None:
+        from train.decision import token_chunks
+
+        micro_tokens = int(micro_tokens)
+        train_tokens = [min(n, config["max_length"]) for n in raw_lengths]
+        val_tokens = [
+            min(len(ids), config["max_length"])
+            for ids in tokenizer([row["content"] for row in val], add_special_tokens=True)["input_ids"]
+        ]
+
+    def chunks_of(batch_idx: list[int], lengths) -> list[list[int]]:
+        """The batch in one piece, or in chunks of similar length under the token cap."""
+        if lengths is None:
+            return [batch_idx]
+        return token_chunks(sorted(batch_idx, key=lambda i: lengths[i]), lengths, micro_tokens)
 
     weights = None
     if config["class_weights"]:
@@ -240,20 +275,20 @@ def main() -> None:
         optimizer, int(config["warmup_ratio"] * total_steps), total_steps
     )
 
-    def evaluate(rows: list[dict]) -> tuple[float, np.ndarray]:
+    def evaluate(rows: list[dict], lengths=None) -> tuple[float, np.ndarray]:
         model.eval()
         losses, probs = [], []
         order = sorted(range(len(rows)), key=lambda i: len(rows[i]["content"]))
         with torch.inference_mode():
             for start in range(0, len(order), config["eval_batch_size"]):
-                batch_idx = order[start : start + config["eval_batch_size"]]
-                batch = [rows[i] for i in batch_idx]
-                labels = torch.tensor([r["label"] for r in batch], device=args.device)
-                with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
-                    logits = class_logits(batch, [fixed_layout] * len(batch))
-                logits = logits.float()
-                losses.append(torch.nn.functional.cross_entropy(logits, labels, reduction="sum").item())
-                probs.extend(zip(batch_idx, torch.softmax(logits, dim=-1)[:, 1].tolist()))
+                for batch_idx in chunks_of(order[start : start + config["eval_batch_size"]], lengths):
+                    batch = [rows[i] for i in batch_idx]
+                    labels = torch.tensor([r["label"] for r in batch], device=args.device)
+                    with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
+                        logits = class_logits(batch, [fixed_layout] * len(batch))
+                    logits = logits.float()
+                    losses.append(torch.nn.functional.cross_entropy(logits, labels, reduction="sum").item())
+                    probs.extend(zip(batch_idx, torch.softmax(logits, dim=-1)[:, 1].tolist()))
         scores = np.empty(len(rows))
         for i, p in probs:
             scores[i] = p
@@ -280,23 +315,25 @@ def main() -> None:
         rng.shuffle(order)
         running = 0.0
         for start in range(0, len(order), config["batch_size"]):
-            batch = [train[i] for i in order[start : start + config["batch_size"]]]
-            layouts = (
-                [training_layout(config, epoch, str(r["id"])) for r in batch] if mask_readout else None
-            )
-            labels = torch.tensor([r["label"] for r in batch], device=args.device)
-            with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
-                logits = class_logits(batch, layouts)
-            loss = loss_fn(logits.float(), labels)
-            if not torch.isfinite(loss):
-                raise SystemExit(f"non-finite training loss at epoch {epoch}, batch start {start}")
-            loss.backward()
+            full_batch = order[start : start + config["batch_size"]]
+            for batch_idx in chunks_of(full_batch, train_tokens):
+                batch = [train[i] for i in batch_idx]
+                layouts = (
+                    [training_layout(config, epoch, str(r["id"])) for r in batch] if mask_readout else None
+                )
+                labels = torch.tensor([r["label"] for r in batch], device=args.device)
+                with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
+                    logits = class_logits(batch, layouts)
+                loss = loss_fn(logits.float(), labels)
+                if not torch.isfinite(loss):
+                    raise SystemExit(f"non-finite training loss at epoch {epoch}, batch start {start}")
+                (loss * (len(batch_idx) / len(full_batch))).backward()
+                running += loss.item() * len(batch)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad(set_to_none=True)
-            running += loss.item() * len(batch)
-        val_loss, scores = evaluate(val)
+        val_loss, scores = evaluate(val, val_tokens)
         record = {
             "epoch": epoch,
             "train_loss": running / len(train),
@@ -332,6 +369,7 @@ def main() -> None:
             "max": int(max(input_lengths)),
         },
         "option_token_ids": code_ids,
+        "base_model_commit": _model_commit(config["model"]),
         "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
         "train_seconds": round(time.time() - started, 1),
         "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),

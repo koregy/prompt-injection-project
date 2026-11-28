@@ -1,0 +1,35 @@
+# Condition D-no-request (plan stage 5): Qwen3.5-4B + LoRA decision model on
+# S-Labs train + synth train + Nemotron train (data/processed/extended, built by
+# dataprep.extended). Prompt mode no_request: tool-output wording, user request
+# blanked. Must match configs/train/D.yaml in everything except prompt_mode and
+# run_id (checked by tests/train/test_train_decision.py).
+# Length cap: prompts of at most 2,048 tokens, measured in request mode; longer
+# samples were dropped with their source group when the set was built, so
+# nothing is dropped here (drop_too_long stays false and would stop the run).
+# Checkpoint: the evaluated point with the lowest loss on the combined
+# validation set with the same cap (validation_capped.jsonl).
+run_id: D-noreq-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: no_request
+train_files:
+  - data/processed/extended/train.jsonl
+val_file: data/processed/extended/validation_capped.jsonl
+max_length: 2048
+drop_too_long: false
+lr: 1.0e-4             # plan: fixed for the 4B models, lowered only if training diverges
+epochs: 2              # as D-basic
+batch_size: 16         # samples per optimizer step, as D-basic
+grad_accum: 1
+eval_batch_size: 64
+micro_batch_tokens: 8192   # memory cap only: long batches run in chunks with the same gradient
+gradient_checkpointing: true
+gdn_kernel: linear_backward
+evals_per_epoch: 4     # 8 checkpoints to choose from, as D-basic
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: true
+seed: 0
