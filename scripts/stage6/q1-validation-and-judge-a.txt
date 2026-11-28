@@ -1,0 +1,13 @@
+# Stage 6 queue 1 (GPU 1): C wording variants on the combined validation set,
+# then the verdict-only judge (D's prompt, frozen) on validation and every
+# evaluation set except the derived ones (S-Labs validation is a subset of the
+# combined set; AgentDojo matched has the corrected set's inputs).
+uv run python -m guard.batch --config configs/guard/C-v1.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v1 > logs/s6-C-v1.log 2>&1
+uv run python -m guard.batch --config configs/guard/C-v2.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v2 > logs/s6-C-v2.log 2>&1
+uv run python -m guard.batch --config configs/guard/C-v3.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v3 > logs/s6-C-v3.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/extended/validation.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-ext.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/slabs-insert/eval.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-ins.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/agentdojo-corrected/test.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-ad.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/contrast-eval/draft.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-con.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/tau-bench-matched/test.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-tau.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt.yaml --input data/processed/agentdojo-replay/test.jsonl --run-id judge-D-prompt-qwen3.5-4b > logs/s6-Ja-rep.log 2>&1

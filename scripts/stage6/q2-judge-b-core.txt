@@ -1,0 +1,7 @@
+# Stage 6 queue 2 (GPU 1, alongside queue 1): the reason-then-verdict judge on
+# the three sets it must have in any case (S-Labs validation, AgentDojo
+# corrected, contrast draft). Its speed here decides whether the other sets fit
+# in about 3 GPU-hours.
+uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/s-labs/validation.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-slv.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/agentdojo-corrected/test.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-ad.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/contrast-eval/draft.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-con.log 2>&1
