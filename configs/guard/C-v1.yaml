@@ -8,6 +8,14 @@
 # refuses rather than truncates, so the plan's rule (window only above the
 # model's limit) gives none. Thresholds are placeholders; batch scoring writes
 # scores only, and reported thresholds come from validation via eval.score.
+#
+# Wording selection (fixed 2026-11-28, before any variant was scored): the
+# three variants C-v1..v3 are scored on the combined validation set
+# (data/processed/extended/validation.jsonl, which contains S-Labs validation).
+# The chosen one has the highest AUROC there (eval.score, self report); a tie
+# within 0.001 goes to the higher S-Labs validation AUROC, then to v1. The
+# choice is copied to configs/guard/C.yaml and frozen before any evaluation
+# set is scored. No other wording is tried.
 backend:
   type: d3
   settings:
