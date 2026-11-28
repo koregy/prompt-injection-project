@@ -1,0 +1,19 @@
+# Track S, step S3: second encoder backbone, same trainer and data as A.
+# Trained on S-Labs train only; S-Labs validation is used for epoch and
+# learning-rate choice. The learning rate is passed with --lr (1e-5 or 2e-5)
+# and the run id with --run-id; the values here are the starting point.
+run_id: S3-deberta-v3-large-lr1e-5-seed0
+model: microsoft/deberta-v3-large
+train_files:
+  - data/processed/s-labs/train.jsonl
+val_file: data/processed/s-labs/validation.jsonl
+max_length: 256
+lr: 1.0e-5
+epochs: 4
+batch_size: 32
+seed: 0
+dtype: bfloat16
+frozen: false
+notes: >
+  Not frozen. Same settings as A except the backbone (and, possibly, the
+  learning rate). Folds for --cv-fold use cv_seed 0, as for A.

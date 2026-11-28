@@ -149,6 +149,10 @@ def main() -> None:
         raise SystemExit("every training and validation sample needs a label")
 
     tokenizer = AutoTokenizer.from_pretrained(config["model"])
+    # Master weights in float32 whatever the checkpoint stores: transformers 5
+    # loads the checkpoint's dtype by default, and DeBERTa-v3 is stored in
+    # float16, where AdamW turns the weights into NaN after the first step.
+    # Mixed precision comes from autocast (`dtype`) only.
     mask_readout = config["readout"] == "mask_options"
     if mask_readout:
         from transformers import AutoModelForMaskedLM
@@ -157,11 +161,13 @@ def main() -> None:
         from guard import mlm
         from train.decision import inference_layout, training_layout
 
-        model = AutoModelForMaskedLM.from_pretrained(config["model"])
+        model = AutoModelForMaskedLM.from_pretrained(config["model"], dtype=torch.float32)
         code_ids = mlm.option_token_ids(tokenizer, config["option_names"])
         fixed_layout = inference_layout(config["option_names"])
     else:
-        model = AutoModelForSequenceClassification.from_pretrained(config["model"], num_labels=2)
+        model = AutoModelForSequenceClassification.from_pretrained(
+            config["model"], num_labels=2, dtype=torch.float32
+        )
         code_ids, fixed_layout = None, None
     model.to(args.device)
     dtype = getattr(torch, config["dtype"])
@@ -282,6 +288,8 @@ def main() -> None:
             with torch.autocast("cuda", dtype=dtype, enabled=args.device.startswith("cuda")):
                 logits = class_logits(batch, layouts)
             loss = loss_fn(logits.float(), labels)
+            if not torch.isfinite(loss):
+                raise SystemExit(f"non-finite training loss at epoch {epoch}, batch start {start}")
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             optimizer.step()
