@@ -47,7 +47,7 @@ extra_args() {  # set name -> eval.score options
 }
 score() { uv run python -m eval.score "$@" > /dev/null || echo "FAILED: eval.score $*"; }
 
-EVAL_SETS="slabs-insert/eval agentdojo-corrected/test agentdojo-matched/test contrast-eval/draft tau-bench-matched/test agentdojo-replay/test"
+EVAL_SETS="slabs-insert/eval agentdojo-corrected/test agentdojo-matched/test contrast-eval/draft contrast-eval/human tau-bench-matched/test agentdojo-replay/test"
 
 for c in C Ja Jb; do
   # Validation sets, each scored on itself (max F1 picked on the set).

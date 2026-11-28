@@ -5,3 +5,4 @@
 uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/s-labs/validation.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-slv.log 2>&1
 uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/agentdojo-corrected/test.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-ad.log 2>&1
 uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/contrast-eval/draft.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-con.log 2>&1
+uv run python -m guard.batch --config configs/guard/judge-D-prompt-reason.yaml --input data/processed/contrast-eval/human.jsonl --run-id judge-D-prompt-reason-qwen3.5-4b > logs/s6-Jb-hum.log 2>&1
