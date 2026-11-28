@@ -70,7 +70,7 @@ git log --oneline | head -1
     }
     'fetch' {
         if (-not $Path) { throw 'give -Path (relative to the repo, e.g. runs/A-x)' }
-        Invoke-Wsl "set -e; tar czf $Share/$Dir.out.tgz --exclude=model --exclude=adapter --exclude='checkpoint-*' '$Path'; ls -la $Share/$Dir.out.tgz | awk '{print `$5, ""bytes""}'"
+        Invoke-Wsl "set -e; tar czf $Share/$Dir.out.tgz --exclude=model --exclude=adapter --exclude='*.adapter' --exclude='checkpoint-*' '$Path'; ls -la $Share/$Dir.out.tgz | awk '{print `$5, ""bytes""}'"
         $local = Join-Path $env:TEMP "$Dir.out.tgz"
         scp -o BatchMode=yes "gpu-pc:pi-guard/$Dir.out.tgz" $local 2>&1 | Out-Null
         tar -xzf $local -C $RepoRoot
