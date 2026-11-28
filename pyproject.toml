@@ -25,6 +25,9 @@ gpu = [
     # DeBERTa-v3 ships only spm.model; transformers 5 needs both to build its tokenizer.
     "sentencepiece>=0.2",
     "protobuf>=5",
+    # d3-mini's remote code (condition C) imports PIL; transformers refuses to
+    # load it without. Text inputs never use it.
+    "pillow>=10",
 ]
 
 [dependency-groups]
