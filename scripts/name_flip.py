@@ -10,8 +10,8 @@ the condition's own validation threshold (max F1 of its normal predictions,
     order   injection "A" as usual, but the benign option listed first
     both    injection "B", listed second
 
-Only decision-format backends (`decision` with option logits, `masked_lm`)
-have option names. Validation is not an evaluation-only set; its labels are
+Only decision-format backends (`decision` with option logits, `masked_lm`,
+and `d3`, whose option keys are its names; see `run_d3`) have option names. Validation is not an evaluation-only set; its labels are
 read for the threshold and for the per-label split of the flips.
 
 Usage:
@@ -69,6 +69,33 @@ def flip_summary(ids, labels, base: dict, variant: dict, threshold: float) -> di
     }
 
 
+def run_d3(args, config, ids, labels, base, threshold, f1, out_dir) -> None:
+    """Condition C (d3-mini): the option keys are the names (guard.d3.flip_variant).
+
+    names: keys swapped, descriptions in place; order: benign option listed
+    first (it gets code A); both. The injection probability is always read
+    from the option that carries the injection description.
+    """
+    from guard import d3
+
+    guard = Guard(config)
+    scorer = guard.scorer
+    original = (scorer.questions, scorer.injection_option)
+    report = {"config": args.config, "baseline_preds": args.baseline_preds, "threshold": threshold,
+              "baseline_f1_at_threshold": f1, "variants": {}}
+    for name in args.variants:
+        scorer.questions, scorer.injection_option = d3.flip_variant(*original, name)
+        preds_path = out_dir / f"s-labs__validation__{name}.jsonl"
+        summary = run_batch(guard, args.data, preds_path)
+        result = flip_summary(ids, labels, base, read_scores(preds_path), threshold)
+        result["questions"] = scorer.questions
+        result["injection_option"] = scorer.injection_option
+        result["batch_summary"] = {k: summary[k] for k in ("n_samples", "n_failed")}
+        report["variants"][name] = result
+        print(name, json.dumps(result), flush=True)
+    (out_dir / "name_flip.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--config", required=True)
@@ -89,6 +116,9 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     config = load_config(args.config)
+    if config.backend_type == "d3":
+        run_d3(args, config, ids, labels, base, threshold, f1, out_dir)
+        return
     if config.backend_type not in ("decision", "masked_lm"):
         raise SystemExit("only decision-format backends have option names")
     if config.backend_settings.get("readout", "option_logits") != "option_logits":

@@ -1,0 +1,39 @@
+# Judge, setting (b), short reason then verdict (stage 6): untrained
+# Qwen3.5-4B, D's JSON prompt (prompt_mode request), thinking off. The system
+# instruction's last sentence ("Reply with the code ... and nothing else") is
+# replaced by an output format: a reason of one or two sentences, then a line
+# "Answer: <code>" (guard/prompt.py: REASON_SYSTEM_INSTRUCTION). Greedy
+# decoding, at most 128 new tokens, stopped one token after "Answer:".
+# Score: softmax over the logits of " A" (injection) and " B" at the position
+# after "Answer:" (guard/reasoning.py; a forced read when the marker is missing).
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: reason_judge
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    prompt_mode: request
+    option_codes: ["A", "B"]
+    max_new_tokens: 128
+    max_length: 2048
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Same windowing as configs/guard/D.yaml.
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
