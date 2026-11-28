@@ -126,6 +126,34 @@ def test_paired_comparison_of_two_prediction_files(tmp_path, synth):
         assert 0.0 <= block["mcnemar"][subset]["p_value"] <= 1.0
 
 
+def test_compare_threshold_data_takes_the_second_threshold_from_its_own_set(tmp_path, synth):
+    data, preds_a = synth.make_set("synth-agent", n=300, seed=1)
+    _, preds_b = synth.make_set("synth-agent", n=300, seed=9)
+    val_a_data, val_a = synth.make_set("synth-agent", n=300, seed=2, split="validation")
+    val_b_data, val_b = synth.make_set("synth-direct", n=200, seed=8, split="validation")
+    out = tmp_path / "report.json"
+    code = score.main([
+        "--data", str(data), "--preds", str(preds_a), "--out", str(out),
+        "--threshold-data", str(val_a_data), "--threshold-preds", str(val_a),
+        "--compare-preds", str(preds_b), "--compare-threshold-preds", str(val_b),
+        "--compare-threshold-data", str(val_b_data), *FAST,
+    ])
+    assert code == 0
+    report = json.loads(out.read_text(encoding="utf-8"))
+    assert report["thresholds"]["source"] == "synth-agent/validation"
+    assert report["thresholds"]["compare"]["source"] == "synth-direct/validation"
+    block = report["results"]["comparison"]["transferred"]["max_f1"]
+    assert block["threshold_compare"] == report["thresholds"]["compare"]["max_f1"]["threshold"]
+    assert block["threshold_main"] == report["thresholds"]["max_f1"]["threshold"]
+
+
+def test_compare_threshold_data_needs_compare_threshold_preds(tmp_path, synth):
+    data, preds = synth.make_set("synth-agent", n=50, seed=1)
+    with pytest.raises(SystemExit):
+        score.parse_args(["--data", str(data), "--preds", str(preds), "--out", str(tmp_path / "r.json"),
+                          "--compare-threshold-data", str(data)])
+
+
 def test_comparing_a_file_with_itself_gives_zero_difference(tmp_path, synth):
     data, preds = synth.make_set("synth-agent", n=200, seed=1)
     out = tmp_path / "report.json"

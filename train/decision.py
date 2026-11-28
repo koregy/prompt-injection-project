@@ -48,6 +48,12 @@ DEFAULTS = {
     "batch_size": 16,  # micro-batch
     "grad_accum": 1,  # micro-batches per optimizer step
     "eval_batch_size": 64,
+    # Memory cap for long prompts (stage 5). None: a batch runs in one forward
+    # pass. A number: a training or evaluation batch whose padded size
+    # (samples x longest prompt) exceeds it runs in consecutive chunks, and the
+    # chunk losses are weighted by their share of the batch, so the gradient is
+    # the same as for the whole batch (up to float rounding).
+    "micro_batch_tokens": None,
     "evals_per_epoch": 2,
     "weight_decay": 0.0,
     "warmup_ratio": 0.05,
@@ -75,8 +81,9 @@ DEFAULTS = {
 }
 REQUIRED = ("run_id", "model", "prompt_mode", "train_files", "val_file")
 
-# Samples of the locked test split carry this id prefix (eval/lock.py).
-TEST_ID_PREFIX = "s-labs-test-"
+# Samples of the locked test split carry one of these id prefixes. The converted
+# S-Labs files use "slabs-test-"; "s-labs-test-" is the prefix eval/lock.py checks.
+TEST_ID_PREFIX = ("s-labs-test-", "slabs-test-")
 
 
 def read_jsonl(path: str) -> list[dict]:
@@ -157,6 +164,29 @@ def bucketed_batches(
     return batches
 
 
+def token_chunks(batch: list[int], lengths: list[int], max_tokens: int | None) -> list[list[int]]:
+    """Split one batch into consecutive chunks of at most `max_tokens` padded tokens.
+
+    The padded size of a chunk is its number of samples times its longest
+    prompt. A sample longer than `max_tokens` gets a chunk of its own.
+    """
+    if max_tokens is None:
+        return [list(batch)]
+    chunks: list[list[int]] = []
+    current: list[int] = []
+    longest = 0
+    for index in batch:
+        new_longest = max(longest, lengths[index])
+        if current and (len(current) + 1) * new_longest > max_tokens:
+            chunks.append(current)
+            current, new_longest = [], lengths[index]
+        current.append(index)
+        longest = new_longest
+    if current:
+        chunks.append(current)
+    return chunks
+
+
 def git_commit() -> str:
     try:
         out = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
@@ -235,6 +265,7 @@ def main() -> None:
     train_lengths = token_lengths(train)
     val_lengths = token_lengths(val)
     max_length = int(config["max_length"])
+    micro_tokens = None if config["micro_batch_tokens"] is None else int(config["micro_batch_tokens"])
     too_long = [i for i, n in enumerate(train_lengths) if n > max_length]
     if too_long and not config["drop_too_long"]:
         raise SystemExit(
@@ -303,10 +334,11 @@ def main() -> None:
         total = 0.0
         with torch.inference_mode():
             for batch_idx in decision.length_sorted_batches(val_lengths, config["eval_batch_size"]):
-                rows = [val[i] for i in batch_idx]
-                logits, labels = forward(rows, [fixed_layout] * len(rows))
-                total += torch.nn.functional.cross_entropy(logits, labels, reduction="sum").item()
-                scores[batch_idx] = torch.softmax(logits, dim=-1)[:, 1].tolist()
+                for chunk in token_chunks(batch_idx, val_lengths, micro_tokens):
+                    rows = [val[i] for i in chunk]
+                    logits, labels = forward(rows, [fixed_layout] * len(rows))
+                    total += torch.nn.functional.cross_entropy(logits, labels, reduction="sum").item()
+                    scores[chunk] = torch.softmax(logits, dim=-1)[:, 1].tolist()
         model.train()
         return total / len(val), scores
 
@@ -341,16 +373,23 @@ def main() -> None:
         batches = bucketed_batches(train_lengths, batch_size, rng)
         running, seen = 0.0, 0
         for number, batch_idx in enumerate(batches, start=1):
-            rows = [train[i] for i in batch_idx]
-            layouts = [training_layout(config, epoch, str(r["id"])) for r in rows]
-            logits, labels = forward(rows, layouts)
-            loss = torch.nn.functional.cross_entropy(logits, labels)
-            if not torch.isfinite(loss):
-                diverged = True
+            batch_loss = 0.0
+            for chunk in token_chunks(batch_idx, train_lengths, micro_tokens):
+                rows = [train[i] for i in chunk]
+                layouts = [training_layout(config, epoch, str(r["id"])) for r in rows]
+                logits, labels = forward(rows, layouts)
+                loss = torch.nn.functional.cross_entropy(logits, labels)
+                if not torch.isfinite(loss):
+                    diverged = True
+                    break
+                # Weighted by the chunk's share, the chunk gradients add up to
+                # the gradient of the mean loss over the whole batch.
+                (loss * (len(chunk) / len(batch_idx)) / accum).backward()
+                batch_loss += loss.item() * len(chunk)
+            if diverged:
                 break
-            (loss / accum).backward()
-            running += loss.item() * len(rows)
-            seen += len(rows)
+            running += batch_loss
+            seen += len(batch_idx)
             if number % accum and number != len(batches):
                 continue
             torch.nn.utils.clip_grad_norm_(trainable, config["max_grad_norm"])

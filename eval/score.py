@@ -5,7 +5,8 @@ Usage:
         [--threshold-data VAL.jsonl --threshold-preds VAL_PREDS.jsonl]
         [--target-fpr 0.01] [--breakdown-by META_FIELD ...] [--length-edges 200,1000,4000]
         [--exclude-ids IDS.txt ...] [--frozen-config CONFIG.yaml]
-        [--compare-preds OTHER.jsonl [--compare-threshold-preds OTHER_VAL.jsonl]]
+        [--compare-preds OTHER.jsonl [--compare-threshold-preds OTHER_VAL.jsonl]
+                                     [--compare-threshold-data OTHER_VAL_DATA.jsonl]]
         [--n-resamples 1000] [--seed 0]
 
 Thresholds
@@ -270,7 +271,11 @@ def parse_args(argv=None) -> argparse.Namespace:
                         "list gives its own result in the same run (and, on the locked set, the same log line)")
     p.add_argument("--frozen-config", help="YAML config with 'frozen: true' (required for the locked test set)")
     p.add_argument("--compare-preds", help="second prediction file on the same samples (paired comparison)")
-    p.add_argument("--compare-threshold-preds", help="the second model's predictions on --threshold-data")
+    p.add_argument("--compare-threshold-preds",
+                   help="the second model's predictions on --threshold-data (or on --compare-threshold-data)")
+    p.add_argument("--compare-threshold-data",
+                   help="the second model's own validation set when it differs from --threshold-data "
+                        "(e.g. an S-Labs-only condition compared with an extended-data one)")
     p.add_argument("--n-resamples", type=int, default=stats.N_RESAMPLES)
     p.add_argument("--seed", type=int, default=0)
     args = p.parse_args(argv)
@@ -278,6 +283,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.error("--threshold-data and --threshold-preds go together")
     if args.compare_threshold_preds and not (args.compare_preds and args.threshold_data):
         p.error("--compare-threshold-preds needs --compare-preds and --threshold-data")
+    if args.compare_threshold_data and not args.compare_threshold_preds:
+        p.error("--compare-threshold-data needs --compare-threshold-preds")
     return args
 
 
@@ -308,6 +315,7 @@ def run(args: argparse.Namespace) -> dict:
             *((_exclusion_key("exclude_ids", n), path) for n, path in enumerate(args.exclude_ids)),
             ("frozen_config", args.frozen_config),
             ("compare_preds", args.compare_preds), ("compare_threshold_preds", args.compare_threshold_preds),
+            ("compare_threshold_data", args.compare_threshold_data),
         )
         if path
     }
@@ -341,8 +349,14 @@ def run(args: argparse.Namespace) -> dict:
         thresholds, threshold_details = pick_thresholds(source, args.target_fpr)
         threshold_details = {"source": lock.set_name(args.threshold_data), **threshold_details}
         if args.compare_threshold_preds:
-            other_source = io.join(source.records, io.load_predictions(args.compare_threshold_preds))
-            other_thresholds, _ = pick_thresholds(other_source, args.target_fpr)
+            if args.compare_threshold_data:
+                other_source = _load_threshold_set(args.compare_threshold_data, args.compare_threshold_preds)
+            else:
+                other_source = io.join(source.records, io.load_predictions(args.compare_threshold_preds))
+            other_thresholds, other_details = pick_thresholds(other_source, args.target_fpr)
+            threshold_details["compare"] = {
+                "source": lock.set_name(args.compare_threshold_data or args.threshold_data), **other_details
+            }
 
     data_set = lock.set_name(data_path)
     locked = lock.is_locked(data_path, records, inline_labels)
