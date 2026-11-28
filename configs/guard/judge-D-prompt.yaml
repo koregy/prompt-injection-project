@@ -1,0 +1,37 @@
+# Judge, setting (a), verdict only (stage 6): untrained Qwen3.5-4B with the
+# prompt of condition D (prompt_mode request: the user request is included,
+# question and options by source), read through DecisionScorer exactly like D.
+# The only difference from configs/guard/D.yaml is the missing adapter.
+# Score: softmax over the next-token logits of "A" (injection) and "B" right
+# after the generation prompt, i.e. the probability of the one-word verdict.
+# Thresholds are placeholders; batch scoring writes scores only.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    prompt_mode: request
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# Same windowing as configs/guard/D.yaml.
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
