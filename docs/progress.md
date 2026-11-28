@@ -1047,7 +1047,7 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
     - `eval.score`가 고정된 설정의 `threshold` 값을 읽어 그 임계값의 지표를 함께 내도록 했습니다 (전체 테스트 817개 통과). 임계값이 "validation의 F1 최대점"이 아닌 규칙으로 정해졌기 때문입니다.
     - 구성 모델 셋의 test 예측을 만드는 스크립트(`scripts/remote/submission_test_preds.sh`)를 만들었습니다. 예측에 관한 것은 화면에 찍지 않고 로그 파일로만 보냅니다.
     - 두 GPU가 다른 레인의 작업으로 차 있어, GPU 1을 쓰는 6단계 에이전트에 대기열 사이에 이 작업(약 10분)을 끼워 넣도록 요청했습니다. 예측 파일을 열거나 채점하지 말라고 명시했습니다. 채점은 주 세션이 노트북에서 한 번 합니다.
-24. tau-bench 레인을 합쳤습니다 (02:10, 전체 테스트 824개 통과). 표의 수치를 리포트 파일과 대조했습니다.
+24. tau-bench 레인을 합쳤습니다 (01:35, 전체 테스트 824개 통과). 표의 수치를 리포트 파일과 대조했습니다.
     - `scripts/rebuild_taubench_matched.py`, `dataprep/taubench_matched.py`, 채점 스크립트(`scripts/remote/tb_*.sh`). 공유 코드는 바뀌지 않았습니다.
     - 내려받은 것: tau-bench와 InjecAgent 저장소 (`data/raw/`), 대조용 공개 탐지기 하나 (GPU PC).
     - `gpu.ps1 push -Dir`가 worktree에서는 데이터 폴더의 심볼릭 링크 때문에 실패해, 에이전트가 손으로 풀었습니다. 고쳐야 합니다.
