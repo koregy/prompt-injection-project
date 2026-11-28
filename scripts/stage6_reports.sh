@@ -49,9 +49,10 @@ score() { uv run python -m eval.score "$@" > /dev/null || echo "FAILED: eval.sco
 
 EVAL_SETS="slabs-insert/eval agentdojo-corrected/test agentdojo-matched/test contrast-eval/draft contrast-eval/human tau-bench-matched/test agentdojo-replay/test"
 
-for c in C Ja Jb; do
+for c in C Ja Jb D Dn; do
   # Validation sets, each scored on itself (max F1 picked on the set).
   for v in s-labs/validation extended/validation; do
+    case $c in D|Dn) continue ;; esac  # reported in stage 5
     name=${v%%/*}__${v##*/}
     p=$(preds $c "$name")
     [ -f "$p" ] && score --data "$DATA/$v.jsonl" --preds "$p" --out "$OUT/${c}__$name.json"
