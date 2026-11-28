@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# 5-fold CV of condition D-basic on a100's 2g.20gb MIG slice, one fold after another.
-# Run inside ~/pi-guard-a100/repo with the environment of scripts/remote/a100.ps1, detached:
+# 5-fold CV of condition D-basic, one fold after another on one GPU.
+# Run inside the checkout, detached, with CUDA_VISIBLE_DEVICES set to one device:
 #
-#   nohup setsid bash scripts/remote/a100_cv_decision.sh [folds...] > ~/pi-guard-a100/logs/cv.log 2>&1 &
+#   a100 (scripts/remote/a100.ps1 environment, 2g.20gb MIG slice only):
+#     CUDA_VISIBLE_DEVICES=MIG-ab6ee6af-0b2e-5a8c-a5fd-94b7a1bf8f1f \
+#       nohup setsid bash scripts/remote/cv_decision_chain.sh [folds...] > ~/pi-guard-a100/logs/cv.log 2>&1 &
+#   GPU PC (scripts/remote/gpu.ps1 -Dir wt-cv), in tmux:
+#     CUDA_VISIBLE_DEVICES=0 WAIT_TMUX_PREFIX=s5- bash scripts/remote/cv_decision_chain.sh 4 3 2
 #
-# folds default to 0 1 2 3 4. A fold whose two OOF files exist is skipped, so
+# Optional waits before the first fold: WAIT_PID (until that process is gone)
+# and WAIT_TMUX_PREFIX (until no tmux session name starts with it; another
+# lane's GPU jobs). folds default to 0 1 2 3 4. A fold whose two OOF files exist is skipped, so
 # the chain can be restarted. Per fold it writes runs/<run_id>/oof/fold<k>.done
 # or fold<k>.failed. After training it scores the held-out fold with guard.batch
 # and the fold's adapter (runs/<run_id>/oof_guard/fold<k>.jsonl) and compares
@@ -15,11 +21,21 @@ RUN_ID=D-basic-qwen3.5-4b-seed0
 OOF=runs/$RUN_ID/oof
 GUARD_OOF=runs/$RUN_ID/oof_guard
 TRAIN=data/processed/s-labs/train.jsonl
-SLICE=MIG-ab6ee6af-0b2e-5a8c-a5fd-94b7a1bf8f1f   # the 2g.20gb slice; nothing else on this server is ours
 MIN_FREE_MIB=14336
-export CUDA_VISIBLE_DEVICES=$SLICE
+: "${CUDA_VISIBLE_DEVICES:?set CUDA_VISIBLE_DEVICES to the one device this chain may use}"
+case "$CUDA_VISIBLE_DEVICES" in *,*) echo "one device only, got $CUDA_VISIBLE_DEVICES"; exit 1;; esac
+export CUDA_VISIBLE_DEVICES
 folds=${*:-0 1 2 3 4}
 mkdir -p "$OOF"
+
+if [ -n "${WAIT_PID:-}" ]; then
+  echo "== $(date -Is) waiting for process $WAIT_PID to end"
+  while kill -0 "$WAIT_PID" 2>/dev/null; do sleep 60; done
+fi
+if [ -n "${WAIT_TMUX_PREFIX:-}" ]; then
+  echo "== $(date -Is) waiting until no tmux session starts with $WAIT_TMUX_PREFIX"
+  while tmux ls -F '#{session_name}' 2>/dev/null | grep -q "^$WAIT_TMUX_PREFIX"; do sleep 120; done
+fi
 
 current=""
 trap 'echo "== $(date -Is) FAILED fold ${current:-none} (line $LINENO)"; [ -n "$current" ] && touch "$OOF/fold$current.failed"' ERR
