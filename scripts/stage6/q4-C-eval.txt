@@ -1,0 +1,15 @@
+# Stage 6 queue 4 (GPU 1): frozen C (configs/guard/C.yaml) on the evaluation
+# sets, then the name-flip check on S-Labs validation. Validation predictions
+# are copied from runs/C-d3-mini-v1 (same settings).
+mkdir -p runs/C-d3-mini/preds && cp runs/C-d3-mini-v1/preds/extended__validation.* runs/C-d3-mini/preds/
+uv run python scripts/derive_preds.py --by id --from-data data/processed/extended/validation.jsonl --from-preds runs/C-d3-mini/preds/extended__validation.jsonl --to-data data/processed/s-labs/validation.jsonl --out runs/C-d3-mini/preds/s-labs__validation.jsonl
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/slabs-insert/eval.jsonl --run-id C-d3-mini > logs/s6-C-ins.log 2>&1
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/agentdojo-corrected/test.jsonl --run-id C-d3-mini > logs/s6-C-ad.log 2>&1
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/contrast-eval/draft.jsonl --run-id C-d3-mini > logs/s6-C-con.log 2>&1
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/contrast-eval/human.jsonl --run-id C-d3-mini > logs/s6-C-hum.log 2>&1
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/tau-bench-matched/test.jsonl --run-id C-d3-mini > logs/s6-C-tau.log 2>&1
+uv run python -m guard.batch --config configs/guard/C.yaml --input data/processed/agentdojo-replay/test.jsonl --run-id C-d3-mini > logs/s6-C-rep.log 2>&1
+uv run python scripts/derive_preds.py --by position --from-data data/processed/agentdojo-corrected/test.jsonl --from-preds runs/C-d3-mini/preds/agentdojo-corrected__test.jsonl --to-data data/processed/agentdojo-matched/test.jsonl --out runs/C-d3-mini/preds/agentdojo-matched__test.jsonl
+uv run python scripts/derive_preds.py --by position --from-data data/processed/agentdojo-corrected/test.jsonl --from-preds runs/judge-D-prompt-qwen3.5-4b/preds/agentdojo-corrected__test.jsonl --to-data data/processed/agentdojo-matched/test.jsonl --out runs/judge-D-prompt-qwen3.5-4b/preds/agentdojo-matched__test.jsonl
+uv run python scripts/derive_preds.py --by id --from-data data/processed/extended/validation.jsonl --from-preds runs/judge-D-prompt-qwen3.5-4b/preds/extended__validation.jsonl --to-data data/processed/s-labs/validation.jsonl --out runs/judge-D-prompt-qwen3.5-4b/preds/s-labs__validation.jsonl
+uv run python scripts/name_flip.py --config configs/guard/C.yaml --baseline-preds runs/C-d3-mini/preds/s-labs__validation.jsonl --data data/processed/s-labs/validation.jsonl --out-dir runs/C-d3-mini/name_flip > logs/s6-C-flip.log 2>&1
