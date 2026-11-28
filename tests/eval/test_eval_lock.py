@@ -219,3 +219,33 @@ def test_missing_prediction_fails_before_the_log_is_written(env):
     with pytest.raises(ValueError, match="1 missing"):
         _run(env.argv())
     assert env.log_lines() == []
+
+
+def test_fixed_threshold_from_the_frozen_config_is_reported_and_logged(env):
+    env.config.write_text("frozen: true\nmodel: synthetic-a\nthreshold: 0.49\n", encoding="utf-8")
+    report = _run(env.argv())
+    block = report["results"]["full"]["transferred"]
+    assert block["frozen"]["threshold"] == 0.49
+    assert set(block) == {"max_f1", "fpr", "frozen"}  # the validation thresholds are still reported
+    assert report["thresholds"]["frozen"] == {"threshold": 0.49, "source": str(env.config)}
+    assert env.log_lines()[-1]["frozen_threshold"] == 0.49
+    # the confusion counts at the fixed threshold follow the documented decision rule
+    scores = {json.loads(x)["id"]: json.loads(x)["score"] for x in env.test_preds.read_text().splitlines()}
+    flagged = sum(scores[r["id"]] > 0.49 for r in env.test_records)
+    c = block["frozen"]["confusion"]
+    assert c["tp"] + c["fp"] == flagged
+
+
+def test_fixed_threshold_alone_is_enough_for_the_locked_set(env):
+    env.config.write_text("frozen: true\nmodel: synthetic-a\nthreshold: 0.3\n", encoding="utf-8")
+    report = _run(env.argv(threshold_data=None, threshold_preds=None))
+    assert set(report["results"]["full"]["transferred"]) == {"frozen"}
+    assert env.log_lines()[-1]["threshold_preds_hash"] is None
+
+
+@pytest.mark.parametrize("value", ["1.5", "-0.1", "high", "true"])
+def test_bad_fixed_threshold_is_refused_before_the_log_is_written(env, value):
+    env.config.write_text(f"frozen: true\nthreshold: {value}\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        _run(env.argv())
+    assert env.log_lines() == []
