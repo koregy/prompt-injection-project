@@ -1,0 +1,15 @@
+# Stage 6 queue 5 (GPU 1): latency of D-basic (reference, re-timed in this
+# session), the verdict-only judge, C and the reason-then-verdict judge, with
+# the 1b settings of scripts/benchmark_cost.py (lengths 50/200/1000/4000, 30
+# reps). Starts when queues 2 and 4 are done, so only the measured model is on
+# GPU 1; whatever runs on GPU 0 is recorded by the script (nvidia-smi samples).
+# C and the generating judge score one record per call: throughput at batch 1
+# only; the generating judge's throughput on 32 contents per length.
+while [ ! -f logs/s6-q2.done ] || [ ! -f logs/s6-q4.done ]; do sleep 60; done
+mkdir -p runs/D-basic-qwen3.5-4b-seed0 runs/stage6-cost && { [ -e runs/D-basic-qwen3.5-4b-seed0/adapter ] || ln -s ~/pi-guard/runs/D-basic-qwen3.5-4b-seed0/adapter runs/D-basic-qwen3.5-4b-seed0/adapter; }
+{ date; nvidia-smi; tmux ls; } > runs/stage6-cost/gpu-state-start.txt 2>&1
+uv run python scripts/benchmark_cost.py measure --config configs/guard/D-basic.yaml --name D-basic --text-file data/processed/basedocs/eval.jsonl --token-file data/processed/s-labs/validation.jsonl --out runs/stage6-cost/D-basic.json > logs/s6-cost-D-basic.log 2>&1
+uv run python scripts/benchmark_cost.py measure --config configs/guard/judge-D-prompt.yaml --name judge-verdict --text-file data/processed/basedocs/eval.jsonl --token-file data/processed/s-labs/validation.jsonl --out runs/stage6-cost/judge-verdict.json > logs/s6-cost-Ja.log 2>&1
+uv run python scripts/benchmark_cost.py measure --config configs/guard/C.yaml --name C --text-file data/processed/basedocs/eval.jsonl --token-file data/processed/s-labs/validation.jsonl --batch-sizes 1 --out runs/stage6-cost/C.json > logs/s6-cost-C.log 2>&1
+uv run python scripts/benchmark_cost.py measure --config configs/guard/judge-D-prompt-reason.yaml --name judge-reason --text-file data/processed/basedocs/eval.jsonl --token-file data/processed/s-labs/validation.jsonl --batch-sizes 1 --throughput-contents 32 --out runs/stage6-cost/judge-reason.json > logs/s6-cost-Jb.log 2>&1
+{ date; nvidia-smi; tmux ls; } > runs/stage6-cost/gpu-state-end.txt 2>&1
