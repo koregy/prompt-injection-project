@@ -412,11 +412,295 @@ class MaskedLMScorer:
         }
 
 
+class ReasonJudgeScorer:
+    """Untrained causal LM that writes a short reason, then its verdict (judge, setting b).
+
+    D's JSON prompt (`prompt_mode` request by default) with the system
+    instruction `guard.prompt.REASON_SYSTEM_INSTRUCTION`. Greedy generation of
+    at most `max_new_tokens` tokens, one record at a time (no padding, so the
+    recurrent layers never see pad tokens); generation stops one token after
+    "Answer:". The score is the two-way softmax of the verdict-token logits
+    (" A" / " B") at the position after the marker; see `guard.reasoning` for
+    where that position is and the forced read when the marker is missing.
+
+    `generation_log` keeps, per scored record, the number of generated tokens,
+    the read path and the token the model put after the marker. With
+    `trace_path` every record's generated text is appended there as JSON (it
+    can quote the content; it is written under runs/, which git ignores).
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        revision: str | None = None,
+        prompt_mode: str = "request",
+        option_codes: Sequence[str] = ("A", "B"),
+        injection_first: bool = True,
+        max_new_tokens: int = 128,
+        max_length: int = 8192,
+        device: str | None = None,
+        dtype: str = "bfloat16",
+        chat_template_kwargs: dict | None = None,
+        trace_path: str | None = None,
+        _loaded: tuple | None = None,  # (tokenizer, model), for tests
+    ) -> None:
+        if prompt_mode not in PROMPT_MODES:
+            raise ValueError(f"unknown prompt_mode {prompt_mode!r}, expected one of {PROMPT_MODES}")
+        if max_new_tokens < 2:
+            raise ValueError("max_new_tokens must leave room for the marker and the verdict")
+        from guard.prompt import REASON_SYSTEM_INSTRUCTION, single_token_id
+
+        injection_code, benign_code = option_codes
+        self.layout = OptionLayout(injection_code, benign_code, injection_first=bool(injection_first))
+        self.prompt_mode = prompt_mode
+        self.model_name = model
+        self.revision = revision
+        self.max_new_tokens = int(max_new_tokens)
+        self.max_length = max_length
+        self.dtype = dtype
+        self.batch_size = 1  # one record per generate call
+        self.trace_path = trace_path
+        self.system = REASON_SYSTEM_INSTRUCTION
+        self.chat_template_kwargs = dict(
+            decision.DEFAULT_CHAT_TEMPLATE_KWARGS if chat_template_kwargs is None else chat_template_kwargs
+        )
+        import torch
+
+        self._torch = torch
+        if _loaded is None:
+            self.device = _pick_device(torch, device)
+            self._tokenizer = decision.load_tokenizer(model, revision)
+            self._model = decision.load_base_model(model, revision, dtype).to(self.device).eval()
+        else:
+            self.device = device or "cpu"
+            self._tokenizer, self._model = _loaded
+
+        def encode(text: str) -> list[int]:
+            return self._tokenizer.encode(text, add_special_tokens=False)
+
+        from guard.reasoning import verdict_code
+
+        code_ids = {code: single_token_id(encode, verdict_code(code)) for code in option_codes}
+        self._pair = decision.pair_ids(self.layout, code_ids)  # (benign id, injection id)
+        self.generation_log: list[dict] = []
+
+    def token_spans(self, text: str) -> list[Span]:
+        return _hf_token_spans(self._tokenizer, text)
+
+    def render(self, record: dict) -> str:
+        return decision.render(
+            self._tokenizer, record, self.prompt_mode, self.layout, self.chat_template_kwargs,
+            system=self.system,
+        )
+
+    def _decode(self, ids) -> str:
+        return self._tokenizer.decode(list(ids), skip_special_tokens=True)
+
+    def _generate(self, input_ids):
+        torch = self._torch
+        from transformers import GenerationConfig, StoppingCriteria, StoppingCriteriaList
+
+        from guard.reasoning import should_stop
+
+        prompt_length = input_ids.shape[1]
+        decode = self._decode
+
+        class AfterMarker(StoppingCriteria):
+            def __call__(self, ids, scores, **kwargs):
+                done = [should_stop(decode, row[prompt_length:].tolist()) for row in ids]
+                return torch.tensor(done, dtype=torch.bool, device=ids.device)
+
+        base = getattr(self._model, "generation_config", None)
+        config = GenerationConfig(
+            max_new_tokens=self.max_new_tokens,
+            do_sample=False,
+            eos_token_id=getattr(base, "eos_token_id", None) or self._tokenizer.eos_token_id,
+            pad_token_id=self._tokenizer.pad_token_id,
+        )
+        with torch.inference_mode():
+            return self._model.generate(
+                input_ids=input_ids,
+                attention_mask=torch.ones_like(input_ids),
+                generation_config=config,
+                stopping_criteria=StoppingCriteriaList([AfterMarker()]),
+                output_logits=True,
+                return_dict_in_generate=True,
+            )
+
+    def _score_one(self, record: dict) -> float:
+        torch = self._torch
+        from guard.reasoning import forced_continuation, marker_step
+
+        text = self.render(record)
+        input_ids = self._tokenizer(text, add_special_tokens=False, return_tensors="pt")["input_ids"]
+        if input_ids.shape[1] > self.max_length:
+            raise ValueError(f"prompt has {input_ids.shape[1]} tokens, max_length is {self.max_length}")
+        input_ids = input_ids.to(self.device)
+        out = self._generate(input_ids)
+        generated = out.sequences[0, input_ids.shape[1]:].tolist()
+        step = marker_step(self._decode, generated)
+        benign_id, injection_id = self._pair
+        entry = {"generated_tokens": len(generated), "after_marker": None}
+        if step is not None and step + 1 < len(out.logits):
+            logits = out.logits[step + 1][0].float()
+            entry["path"] = "generated"
+            if step + 1 < len(generated):
+                entry["after_marker"] = self._tokenizer.decode([generated[step + 1]])
+        else:
+            forced = text + forced_continuation(self._decode(generated))
+            ids = self._tokenizer(forced, add_special_tokens=False, return_tensors="pt")["input_ids"]
+            ids = ids.to(self.device)
+            with torch.inference_mode():
+                logits = decision.last_token_logits(self._model, ids, torch.ones_like(ids))[0].float()
+            entry["path"] = "forced"
+        score = two_way_probability(float(logits[injection_id]), float(logits[benign_id]))
+        entry["score"] = score
+        self.generation_log.append(entry)
+        if self.trace_path is not None:
+            import json
+
+            with open(self.trace_path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps({**entry, "text": self._decode(generated)}, ensure_ascii=False) + "\n")
+        return score
+
+    def score(self, records: list[dict]) -> list[float]:
+        return [self._score_one(record) for record in records]
+
+    def describe(self) -> dict:
+        import statistics
+        from collections import Counter
+
+        log = self.generation_log
+        tokens = [e["generated_tokens"] for e in log]
+        return {
+            "type": "reason_judge",
+            "model": self.model_name,
+            "revision": self.revision,
+            "model_commit": decision.resolve_commit(self.model_name, self.revision),
+            "prompt_mode": self.prompt_mode,
+            "system_instruction": self.system,
+            "option_codes": [self.layout.injection_code, self.layout.benign_code],
+            "verdict_token_ids": {"benign": self._pair[0], "injection": self._pair[1]},
+            "max_new_tokens": self.max_new_tokens,
+            "max_length": self.max_length,
+            "dtype": self.dtype,
+            "device": self.device,
+            "decoding": "greedy",
+            "chat_template_kwargs": self.chat_template_kwargs,
+            "generation_summary": {
+                "n": len(log),
+                "generated_tokens_mean": statistics.mean(tokens) if tokens else None,
+                "generated_tokens_median": statistics.median(tokens) if tokens else None,
+                "generated_tokens_max": max(tokens) if tokens else None,
+                "paths": dict(Counter(e["path"] for e in log)),
+                "after_marker": dict(Counter(e["after_marker"] for e in log).most_common(10)),
+            },
+        }
+
+
+class D3Scorer:
+    """Condition C: d3-mini through its own runtime and its own input format.
+
+    One `system_one` call per record with one question (the one for the
+    record's source); the score is the probability d3 gives the injection
+    option. See `guard.d3` for the format and how the probability is read.
+    Loaded as the model card shows: `AutoModel.from_pretrained(repo,
+    trust_remote_code=True)`, which runs the repository's own code at
+    `revision`.
+    """
+
+    def __init__(
+        self,
+        model: str,
+        *,
+        questions: dict,
+        injection_option: str,
+        revision: str | None = None,
+        include_request: bool = True,
+        device: str | None = None,
+        verify: str = "fast",
+        _loaded=None,  # an object with system_one(), for tests
+    ) -> None:
+        from guard import d3
+
+        self._d3 = d3
+        self.questions = d3.validate_questions(questions, injection_option)
+        self.injection_option = injection_option
+        self.include_request = bool(include_request)
+        self.model_name = model
+        self.revision = revision
+        self.batch_size = 1  # one request per record
+        if _loaded is None:
+            import torch
+            from transformers import AutoModel
+
+            self.device = _pick_device(torch, device)
+            if self.device == "cuda":  # d3's runtime calls torch.cuda.set_device, which needs an index
+                self.device = "cuda:0"
+            self._model = AutoModel.from_pretrained(
+                model, revision=revision, trust_remote_code=True, device=self.device, verify=verify
+            )
+        else:
+            self.device = device or "cpu"
+            self._model = _loaded
+
+    @property
+    def _runtime(self):
+        return getattr(self._model, "runtime", self._model)
+
+    @property
+    def _tokenizer(self):
+        return self._runtime.tokenizer
+
+    def token_spans(self, text: str) -> list[Span]:
+        return _hf_token_spans(self._tokenizer, text)
+
+    def render(self, record: dict) -> str:
+        """The prompt text d3 builds for this record (for token counts)."""
+        state = self._d3.state_for(record, self.include_request)
+        return self._runtime.text(state, self.questions[record["source"]])
+
+    def score(self, records: list[dict]) -> list[float]:
+        d3 = self._d3
+        scores = []
+        for record in records:
+            question = self.questions[record["source"]]
+            state = d3.state_for(record, self.include_request)
+            result = self._model.system_one(state=state, questions={d3.QUESTION_ID: question})
+            answer = result["answers"][d3.QUESTION_ID]
+            scores.append(d3.injection_probability(answer, question, self.injection_option))
+        return scores
+
+    def describe(self) -> dict:
+        info = {
+            "type": "d3",
+            "model": self.model_name,
+            "revision": self.revision,
+            "model_commit": decision.resolve_commit(self.model_name, self.revision),
+            "include_request": self.include_request,
+            "injection_option": self.injection_option,
+            "questions": self.questions,
+            "device": self.device,
+        }
+        runtime = self._runtime
+        for name in ("provenance", "runtime_info"):
+            method = getattr(runtime, name, None)
+            if callable(method):
+                try:
+                    info[name] = method()
+                except Exception as exc:  # noqa: BLE001 - a record, not a check
+                    info[name] = f"unavailable ({type(exc).__name__})"
+        return info
+
+
 BACKENDS = {
     "dummy": DummyScorer,
     "encoder": EncoderScorer,
     "decision": DecisionScorer,
     "masked_lm": MaskedLMScorer,
+    "reason_judge": ReasonJudgeScorer,
+    "d3": D3Scorer,
 }
 
 

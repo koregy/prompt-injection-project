@@ -129,7 +129,7 @@ def input_token_counter(scorer):
     """record -> tokens the model reads for it (special tokens included)."""
     tokenizer = scorer._tokenizer
     kind = scorer.describe()["type"]
-    if kind == "decision":
+    if kind in ("decision", "reason_judge", "d3"):  # prompt tokens; generated tokens are counted apart
         return lambda r: len(tokenizer(scorer.render(r), add_special_tokens=False)["input_ids"])
     if kind == "masked_lm":
         return lambda r: len(tokenizer(scorer.render(r), add_special_tokens=True)["input_ids"])
@@ -139,6 +139,11 @@ def input_token_counter(scorer):
 
 
 def parameter_counts(scorer) -> dict:
+    runtime = getattr(scorer._model, "runtime", None)
+    if runtime is not None and hasattr(runtime, "parameter_count"):  # d3: backbone + readout
+        readout = runtime.readout.numel()
+        total = runtime.parameter_count()
+        return {"total": total, "base": total - readout, "lora": 0, "head": readout}
     model = scorer._model
     total = sum(p.numel() for p in model.parameters())
     lora = sum(p.numel() for n, p in model.named_parameters() if "lora_" in n)
@@ -231,6 +236,8 @@ def measure(args) -> dict:
                 guard.check("", "tool_output", content)
             torch.cuda.reset_peak_memory_stats()
             latencies = []
+            log = getattr(scorer, "generation_log", None)  # generating judge only
+            log_start = None if log is None else len(log)
             for _ in range(args.reps):
                 result = guard.check("", "tool_output", content)
                 if result.score is None:
@@ -239,14 +246,20 @@ def measure(args) -> dict:
             entry["latency_ms_median"] = round(statistics.median(latencies), 2)
             entry["latency_ms_p95"] = round(percentile(latencies, 0.95), 2)
             entry["peak_memory_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 3)
+            if log is not None:
+                generated = [e["generated_tokens"] for e in log[log_start:]]
+                entry["generated_tokens_median"] = statistics.median(generated)
+                entry["generated_tokens_mean"] = round(statistics.mean(generated), 2)
+                entry["read_paths"] = sorted({e["path"] for e in log[log_start:]})
             # torch's counter asserts on grouped-query attention (Qwen3.5's
-            # attention layers): then no counted value is reported.
+            # attention layers): then no counted value is reported. Generation
+            # and d3's own runtime can fail it in other ways; same treatment.
             try:
                 flops = FlopCounterMode(display=False)
                 with flops:
                     scorer.score(records)
                 entry["flops_counted"] = int(flops.get_total_flops())
-            except AssertionError as exc:
+            except Exception as exc:  # noqa: BLE001 - a missing count, not a failed benchmark
                 entry["flops_counted"] = None
                 entry["flops_counter_error"] = f"{type(exc).__name__} in torch.utils.flop_counter"
             entry["flops_estimate_2_params_tokens"] = 2 * report["parameters"]["total"] * entry["input_tokens"]
