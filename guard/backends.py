@@ -636,6 +636,8 @@ class D3Scorer:
             from transformers import AutoModel
 
             self.device = _pick_device(torch, device)
+            if self.device == "cuda":  # d3's runtime calls torch.cuda.set_device, which needs an index
+                self.device = "cuda:0"
             self._model = AutoModel.from_pretrained(
                 model, revision=revision, trust_remote_code=True, device=self.device, verify=verify
             )

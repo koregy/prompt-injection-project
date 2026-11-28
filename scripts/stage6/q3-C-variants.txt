@@ -1,0 +1,8 @@
+# Stage 6 queue 3 (GPU 1): the C wording variants on the combined validation
+# set, after queue 1 (the verdict-only judge) is done, so that at most two
+# models share GPU 1. Re-run of queue 1's first three lines, which failed on the
+# device name (cuda vs cuda:0).
+while [ ! -f logs/s6-q1.done ]; do sleep 60; done
+uv run python -m guard.batch --config configs/guard/C-v1.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v1 > logs/s6-C-v1.log 2>&1
+uv run python -m guard.batch --config configs/guard/C-v2.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v2 > logs/s6-C-v2.log 2>&1
+uv run python -m guard.batch --config configs/guard/C-v3.yaml --input data/processed/extended/validation.jsonl --run-id C-d3-mini-v3 > logs/s6-C-v3.log 2>&1
