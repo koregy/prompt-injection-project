@@ -4,14 +4,19 @@
 # Learning rate chosen among 1e-5, 2e-5, 5e-5 (run with --lr and --run-id
 # B-modernbert-large-lr<lr>-seed0) by the lowest loss on the combined validation
 # set (validation_capped.jsonl, the same loss set as D); the epoch by the same loss.
-run_id: B-modernbert-large-lr2e-5-seed0
+run_id: B-modernbert-large-lr5e-5-seed0
 model: answerdotai/ModernBERT-large
 train_files:
   - data/processed/extended/train.jsonl
 val_file: data/processed/extended/validation_capped.jsonl
 max_length: 2048    # covers every capped training prompt; n_train_truncated is in run_info.json
-lr: 2.0e-5
+lr: 5.0e-5
 epochs: 4           # as A
 batch_size: 32      # samples per optimizer step, as A
 micro_batch_tokens: 8192    # memory cap only (16384 peaked at 25.1 GB in the smoke run): long batches run in chunks with the same gradient
 seed: 0
+notes: >
+  Run on 2026-11-28 (commit c5d38e8, GPU 1) with --lr 1e-5, 2e-5, 5e-5. Lowest
+  validation loss per rate 0.0807 (epoch 3), 0.0892 (epoch 4), 0.0682 (epoch 2):
+  5e-5 chosen, its epoch-2 model kept. About 500 s per epoch, peak 17.2 GB.
+  Not frozen.
