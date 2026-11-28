@@ -143,3 +143,9 @@ def test_extended_decision_configs_differ_only_in_prompt_mode():
     assert full["max_length"] == 2048 and full["lr"] == 1e-4 and full["drop_too_long"] is False
     assert full["train_files"] == ["data/processed/extended/train.jsonl"]
     assert full["val_file"] == "data/processed/extended/validation_capped.jsonl"
+
+def test_checkpoint_option(tmp_path):
+    assert td.load_config(write_config(tmp_path), {})["checkpoint"] == "best"
+    assert td.load_config(write_config(tmp_path, checkpoint="last"), {})["checkpoint"] == "last"
+    with pytest.raises(SystemExit):
+        td.load_config(write_config(tmp_path, checkpoint="final"), {})
