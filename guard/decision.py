@@ -64,12 +64,17 @@ def render(
     mode: str,
     layout: OptionLayout,
     chat_template_kwargs: dict | None = None,
+    system: str | None = None,
 ) -> str:
-    """Full model input for one record: chat template around the JSON prompt."""
+    """Full model input for one record: chat template around the JSON prompt.
+
+    `system` replaces the system instruction (reason-then-verdict judge only).
+    """
     kwargs = DEFAULT_CHAT_TEMPLATE_KWARGS if chat_template_kwargs is None else chat_template_kwargs
     prompt = build_prompt(record, mode=mode, layout=layout)
+    messages = chat_messages(prompt) if system is None else chat_messages(prompt, system)
     text = tokenizer.apply_chat_template(
-        chat_messages(prompt), tokenize=False, add_generation_prompt=True, **kwargs
+        messages, tokenize=False, add_generation_prompt=True, **kwargs
     )
     if ends_in_open_think(text):
         raise ValueError(
