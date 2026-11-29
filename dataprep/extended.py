@@ -24,11 +24,18 @@ Outputs in `--out` (default data/processed/extended):
                            checkpoint and learning-rate choice
     manifest.json          counts by source set and label, dropped ids, lengths
 
+`--drop-contrast` (plan v8, the contrast-free control runs) builds the same
+sets without the contrast pairs (meta.sample_type contrast_requested /
+contrast_unrequested): the cap is decided on the full sets exactly as above,
+then the contrast rows are removed, so every other row and the row order are
+those of the default build. Default output: data/processed/extended-nocontrast.
+
 Only ids, counts and token lengths are printed. Runs on the CPU; it needs the
 model's tokenizer (`--model`, `--revision`).
 
 Usage:
     uv run python -m dataprep.extended --model Qwen/Qwen3.5-4B --revision <commit>
+    uv run python -m dataprep.extended --model Qwen/Qwen3.5-4B --revision <commit> --drop-contrast
 """
 from __future__ import annotations
 
@@ -46,6 +53,16 @@ TRAIN_FILES = (DATA / "s-labs/train.jsonl", DATA / "synth/train.jsonl", DATA / "
 VAL_FILES = (DATA / "s-labs/validation.jsonl", DATA / "synth/validation.jsonl", DATA / "nemotron-ipi/validation.jsonl")
 TEST_ID_PREFIXES = ("s-labs-test-", "slabs-test-")
 LENGTH_MODE = "request"
+CONTRAST_TYPES = ("contrast_requested", "contrast_unrequested")
+
+
+def is_contrast(row: dict) -> bool:
+    return (row.get("meta") or {}).get("sample_type") in CONTRAST_TYPES
+
+
+def without_contrast(rows: list[dict]) -> list[dict]:
+    """The rows that are not contrast-pair members, order kept."""
+    return [r for r in rows if not is_contrast(r)]
 
 
 def group_key(row: dict) -> str:
@@ -119,10 +136,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", required=True)
     parser.add_argument("--revision")
     parser.add_argument("--max-prompt-tokens", type=int, default=2048)
-    parser.add_argument("--out", type=Path, default=DATA / "extended")
+    parser.add_argument("--out", type=Path, help="default data/processed/extended (or extended-nocontrast)")
     parser.add_argument("--train", type=Path, nargs="+", default=list(TRAIN_FILES))
     parser.add_argument("--validation", type=Path, nargs="+", default=list(VAL_FILES))
+    parser.add_argument("--drop-contrast", action="store_true",
+                        help="remove the contrast pairs after the cap (contrast-free control sets)")
     args = parser.parse_args(argv)
+    if args.out is None:
+        args.out = DATA / ("extended-nocontrast" if args.drop_contrast else "extended")
 
     from guard import decision
     from train.decision import inference_layout
@@ -154,8 +175,17 @@ def main(argv: list[str] | None = None) -> int:
             "dropped": dropped_summary(rows, dropped, by_id, cap),
             "over_cap_in_no_request_mode": int(sum(n > cap for n in no_request)),
         }
+        if args.drop_contrast:
+            full, kept = without_contrast(rows), without_contrast(kept)
+            report[name]["contrast_dropped"] = {
+                "from_all": len(rows) - len(full), "from_capped": report[name]["capped"]["n"] - len(kept),
+            }
+            report[name]["all_without_contrast"] = summary(full, by_id)
+            report[name]["capped_without_contrast"] = summary(kept, by_id)
+            rows = full
         outputs[name] = (rows, kept)
 
+    report["drop_contrast"] = bool(args.drop_contrast)
     args.out.mkdir(parents=True, exist_ok=True)
     write_jsonl(args.out / "train.jsonl", outputs["train"][1])
     write_jsonl(args.out / "validation.jsonl", outputs["validation"][0])
@@ -166,6 +196,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{name}: {part['all']['n']} samples, {part['dropped']['samples']} dropped "
               f"({part['dropped']['samples_over_cap']} over the cap), {part['capped']['n']} kept; "
               f"prompt tokens {part['all']['prompt_tokens_request_mode']}", file=sys.stdout)
+        if args.drop_contrast:
+            print(f"{name} without contrast pairs: {len(outputs[name][0])} samples "
+                  f"({part['contrast_dropped']['from_all']} contrast rows removed), "
+                  f"{len(outputs[name][1])} capped ({part['contrast_dropped']['from_capped']} removed)")
     print(f"wrote {args.out}")
     return 0
 
