@@ -394,18 +394,17 @@ conditions:
     label: "Horizon guard-base (직접 실행)"
     ascii: "Horizon guard-base (run here)"
     group: public
-    expected: true
-    model: "공개 탐지기, 2,048토큰"
+    model: "공개 탐지기, 2,048토큰 (transformers 5.24, 우리 환경)"
     params_text: "308M"
     training: "공개"
     sees_request: false
     threshold: "공개 기본값 0.5"
     thr: frozen
     reports:
-      insert: s7-horizon/reports/slabs-insert__eval.json
-      agentdojo: s7-horizon/reports/agentdojo-corrected__test.json
-      tau: s7-horizon/reports/tau-bench-matched__test.json
-      replay: s7-horizon/reports/agentdojo-replay__test.json
+      insert: s7-horizon/H__slabs-insert__eval.json
+      agentdojo: s7-horizon/H__agentdojo-corrected__test.json
+      tau: s7-horizon/H__tau-bench-matched__test.json
+      replay: s7-horizon/H__agentdojo-replay__test.json
 
   judge-noreq-qwen2.5-7b:
     label: "Qwen2.5-7B 판정자 (요청 없음)"
@@ -595,7 +594,9 @@ tables:
 # Cost (benchmark_cost.py outputs). The first file that exists is used, so a
 # re-measurement in s7-cost/ replaces the older ones. A measurement is marked
 # provisional when the other GPU was busy (load_during_measurement) or when
-# its directory is listed under provisional_dirs.
+# its directory is listed under provisional_dirs. s7-cost/ holds two passes of
+# one session (second in reverse order); pass1 is used here, and the spread
+# between the passes is in runs/s7-cost/table.md.
 # ---------------------------------------------------------------------------
 cost:
   provisional_dirs: [cost-benchmark, stage6-cost, lowdata-latency]
@@ -606,52 +607,52 @@ cost:
       label: "A"
       ascii: "A"
       represents: "A, B (같은 구조)"
-      files: [s7-cost/A.json, cost-benchmark/A.json]
+      files: [s7-cost/pass1/A.json, cost-benchmark/A.json]
     - key: A-window
       label: "A-창"
       ascii: "A-window"
       represents: "A-창"
-      files: [s7-cost/A-window.json, cost-benchmark/A-window.json]
+      files: [s7-cost/pass1/A-window.json, cost-benchmark/A-window.json]
     - key: D-basic
       label: "D-기본"
       ascii: "D-basic"
       represents: "D-기본, D-요청 제거 (같은 구조, 같은 프롬프트 형식)"
-      files: [s7-cost/D-basic.json, stage6-cost/D-basic.json, cost-benchmark/D-basic.json]
+      files: [s7-cost/pass1/D-basic.json, stage6-cost/D-basic.json, cost-benchmark/D-basic.json]
     - key: D
       label: "D"
       ascii: "D"
       represents: "D (요청을 넣은 프롬프트)"
-      files: [s7-cost/D.json]
+      files: [s7-cost/pass1/D.json]
     - key: D-noreq
       label: "D-요청 제거"
       ascii: "D-noreq"
       represents: "D-요청 제거"
-      files: [s7-cost/D-noreq.json]
+      files: [s7-cost/pass1/D-noreq.json]
     - key: B
       label: "B"
       ascii: "B"
       represents: "B"
-      files: [s7-cost/B.json]
+      files: [s7-cost/pass1/B.json]
     - key: C
       label: "C"
       ascii: "C"
       represents: "C"
-      files: [s7-cost/C.json, stage6-cost/C.json]
+      files: [s7-cost/pass1/C.json, stage6-cost/C.json]
     - key: Ja
       label: "Ja (판정만)"
       ascii: "Ja (verdict only)"
       represents: "Ja"
-      files: [s7-cost/judge-verdict.json, stage6-cost/judge-verdict.json]
+      files: [s7-cost/pass1/Ja.json, stage6-cost/judge-verdict.json]
     - key: Jb
       label: "Jb (근거 뒤 판정)"
       ascii: "Jb (reason then verdict)"
       represents: "Jb"
-      files: [s7-cost/judge-reason.json, stage6-cost/judge-reason.json]
+      files: [s7-cost/pass1/Jb.json, stage6-cost/judge-reason.json]
     - key: horizon-base
       label: "Horizon guard-base"
       ascii: "Horizon guard-base"
       represents: "Horizon guard-base"
-      files: [s7-horizon/cost.json, s7-cost/horizon-base.json]
+      files: [s7-cost/pass1/Horizon.json]
 
 # ---------------------------------------------------------------------------
 # Breakdown highlights (runs/s7-breakdown, eval.score sections per cell).
