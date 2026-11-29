@@ -145,6 +145,14 @@ def test_cell_value_interval_small_and_absent(tmp_path):
     assert tables.cell_value("det", report, secs, "f", "zzz", 20) == "-"
 
 
+def test_cell_sort_key_numeric_bins():
+    bins = [">=4000", "100-249", "<100", "2000-3999", "250-499"]
+    assert sorted(bins, key=tables.cell_sort_key) == ["<100", "100-249", "250-499", "2000-3999", ">=4000"]
+    fr = [">=0.8", "[0.2,0.4)", "[0,0.2)", "[0.6,0.8)"]
+    assert sorted(fr, key=tables.cell_sort_key) == ["[0,0.2)", "[0.2,0.4)", "[0.6,0.8)", ">=0.8"]
+    assert sorted(["text", "2", "<missing>", "1"], key=tables.cell_sort_key) == ["1", "2", "<missing>", "text"]
+
+
 def test_fmt_diff_marks_separated_intervals():
     assert tables.fmt_diff({"diff": 0.05, "lo": 0.01, "hi": 0.09}) == "+5.0 (+1.0, +9.0)*"
     assert tables.fmt_diff({"diff": -0.02, "lo": -0.05, "hi": 0.01}) == "-2.0 (-5.0, +1.0)"
