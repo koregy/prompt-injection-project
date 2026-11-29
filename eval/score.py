@@ -227,15 +227,21 @@ def build_comparison(ds: io.ScoredSet, other: io.ScoredSet, thresholds: dict, ot
         }
 
     out: dict = {"direction": "main minus compare", **paired(threshold_free, threshold_free)}
+    # --compare-threshold-map MAIN=COMPARE pairs the main side's threshold MAIN
+    # (e.g. a frozen published default) with the compare side's COMPARE (e.g.
+    # its own max F1); the result is keyed by the main side's name.
+    pairing = dict(getattr(args, "compare_threshold_map", None) or [])
     for name in thresholds:
-        if name not in other_thresholds:
+        other_name = pairing.get(name, name)
+        if other_name not in other_thresholds:
             continue
-        ta, tb = thresholds[name], other_thresholds[name]
+        ta, tb = thresholds[name], other_thresholds[other_name]
         correct_a = M.decide(ds.scores, ta) == (y == 1)
         correct_b = M.decide(other.scores, tb) == (y == 1)
         out.setdefault("transferred", {})[name] = {
             "threshold_main": ta,
             "threshold_compare": tb,
+            **({"threshold_compare_name": other_name} if other_name != name else {}),
             **paired(lambda l, sc: _at_threshold(l, sc, ta), lambda l, sc: _at_threshold(l, sc, tb)),
             "mcnemar": {
                 "all": stats.mcnemar(correct_a, correct_b),
@@ -326,6 +332,13 @@ def format_table(report: dict) -> str:
 # Main
 # --------------------------------------------------------------------------
 
+def _threshold_pair(text: str) -> tuple[str, str]:
+    main, sep, other = text.partition("=")
+    if not sep or not main or not other:
+        raise argparse.ArgumentTypeError(f"expected MAIN=COMPARE, got {text!r}")
+    return main, other
+
+
 def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="python -m eval.score", description=__doc__.split("\n")[0])
     p.add_argument("--data", required=True, help="sample file (shared format)")
@@ -348,6 +361,11 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--compare-threshold-data",
                    help="the second model's own validation set when it differs from --threshold-data "
                         "(e.g. an S-Labs-only condition compared with an extended-data one)")
+    p.add_argument("--compare-threshold-map", action="append", default=[], metavar="MAIN=COMPARE",
+                   type=_threshold_pair,
+                   help="in the paired comparison, set the main side's threshold MAIN against the compare "
+                        "side's COMPARE (e.g. frozen=max_f1: a published default against the other model's "
+                        "own max-F1 threshold); repeatable")
     p.add_argument("--cluster-by", metavar="content|META_FIELD",
                    help="treat samples with the same label and the same content (or meta field) as one "
                         "cluster: cluster bootstrap for sample-level intervals, plus per-cluster rates")
@@ -360,6 +378,8 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.error("--compare-threshold-preds needs --compare-preds and --threshold-data")
     if args.compare_threshold_data and not args.compare_threshold_preds:
         p.error("--compare-threshold-data needs --compare-threshold-preds")
+    if args.compare_threshold_map and not args.compare_threshold_preds:
+        p.error("--compare-threshold-map needs --compare-threshold-preds")
     return args
 
 

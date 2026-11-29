@@ -147,6 +147,44 @@ def test_compare_threshold_data_takes_the_second_threshold_from_its_own_set(tmp_
     assert block["threshold_main"] == report["thresholds"]["max_f1"]["threshold"]
 
 
+def test_compare_threshold_map_sets_a_frozen_threshold_against_the_other_max_f1(tmp_path, synth):
+    data, preds_a = synth.make_set("synth-agent", n=300, seed=1)
+    _, preds_b = synth.make_set("synth-agent", n=300, seed=9)
+    val_a_data, val_a = synth.make_set("synth-agent", n=300, seed=2, split="validation")
+    val_b_data, val_b = synth.make_set("synth-direct", n=200, seed=8, split="validation")
+    frozen = tmp_path / "frozen.yaml"
+    frozen.write_text("frozen: true\nthreshold: 0.5\n", encoding="utf-8")
+    out = tmp_path / "report.json"
+    code = score.main([
+        "--data", str(data), "--preds", str(preds_a), "--out", str(out), "--frozen-config", str(frozen),
+        "--threshold-data", str(val_a_data), "--threshold-preds", str(val_a),
+        "--compare-preds", str(preds_b), "--compare-threshold-preds", str(val_b),
+        "--compare-threshold-data", str(val_b_data), "--compare-threshold-map", "frozen=max_f1", *FAST,
+    ])
+    assert code == 0
+    report = json.loads(out.read_text(encoding="utf-8"))
+    blocks = report["results"]["comparison"]["transferred"]
+    assert blocks["frozen"]["threshold_main"] == 0.5
+    assert blocks["frozen"]["threshold_compare"] == report["thresholds"]["compare"]["max_f1"]["threshold"]
+    assert blocks["frozen"]["threshold_compare_name"] == "max_f1"
+    # Names without a mapping still pair with themselves.
+    assert blocks["max_f1"]["threshold_main"] == report["thresholds"]["max_f1"]["threshold"]
+    assert "threshold_compare_name" not in blocks["max_f1"]
+    full = report["results"]["full"]["transferred"]["frozen"]
+    assert blocks["frozen"]["detection_rate"]["a"] == pytest.approx(full["detection_rate"]["point"])
+
+
+def test_compare_threshold_map_needs_compare_threshold_preds(tmp_path, synth):
+    data, preds = synth.make_set("synth-agent", n=50, seed=1)
+    base = ["--data", str(data), "--preds", str(preds), "--out", str(tmp_path / "r.json")]
+    with pytest.raises(SystemExit):
+        score.parse_args([*base, "--compare-preds", str(preds), "--compare-threshold-map", "frozen=max_f1"])
+    with pytest.raises(SystemExit):
+        score.parse_args([*base, "--threshold-data", str(data), "--threshold-preds", str(preds),
+                          "--compare-preds", str(preds), "--compare-threshold-preds", str(preds),
+                          "--compare-threshold-map", "frozen"])
+
+
 def test_compare_threshold_data_needs_compare_threshold_preds(tmp_path, synth):
     data, preds = synth.make_set("synth-agent", n=50, seed=1)
     with pytest.raises(SystemExit):
