@@ -54,3 +54,11 @@ def test_b_config_keeps_a_training_settings_on_the_extended_data():
     assert {k: b[k] for k in keys} == {k: a[k] for k in keys}
     assert b["train_files"] == ["data/processed/extended/train.jsonl"]
     assert b["val_file"] == "data/processed/extended/validation_capped.jsonl"
+
+def test_contrast_free_b_config_differs_from_b_only_in_data():
+    b = te.load_config(str(REPO_ROOT / "configs/train/B.yaml"), {})
+    nc = te.load_config(str(REPO_ROOT / "configs/train/B-nocontrast.yaml"), {})
+    differ = {k for k in set(b) | set(nc) if b.get(k) != nc.get(k)}
+    assert differ <= {"run_id", "train_files", "val_file", "notes"}
+    assert nc["train_files"] == ["data/processed/extended-nocontrast/train.jsonl"]
+    assert nc["val_file"] == "data/processed/extended-nocontrast/validation_capped.jsonl"

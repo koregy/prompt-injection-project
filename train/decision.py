@@ -98,6 +98,10 @@ DEFAULTS = {
     # same learning rate; saved as runs/<run_id>/head.pt next to the adapter.
     "readout": "option_logits",
     "input_format": "prompt",  # raw: content + guard.decision.RAW_END_TOKEN only
+    # True: also keep the adapter (and head) of every evaluated point in
+    # runs/<run_id>/checkpoint-<step>/ (fold runs: oof/fold<k>.checkpoint-<step>/),
+    # next to the kept one. Needs checkpoint: best (last has no evaluations).
+    "save_every_eval": False,
     # best: keep the evaluated point with the lowest validation loss. last
     # (plan v8, stage 1c low-data runs): no evaluations, keep the adapter after
     # the last optimizer step; nothing is chosen on validation.
@@ -145,6 +149,8 @@ def load_config(path: str, overrides: dict) -> dict:
         raise SystemExit("input_format 'raw' has no answer position; it needs readout 'head'")
     if config["checkpoint"] not in ("best", "last"):
         raise SystemExit("checkpoint must be 'best' or 'last'")
+    if config["save_every_eval"] and config["checkpoint"] != "best":
+        raise SystemExit("save_every_eval needs checkpoint 'best' (checkpoint 'last' does not evaluate)")
     return config
 
 
@@ -217,6 +223,15 @@ def token_chunks(batch: list[int], lengths: list[int], max_tokens: int | None) -
     return chunks
 
 
+def checkpoint_dir(out_dir: Path, step: int, cv_fold: int | None = None) -> Path:
+    """Where `save_every_eval` keeps the adapter of the point after `step` optimizer steps.
+
+    `out_dir` is `output_paths(...)["dir"]`; a fold run prefixes the fold.
+    """
+    name = f"checkpoint-{step}" if cv_fold is None else f"fold{cv_fold}.checkpoint-{step}"
+    return Path(out_dir) / name
+
+
 def output_paths(run_id: str, cv_fold: int | None) -> dict[str, Path]:
     """Where a run writes. A fold run writes only under runs/<run_id>/oof/.
 
@@ -272,9 +287,12 @@ def main() -> None:
     parser.add_argument("--limit-train", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--limit-val", type=int, help="seeded random subset, for quick checks")
     parser.add_argument("--device", default="cuda")
+    parser.add_argument("--save-every-eval", action="store_const", const=True,
+                        help="keep every evaluated adapter in runs/<run_id>/checkpoint-<step>/")
     args = parser.parse_args()
     config = load_config(
-        args.config, {"run_id": args.run_id, "seed": args.seed, "lr": args.lr, "epochs": args.epochs}
+        args.config, {"run_id": args.run_id, "seed": args.seed, "lr": args.lr, "epochs": args.epochs,
+                      "save_every_eval": args.save_every_eval}
     )
 
     import peft
@@ -500,6 +518,10 @@ def main() -> None:
             if not math.isfinite(val_loss):
                 diverged = True
                 break
+            if config["save_every_eval"]:
+                model.save_pretrained(checkpoint_dir(paths["dir"], step, args.cv_fold))
+                if head is not None:
+                    decision.save_head(head, checkpoint_dir(paths["dir"], step, args.cv_fold) / "head.pt")
             if val_loss < best["val_loss"]:
                 best = record
                 best_scores = scores

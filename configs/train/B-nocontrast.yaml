@@ -1,0 +1,21 @@
+# Condition B without contrast pairs (plan v8, contrast-free control): the same
+# as configs/train/B.yaml, trained on data/processed/extended-nocontrast (the
+# capped extended training set with the 600 contrast pairs removed, built by
+# dataprep.extended --drop-contrast). B cannot see the request, so for it the
+# contrast pairs are pure label noise.
+# Learning rate chosen among 1e-5, 2e-5, 5e-5 (run with --lr and --run-id
+# B-nocontrast-modernbert-large-lr<lr>-seed0) by the lowest loss on the
+# contrast-free combined validation set (validation_capped.jsonl there).
+# Must match B.yaml except run_id, lr, train_files and val_file (checked by
+# tests/train/test_train_encoder.py).
+run_id: B-nocontrast-modernbert-large-lr5e-5-seed0
+model: answerdotai/ModernBERT-large
+train_files:
+  - data/processed/extended-nocontrast/train.jsonl
+val_file: data/processed/extended-nocontrast/validation_capped.jsonl
+max_length: 2048
+lr: 5.0e-5          # placeholder: every run passes --lr
+epochs: 4
+batch_size: 32
+micro_batch_tokens: 8192
+seed: 0
