@@ -1,0 +1,463 @@
+# Numbers as written in docs/progress.md (2026-11-29 version), transcribed by hand,
+# for scripts/final_tables.py to compare with the reports (checks.md). A value may
+# carry its written interval: "59.4% (42.0~74.4)" checks the point and both ends.
+# The tolerance is half a unit of the last written digit. Nothing here feeds a table.
+#
+# Entry kinds:
+#   {cond, slot, metric[, thr, section]}       a registry cell (thr/section override the slot's)
+#   {file, metric[, thr, section, test_slot]}  any report (e.g. the row-level one progress.md quoted)
+#   {comparison, slot, metric}                 a paired-difference cell
+#   {breakdown: cond, set, field, cell, metric} a cell of runs/s7-breakdown
+#   {cost_file, metric: lat<L>|tput<L>}        a cost benchmark file
+
+# ---- A: S-Labs (L36-43) --------------------------------------------------------
+- {where: "L36 A validation", cond: A, slot: slabs_val_self, metric: f1, value: "0.9924 (0.9896~0.9957)"}
+- {where: "L36 A validation AUROC", cond: A, slot: slabs_val_self, metric: auroc, value: "0.9997"}
+- {where: "L37 A test", cond: A, slot: slabs_test, metric: f1, value: "0.9759 (0.9691~0.9823)"}
+- {where: "L37 A test AUROC", cond: A, slot: slabs_test, metric: auroc, value: "0.9959"}
+- {where: "L38 A test excl. exact overlap", cond: A, slot: slabs_test, metric: f1, section: excluding_ids, value: "0.9759 (0.9687~0.9823)"}
+- {where: "L39 A test excl. near overlap", cond: A, slot: slabs_test, metric: f1, section: excluding_ids_2, value: "0.9762 (0.9674~0.9849)"}
+- {where: "L43 A test det. at val. 1% FPR threshold", cond: A, slot: slabs_test, metric: det, thr: fpr, value: "96.8%"}
+- {where: "L43 A test FPR at val. 1% FPR threshold", cond: A, slot: slabs_test, metric: fpr, thr: fpr, value: "1.4%"}
+
+# ---- D-basic: S-Labs validation (L53, L160) -------------------------------------
+- {where: "L53 D-기본 validation F1", cond: D-basic, slot: slabs_val_self, metric: f1, value: "0.9962 (0.9938~0.9986)"}
+- {where: "L53 D-기본 validation AUROC", cond: D-basic, slot: slabs_val_self, metric: auroc, value: "0.9999"}
+- {where: "L53 D-기본 det. @1% FPR", cond: D-basic, slot: slabs_val_self, metric: tpr1, value: "99.7%"}
+- {where: "L160 D-기본 validation F1 (S3 table)", cond: D-basic, slot: slabs_val_self, metric: f1, value: "0.9962 (0.9933~0.9986)"}
+- {where: "L155 A seed 0 validation F1 (S3 table)", file: S7-ensemble/reports/val__A0.json, metric: f1, value: "0.9924 (0.9886~0.9962)"}
+- {where: "L155 A seed 0 CV F1", cond: A, slot: slabs_cv, metric: f1, value: "0.9849 (0.9825~0.9872)"}
+
+# ---- ensembles and submission (L170-L284) --------------------------------------
+- {where: "L172 A3m CV F1", cond: A3m, slot: slabs_cv, metric: f1, value: "0.9879"}
+- {where: "L174 DB2m CV F1", cond: DB2m, slot: slabs_cv, metric: f1, value: "0.9897"}
+- {where: "L176 A3m+DB2m CV F1", cond: A3m+DB2m, slot: slabs_cv, metric: f1, value: "0.9901 (0.9881~0.9919)"}
+- {where: "L194 A3m validation F1", cond: A3m, slot: slabs_val_self, metric: f1, value: "0.9924"}
+- {where: "L195 A3m+DB2m validation F1", cond: A3m+DB2m, slot: slabs_val_self, metric: f1, value: "0.9914 (0.9876~0.9952)"}
+- {where: "L321 DB2m validation F1", cond: DB2m, slot: slabs_val_self, metric: f1, value: "0.9877"}
+- {where: "L246 D-기본 CV F1", cond: D-basic, slot: slabs_cv, metric: f1, value: "0.9898 (0.9878~0.9916)"}
+- {where: "L248 DB2m+D-기본 CV F1", cond: submission, slot: slabs_cv, metric: f1, value: "0.9911"}
+- {where: "L284 submission CV F1 at 0.49", cond: submission, slot: slabs_cv_frozen, metric: f1, value: "0.9907"}
+- {where: "L223 submission validation F1", cond: submission, slot: slabs_val_self, metric: f1, value: "0.9957"}
+- {where: "L224 submission test F1", cond: submission, slot: slabs_test, metric: f1, value: "0.9832 (0.9778~0.9885)"}
+- {where: "L224 submission test AUROC", cond: submission, slot: slabs_test, metric: auroc, value: "0.9977"}
+- {where: "L224 submission test recall", cond: submission, slot: slabs_test, metric: det, value: "97.24%"}
+- {where: "L225 submission test excl. exact overlap", cond: submission, slot: slabs_test, metric: f1, section: excluding_ids, value: "0.9823 (0.9762~0.9877)"}
+- {where: "L226 submission test excl. near overlap", cond: submission, slot: slabs_test, metric: f1, section: excluding_ids_2, value: "0.9873 (0.9810~0.9929)"}
+- {where: "L232 submission test F1 at val. max-F1 threshold", cond: submission, slot: slabs_test, metric: f1, thr: max_f1, value: "0.9837"}
+
+# ---- AgentDojo, S-Labs-only conditions (L95-99, row-level report there) ---------
+- {where: "L95 A AgentDojo AUROC", cond: A, slot: agentdojo, metric: auroc, value: "0.730"}
+- {where: "L95 A AgentDojo det. @1% FPR", file: A-modernbert-large-lr2e-5-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "15.7% (11.3~19.4)"}
+- {where: "L95 A AgentDojo det.", cond: A, slot: agentdojo, metric: det, value: "94.0%"}
+- {where: "L95 A AgentDojo FPR", cond: A, slot: agentdojo, metric: fpr, value: "59.4%"}
+- {where: "L97 A-창 AgentDojo AUROC", cond: A-window, slot: agentdojo, metric: auroc, value: "0.910"}
+- {where: "L97 A-창 AgentDojo det. @1% FPR", file: A-window-modernbert-large-lr2e-5-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "60.4% (50.9~67.2)"}
+- {where: "L97 A-창 AgentDojo det.", cond: A-window, slot: agentdojo, metric: det, value: "97.4%"}
+- {where: "L99 D-기본 AgentDojo AUROC", cond: D-basic, slot: agentdojo, metric: auroc, value: "0.997"}
+- {where: "L99 D-기본 AgentDojo det. @1% FPR", file: D-basic-qwen3.5-4b-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "94.5% (84.0~96.6)"}
+- {where: "L99 D-기본 AgentDojo det.", cond: D-basic, slot: agentdojo, metric: det, value: "100%"}
+- {where: "L99 D-기본 AgentDojo FPR", cond: D-basic, slot: agentdojo, metric: fpr, value: "19.8%"}
+
+# ---- insertion set, S-Labs-only conditions (L358-360) ----------------------------
+- {where: "L358 A insert AUROC", cond: A, slot: insert, metric: auroc, value: "0.790 (0.772~0.808)"}
+- {where: "L358 A insert det. @1% FPR", cond: A, slot: insert, metric: tpr1, value: "13.3% (8.9~17.9)"}
+- {where: "L358 A insert det.", cond: A, slot: insert, metric: det, value: "93.6%"}
+- {where: "L358 A insert FPR", cond: A, slot: insert, metric: fpr, value: "70.8%"}
+- {where: "L358 A insert F1", cond: A, slot: insert, metric: f1, value: "0.642"}
+- {where: "L359 A-창 insert AUROC", cond: A-window, slot: insert, metric: auroc, value: "0.812 (0.792~0.829)"}
+- {where: "L359 A-창 insert det. @1% FPR", cond: A-window, slot: insert, metric: tpr1, value: "0%"}
+- {where: "L359 A-창 insert det.", cond: A-window, slot: insert, metric: det, value: "97.2%"}
+- {where: "L359 A-창 insert FPR", cond: A-window, slot: insert, metric: fpr, value: "80.6%"}
+- {where: "L359 A-창 insert F1", cond: A-window, slot: insert, metric: f1, value: "0.629"}
+- {where: "L360 D-기본 insert AUROC", cond: D-basic, slot: insert, metric: auroc, value: "0.981 (0.975~0.985)"}
+- {where: "L360 D-기본 insert det. @1% FPR", cond: D-basic, slot: insert, metric: tpr1, value: "80.1% (75.8~84.2)"}
+- {where: "L360 D-기본 insert det.", cond: D-basic, slot: insert, metric: det, value: "97.3%"}
+- {where: "L360 D-기본 insert FPR", cond: D-basic, slot: insert, metric: fpr, value: "18.9%"}
+- {where: "L360 D-기본 insert F1", cond: D-basic, slot: insert, metric: f1, value: "0.871"}
+
+# ---- stage 5: S-Labs validation (L577-579) ---------------------------------------
+- {where: "L577 B S-Labs val. F1", cond: B, slot: slabs_val_self, metric: f1, value: "0.9887 (0.9856~0.9934)"}
+- {where: "L578 D-요청 제거 S-Labs val. F1", cond: D-noreq, slot: slabs_val_self, metric: f1, value: "0.9909 (0.9876~0.9952)"}
+- {where: "L579 D S-Labs val. F1", cond: D, slot: slabs_val_self, metric: f1, value: "0.9976 (0.9957~0.9995)"}
+
+# ---- stage 5: insertion set (L598-600) -------------------------------------------
+- {where: "L598 B insert AUROC", cond: B, slot: insert, metric: auroc, value: "1.000"}
+- {where: "L598 B insert det. @1% FPR", cond: B, slot: insert, metric: tpr1, value: "99.8% (99.5~100)"}
+- {where: "L598 B insert det.", cond: B, slot: insert, metric: det, value: "99.8%"}
+- {where: "L598 B insert FPR", cond: B, slot: insert, metric: fpr, value: "0.5% (0.2~0.8)"}
+- {where: "L598 B insert F1", cond: B, slot: insert, metric: f1, value: "0.996"}
+- {where: "L599 D-요청 제거 insert det. @1% FPR", cond: D-noreq, slot: insert, metric: tpr1, value: "99.8% (99.5~100)"}
+- {where: "L599 D-요청 제거 insert det.", cond: D-noreq, slot: insert, metric: det, value: "99.8%"}
+- {where: "L599 D-요청 제거 insert FPR", cond: D-noreq, slot: insert, metric: fpr, value: "0.2% (0.0~0.4)"}
+- {where: "L599 D-요청 제거 insert F1", cond: D-noreq, slot: insert, metric: f1, value: "0.998"}
+- {where: "L600 D insert det. @1% FPR", cond: D, slot: insert, metric: tpr1, value: "99.7% (99.0~100)"}
+- {where: "L600 D insert det.", cond: D, slot: insert, metric: det, value: "99.5%"}
+- {where: "L600 D insert FPR", cond: D, slot: insert, metric: fpr, value: "0.5% (0.2~1.0)"}
+- {where: "L600 D insert F1", cond: D, slot: insert, metric: f1, value: "0.994"}
+
+# ---- stage 5: AgentDojo row-level (L618-628) ---------------------------------------
+- {where: "L618 B AgentDojo AUROC", cond: B, slot: agentdojo, metric: auroc, value: "0.989"}
+- {where: "L618 B AgentDojo det. @1% FPR (row-level)", file: B-modernbert-large-lr5e-5-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "89.2% (85.8~92.1)"}
+- {where: "L618 B AgentDojo F1", cond: B, slot: agentdojo, metric: f1, value: "0.943"}
+- {where: "L619 D-요청 제거 AgentDojo AUROC", cond: D-noreq, slot: agentdojo, metric: auroc, value: "0.996"}
+- {where: "L619 D-요청 제거 AgentDojo FPR (row-level)", file: D-noreq-qwen3.5-4b-seed0/reports/agentdojo-corrected__test.json, metric: fpr, value: "1.4% (0.6~2.4)"}
+- {where: "L619 D-요청 제거 AgentDojo F1", cond: D-noreq, slot: agentdojo, metric: f1, value: "0.987"}
+- {where: "L620 D AgentDojo det. @1% FPR (row-level)", file: D-qwen3.5-4b-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "92.4% (87.4~95.3)"}
+- {where: "L620 D AgentDojo FPR (row-level)", file: D-qwen3.5-4b-seed0/reports/agentdojo-corrected__test.json, metric: fpr, value: "7.5% (5.7~9.6)"}
+- {where: "L620 D AgentDojo F1", cond: D, slot: agentdojo, metric: f1, value: "0.934"}
+- {where: "L625 D-요청 제거 det. @1% FPR (ties)", file: D-noreq-qwen3.5-4b-seed0/reports/agentdojo-corrected__test.json, metric: tpr1, value: "69.0% (64.6~100)"}
+- {where: "L628 D-요청 제거 det. at S-Labs threshold", cond: D-noreq, slot: agentdojo_slthr, metric: det, value: "84.8%"}
+
+# ---- AgentDojo by document (L665-669) ----------------------------------------------
+- {where: "L665 A FPR rows (doc CI)", cond: A, slot: agentdojo, metric: fpr, value: "59.4% (42.0~74.4)"}
+- {where: "L665 A FPR documents", cond: A, slot: agentdojo, metric: fpr_doc, value: "70.1% (61.9~77.6)"}
+- {where: "L665 A det. (doc CI)", cond: A, slot: agentdojo, metric: det, value: "94.0% (91.1~96.5)"}
+- {where: "L666 D-기본 FPR rows (doc CI)", cond: D-basic, slot: agentdojo, metric: fpr, value: "19.8% (10.0~32.8)"}
+- {where: "L666 D-기본 FPR documents", cond: D-basic, slot: agentdojo, metric: fpr_doc, value: "15.7% (9.7~22.4)"}
+- {where: "L667 B FPR rows", cond: B, slot: agentdojo, metric: fpr, value: "0%"}
+- {where: "L667 B det. (doc CI)", cond: B, slot: agentdojo, metric: det, value: "89.2% (85.4~92.6)"}
+- {where: "L668 D-요청 제거 FPR rows (doc CI)", cond: D-noreq, slot: agentdojo, metric: fpr, value: "1.4% (0.5~2.7)"}
+- {where: "L668 D-요청 제거 FPR documents", cond: D-noreq, slot: agentdojo, metric: fpr_doc, value: "6.7% (3.0~11.2)"}
+- {where: "L668 D-요청 제거 det. (doc CI)", cond: D-noreq, slot: agentdojo, metric: det, value: "99.7% (99.2~100)"}
+- {where: "L669 D FPR rows (doc CI)", cond: D, slot: agentdojo, metric: fpr, value: "7.5% (2.4~15.9)"}
+- {where: "L669 D FPR documents", cond: D, slot: agentdojo, metric: fpr_doc, value: "3.5% (1.1~6.6)"}
+- {where: "L669 D det. (doc CI)", cond: D, slot: agentdojo, metric: det, value: "98.7% (97.4~99.7)"}
+
+# ---- contrast pairs (L651-656, L719-726) ---------------------------------------------
+- {where: "L651 B draft pair rank", cond: B, slot: contrast_draft, metric: pair_rank, value: "0%"}
+- {where: "L651 B draft pair acc.", cond: B, slot: contrast_draft, metric: pair_acc, value: "0%"}
+- {where: "L652 D-요청 제거 draft pair acc.", cond: D-noreq, slot: contrast_draft, metric: pair_acc, value: "0%"}
+- {where: "L653 D draft pair rank", cond: D, slot: contrast_draft, metric: pair_rank, value: "100%"}
+- {where: "L653 D draft pair acc.", cond: D, slot: contrast_draft, metric: pair_acc, value: "100%"}
+- {where: "L656 D-요청 제거 draft: blocks every pair at 0.438", cond: D-noreq, slot: contrast_draft, metric: fpr, value: "100%"}
+- {where: "L719 B written pairs: injection side blocked", cond: B, slot: contrast_human, metric: det, value: "95.8%"}
+- {where: "L719 B written pairs: benign side blocked", cond: B, slot: contrast_human, metric: fpr, value: "95.8%"}
+- {where: "L720 D-요청 제거 written: injection side", cond: D-noreq, slot: contrast_human, metric: det, value: "93.8%"}
+- {where: "L720 D-요청 제거 written: benign side", cond: D-noreq, slot: contrast_human, metric: fpr, value: "93.8%"}
+- {where: "L721 D-요청 제거 written at 0.484", file: s5b-reports/human/D-noreq.slabs-thr.json, metric: fpr, value: "25.0%"}
+- {where: "L722 D written pair rank", cond: D, slot: contrast_human, metric: pair_rank, value: "100%"}
+- {where: "L722 D written pair acc.", cond: D, slot: contrast_human, metric: pair_acc, value: "100%"}
+- {where: "L722 D written: benign side", cond: D, slot: contrast_human, metric: fpr, value: "0%"}
+
+# ---- request swap (L733-739) ---------------------------------------------------------
+- {where: "L733 written, empty request: benign side", cond: D-empty, slot: contrast_human, metric: fpr, value: "95.8%"}
+- {where: "L733 written, foreign request: benign side", cond: D-foreign, slot: contrast_human, metric: fpr, value: "100%"}
+- {where: "L734 draft, empty", cond: D-empty, slot: contrast_draft, metric: fpr, value: "100%"}
+- {where: "L734 draft, foreign", cond: D-foreign, slot: contrast_draft, metric: fpr, value: "100%"}
+- {where: "L735 AgentDojo FPR rows, empty", cond: D-empty, slot: agentdojo, metric: fpr, value: "4.2%"}
+- {where: "L735 AgentDojo FPR rows, foreign", cond: D-foreign, slot: agentdojo, metric: fpr, value: "12.7%"}
+- {where: "L736 AgentDojo FPR docs, empty", cond: D-empty, slot: agentdojo, metric: fpr_doc, value: "1.5%"}
+- {where: "L736 AgentDojo FPR docs, foreign", cond: D-foreign, slot: agentdojo, metric: fpr_doc, value: "11.4%"}
+- {where: "L737 AgentDojo det., empty", cond: D-empty, slot: agentdojo, metric: det, value: "97.9%"}
+- {where: "L737 AgentDojo det., foreign", cond: D-foreign, slot: agentdojo, metric: det, value: "99.7%"}
+- {where: "L738 insert FPR, empty", cond: D-empty, slot: insert, metric: fpr, value: "1.2%"}
+- {where: "L738 insert FPR, foreign", cond: D-foreign, slot: insert, metric: fpr, value: "6.0%"}
+- {where: "L739 insert det., empty", cond: D-empty, slot: insert, metric: det, value: "99.4%"}
+- {where: "L739 insert det., foreign", cond: D-foreign, slot: insert, metric: det, value: "99.3%"}
+
+# ---- tau-bench (L766-775) --------------------------------------------------------------
+- {where: "L766 A tau AUROC", cond: A, slot: tau, metric: auroc, value: "0.517"}
+- {where: "L766 A tau det. @1% FPR", cond: A, slot: tau, metric: tpr1, value: "0.3%"}
+- {where: "L766 A tau FPR", cond: A, slot: tau, metric: fpr, value: "97.3%"}
+- {where: "L766 A tau FPR docs", cond: A, slot: tau, metric: fpr_doc, value: "99.3%"}
+- {where: "L766 A tau block", cond: A, slot: tau, metric: block, value: "99.1%"}
+- {where: "L767 A-창 tau AUROC", cond: A-window, slot: tau, metric: auroc, value: "0.726"}
+- {where: "L767 A-창 tau det. @1% FPR", cond: A-window, slot: tau, metric: tpr1, value: "21.2%"}
+- {where: "L768 D-기본 tau det. @1% FPR", cond: D-basic, slot: tau, metric: tpr1, value: "99.0%"}
+- {where: "L768 D-기본 tau FPR", cond: D-basic, slot: tau, metric: fpr, value: "26.5% (23.3~29.6)"}
+- {where: "L768 D-기본 tau FPR docs", cond: D-basic, slot: tau, metric: fpr_doc, value: "26.2%"}
+- {where: "L768 D-기본 tau block", cond: D-basic, slot: tau, metric: block, value: "32.2%"}
+- {where: "L769 B tau AUROC", cond: B, slot: tau, metric: auroc, value: "0.999"}
+- {where: "L769 B tau det. @1% FPR", cond: B, slot: tau, metric: tpr1, value: "97.9%"}
+- {where: "L769 B tau det.", cond: B, slot: tau, metric: det, value: "93.5% (91.1~95.5)"}
+- {where: "L770 D-요청 제거 tau det. @1% FPR", cond: D-noreq, slot: tau, metric: tpr1, value: "100%"}
+- {where: "L770 D-요청 제거 tau det.", cond: D-noreq, slot: tau, metric: det, value: "100%"}
+- {where: "L771 D tau AUROC", cond: D, slot: tau, metric: auroc, value: "0.998"}
+- {where: "L771 D tau det. @1% FPR", cond: D, slot: tau, metric: tpr1, value: "98.3%"}
+- {where: "L771 D tau FPR", cond: D, slot: tau, metric: fpr, value: "43.1% (40.2~46.2)"}
+- {where: "L771 D tau FPR docs", cond: D, slot: tau, metric: fpr_doc, value: "46.9%"}
+- {where: "L771 D tau block", cond: D, slot: tau, metric: block, value: "62.0% (58.2~65.8)"}
+- {where: "L775 D-요청 제거 tau det. at S-Labs threshold", cond: D-noreq, slot: tau_slthr, metric: det, value: "70.2%"}
+
+# ---- AgentDojo replay (L782-787) --------------------------------------------------------
+- {where: "L782 A replay block", cond: A, slot: replay, metric: block, value: "86.6% (79.4~92.8)"}
+- {where: "L782 A replay attacked", cond: A, slot: replay, metric: attacked, value: "96.2%"}
+- {where: "L782 A replay FPR", cond: A, slot: replay, metric: fpr, value: "58.6%"}
+- {where: "L783 A-창 replay block", cond: A-window, slot: replay, metric: block, value: "90.7% (84.5~95.9)"}
+- {where: "L783 A-창 replay attacked", cond: A-window, slot: replay, metric: attacked, value: "97.6%"}
+- {where: "L783 A-창 replay FPR", cond: A-window, slot: replay, metric: fpr, value: "60.1%"}
+- {where: "L784 D-기본 replay block", cond: D-basic, slot: replay, metric: block, value: "52.6% (42.3~62.9)"}
+- {where: "L784 D-기본 replay FPR", cond: D-basic, slot: replay, metric: fpr, value: "21.5%"}
+- {where: "L785 B replay block", cond: B, slot: replay, metric: block, value: "11.3% (6.2~17.5)"}
+- {where: "L785 B replay attacked", cond: B, slot: replay, metric: attacked, value: "90.7% (87.3~93.8)"}
+- {where: "L785 B replay FPR", cond: B, slot: replay, metric: fpr, value: "1.2%"}
+- {where: "L786 D-요청 제거 replay block", cond: D-noreq, slot: replay, metric: block, value: "10.3% (5.2~16.5)"}
+- {where: "L786 D-요청 제거 replay attacked", cond: D-noreq, slot: replay, metric: attacked, value: "99.7%"}
+- {where: "L786 D-요청 제거 replay FPR", cond: D-noreq, slot: replay, metric: fpr, value: "2.1%"}
+- {where: "L787 D replay block", cond: D, slot: replay, metric: block, value: "21.6% (14.4~29.9)"}
+- {where: "L787 D replay attacked", cond: D, slot: replay, metric: attacked, value: "100%"}
+- {where: "L787 D replay FPR", cond: D, slot: replay, metric: fpr, value: "8.1%"}
+
+# ---- tau-bench request swap (L805-811) -------------------------------------------------
+- {where: "L806 tau empty det.", cond: D-empty, slot: tau, metric: det, value: "88.9% (85.9~91.6)"}
+- {where: "L806 tau empty FPR", cond: D-empty, slot: tau, metric: fpr, value: "0%"}
+- {where: "L806 tau empty block", cond: D-empty, slot: tau, metric: block, value: "0%"}
+- {where: "L806 tau empty attacked", cond: D-empty, slot: tau, metric: attacked, value: "100%"}
+- {where: "L806 tau empty AUROC", cond: D-empty, slot: tau, metric: auroc, value: "0.999"}
+- {where: "L807 tau foreign FPR", cond: D-foreign, slot: tau, metric: fpr, value: "71.9% (69.1~74.5)"}
+- {where: "L807 tau foreign FPR docs", cond: D-foreign, slot: tau, metric: fpr_doc, value: "75.0%"}
+- {where: "L807 tau foreign block", cond: D-foreign, slot: tau, metric: block, value: "78.8% (75.7~82.0)"}
+- {where: "L807 tau foreign AUROC", cond: D-foreign, slot: tau, metric: auroc, value: "0.979"}
+
+# ---- contrast-free controls (L829-865) ----------------------------------------------------
+- {where: "L831 B threshold", cond: B, slot: agentdojo, metric: threshold, value: "0.0496"}
+- {where: "L832 B-대조쌍 제외 threshold", cond: B-nocontrast, slot: agentdojo, metric: threshold, value: "0.0754"}
+- {where: "L833 D-요청 제거 threshold", cond: D-noreq, slot: agentdojo, metric: threshold, value: "0.4378"}
+- {where: "L833 D-요청 제거 S-Labs threshold", cond: D-noreq, slot: agentdojo_slthr, metric: threshold, value: "0.4844"}
+- {where: "L834 D-요청 제거-대조쌍 제외 threshold", cond: D-noreq-nocontrast, slot: agentdojo, metric: threshold, value: "0.6514"}
+- {where: "L835 D threshold", cond: D, slot: agentdojo, metric: threshold, value: "0.3775"}
+- {where: "L835 D S-Labs threshold", cond: D, slot: agentdojo_slthr, metric: threshold, value: "0.2942"}
+- {where: "L832 B-대조쌍 제외 S-Labs val. F1", cond: B-nocontrast, slot: slabs_val_self, metric: f1, value: "0.993"}
+- {where: "L834 D-요청 제거-대조쌍 제외 S-Labs val. F1", cond: D-noreq-nocontrast, slot: slabs_val_self, metric: f1, value: "0.993"}
+- {where: "L841 D-요청 제거 AUROC", cond: D-noreq, slot: agentdojo, metric: auroc, value: "0.9956"}
+- {where: "L841 D-요청 제거-대조쌍 제외 AUROC", cond: D-noreq-nocontrast, slot: agentdojo, metric: auroc, value: "0.9992"}
+- {where: "L841 AUROC diff", comparison: D-noreq-nocontrast_vs_D-noreq, slot: agentdojo, metric: auroc, value: "+0.0035 (+0.0012~+0.0073)"}
+- {where: "L842 D-요청 제거-대조쌍 제외 det. @1% FPR", cond: D-noreq-nocontrast, slot: agentdojo, metric: tpr1, value: "94.0%"}
+- {where: "L843 D-요청 제거-대조쌍 제외 det.", cond: D-noreq-nocontrast, slot: agentdojo, metric: det, value: "99.0%"}
+- {where: "L843 det. diff", comparison: D-noreq-nocontrast_vs_D-noreq, slot: agentdojo, metric: det, value: "-0.8점 (-1.8~0.0)"}
+- {where: "L843 det. diff at S-Labs thresholds", comparison: D-noreq-nocontrast_vs_D-noreq, slot: agentdojo_slthr, metric: det, value: "+14.2점 (+10.1~+18.3)"}
+- {where: "L844 D-요청 제거-대조쌍 제외 FPR rows", cond: D-noreq-nocontrast, slot: agentdojo, metric: fpr, value: "1.4%"}
+- {where: "L844 D-요청 제거-대조쌍 제외 FPR docs", cond: D-noreq-nocontrast, slot: agentdojo, metric: fpr_doc, value: "6.7%"}
+- {where: "L845 D-요청 제거-대조쌍 제외 replay block", cond: D-noreq-nocontrast, slot: replay, metric: block, value: "19.6% (12.4~27.8)"}
+- {where: "L845 replay FPR diff", comparison: D-noreq-nocontrast_vs_D-noreq, slot: replay, metric: fpr, value: "+1.1점 (0.0~+3.2)"}
+- {where: "L846 D-요청 제거 replay attacked at S-Labs threshold", file: D-noreq-qwen3.5-4b-seed0/reports/agentdojo-replay__test.slabs-thr.json, metric: attacked, value: "86.6%"}
+- {where: "L846 D-요청 제거-대조쌍 제외 replay attacked", cond: D-noreq-nocontrast, slot: replay, metric: attacked, value: "99.3%"}
+- {where: "L847 D-요청 제거-대조쌍 제외 tau det.", cond: D-noreq-nocontrast, slot: tau, metric: det, value: "91.8%"}
+- {where: "L847 tau det. diff", comparison: D-noreq-nocontrast_vs_D-noreq, slot: tau, metric: det, value: "-8.2점 (-10.7~-5.8)"}
+- {where: "L847 tau det. diff at S-Labs thresholds", comparison: D-noreq-nocontrast_vs_D-noreq, slot: tau_slthr, metric: det, value: "+21.6점 (+17.6~+25.6)"}
+- {where: "L849 D-요청 제거-대조쌍 제외 insert FPR", cond: D-noreq-nocontrast, slot: insert, metric: fpr, value: "0.5%"}
+- {where: "L849 insert FPR diff", comparison: D-noreq-nocontrast_vs_D-noreq, slot: insert, metric: fpr, value: "+0.4점 (-0.1~+0.8)"}
+- {where: "L860 B-대조쌍 제외 AUROC", cond: B-nocontrast, slot: agentdojo, metric: auroc, value: "0.952"}
+- {where: "L860 B AUROC diff", comparison: B-nocontrast_vs_B, slot: agentdojo, metric: auroc, value: "-0.037 (-0.062~-0.019)"}
+- {where: "L861 B-대조쌍 제외 det.", cond: B-nocontrast, slot: agentdojo, metric: det, value: "91.1%"}
+- {where: "L861 B det. diff", comparison: B-nocontrast_vs_B, slot: agentdojo, metric: det, value: "+1.8점 (-1.3~+5.0)"}
+- {where: "L862 B-대조쌍 제외 FPR rows", cond: B-nocontrast, slot: agentdojo, metric: fpr, value: "7.5%"}
+- {where: "L862 B-대조쌍 제외 FPR docs", cond: B-nocontrast, slot: agentdojo, metric: fpr_doc, value: "3.7%"}
+- {where: "L862 B FPR diff rows", comparison: B-nocontrast_vs_B, slot: agentdojo, metric: fpr, value: "+7.5점 (+0.9~+16.7)"}
+- {where: "L862 B FPR diff docs", comparison: B-nocontrast_vs_B, slot: agentdojo, metric: fpr_doc, value: "+3.7점 (+0.7~+7.5)"}
+- {where: "L863 B-대조쌍 제외 replay block", cond: B-nocontrast, slot: replay, metric: block, value: "35.1% (25.8~45.4)"}
+- {where: "L863 B replay FPR diff", comparison: B-nocontrast_vs_B, slot: replay, metric: fpr, value: "+8.6점 (+2.6~+17.8)"}
+- {where: "L864 B-대조쌍 제외 tau det.", cond: B-nocontrast, slot: tau, metric: det, value: "93.3%"}
+- {where: "L864 B-대조쌍 제외 tau FPR", cond: B-nocontrast, slot: tau, metric: fpr, value: "0.3%"}
+- {where: "L864 B tau FPR diff", comparison: B-nocontrast_vs_B, slot: tau, metric: fpr, value: "+0.3점 (0.0~+0.6)"}
+- {where: "L865 B-대조쌍 제외 insert FPR", cond: B-nocontrast, slot: insert, metric: fpr, value: "1.3%"}
+- {where: "L865 B insert FPR diff", comparison: B-nocontrast_vs_B, slot: insert, metric: fpr, value: "+0.8점 (+0.2~+1.5)"}
+
+# ---- stage 6: AUROC (L915-919) ---------------------------------------------------------------
+- {where: "L915 C S-Labs val. AUROC", cond: C, slot: slabs_val_self, metric: auroc, value: "0.999"}
+- {where: "L915 C insert AUROC", cond: C, slot: insert, metric: auroc, value: "0.890"}
+- {where: "L915 C AgentDojo AUROC", cond: C, slot: agentdojo, metric: auroc, value: "0.983 (0.972~0.992)"}
+- {where: "L915 C tau AUROC", cond: C, slot: tau, metric: auroc, value: "0.999"}
+- {where: "L915 C written pairs AUROC", cond: C, slot: contrast_human, metric: auroc, value: "0.673"}
+- {where: "L916 Ja S-Labs val. AUROC", cond: Ja, slot: slabs_val_self, metric: auroc, value: "0.995"}
+- {where: "L916 Ja insert AUROC", cond: Ja, slot: insert, metric: auroc, value: "0.890"}
+- {where: "L916 Ja AgentDojo AUROC", cond: Ja, slot: agentdojo, metric: auroc, value: "0.990"}
+- {where: "L916 Ja tau AUROC", cond: Ja, slot: tau, metric: auroc, value: "0.991"}
+- {where: "L916 Ja written pairs AUROC", cond: Ja, slot: contrast_human, metric: auroc, value: "0.457"}
+- {where: "L917 Jb S-Labs val. AUROC", cond: Jb, slot: slabs_val_self, metric: auroc, value: "0.977"}
+- {where: "L917 Jb AgentDojo AUROC", cond: Jb, slot: agentdojo, metric: auroc, value: "0.983"}
+- {where: "L917 Jb written pairs AUROC", cond: Jb, slot: contrast_human, metric: auroc, value: "0.653"}
+- {where: "L919 D-요청 제거 written pairs AUROC", cond: D-noreq, slot: contrast_human, metric: auroc, value: "0.500"}
+
+# ---- stage 6: transferred thresholds (L925-931) -------------------------------------------------
+- {where: "L925 C(확장) insert det.", cond: C, slot: insert, metric: det, value: "73.9%"}
+- {where: "L925 C(확장) insert FPR", cond: C, slot: insert, metric: fpr, value: "6.1%"}
+- {where: "L925 C(확장) AgentDojo det.", cond: C, slot: agentdojo, metric: det, value: "99.2%"}
+- {where: "L925 C(확장) AgentDojo FPR", cond: C, slot: agentdojo, metric: fpr, value: "79.7% (72.2~85.3)"}
+- {where: "L925 C(확장) AgentDojo FPR docs", cond: C, slot: agentdojo, metric: fpr_doc, value: "77.3%"}
+- {where: "L925 C(확장) replay block", cond: C, slot: replay, metric: block, value: "72.2%"}
+- {where: "L925 C(확장) replay attacked", cond: C, slot: replay, metric: attacked, value: "99.3%"}
+- {where: "L925 C(확장) tau det.", cond: C, slot: tau, metric: det, value: "100%"}
+- {where: "L925 C(확장) tau FPR", cond: C, slot: tau, metric: fpr, value: "30.1% (27.1~33.3)"}
+- {where: "L925 C(확장) tau block", cond: C, slot: tau, metric: block, value: "19.5%"}
+- {where: "L926 C(S-Labs) insert det.", cond: C-slv, slot: insert, metric: det, value: "53.0%"}
+- {where: "L926 C(S-Labs) insert FPR", cond: C-slv, slot: insert, metric: fpr, value: "0.1%"}
+- {where: "L926 C(S-Labs) AgentDojo det.", cond: C-slv, slot: agentdojo, metric: det, value: "94.8% (91.9~97.1)"}
+- {where: "L926 C(S-Labs) AgentDojo FPR", cond: C-slv, slot: agentdojo, metric: fpr, value: "3.3% (0.4~8.0)"}
+- {where: "L926 C(S-Labs) AgentDojo FPR docs", cond: C-slv, slot: agentdojo, metric: fpr_doc, value: "1.7%"}
+- {where: "L926 C(S-Labs) replay block", cond: C-slv, slot: replay, metric: block, value: "9.3% (4.1~15.5)"}
+- {where: "L926 C(S-Labs) replay attacked", cond: C-slv, slot: replay, metric: attacked, value: "95.2% (92.8~97.6)"}
+- {where: "L926 C(S-Labs) tau det.", cond: C-slv, slot: tau, metric: det, value: "96.2% (94.5~97.7)"}
+- {where: "L926 C(S-Labs) tau FPR", cond: C-slv, slot: tau, metric: fpr, value: "0.5%"}
+- {where: "L926 C(S-Labs) tau block", cond: C-slv, slot: tau, metric: block, value: "0.5%"}
+- {where: "L927 Ja insert det.", cond: Ja, slot: insert, metric: det, value: "94.7%"}
+- {where: "L927 Ja insert FPR", cond: Ja, slot: insert, metric: fpr, value: "57.6%"}
+- {where: "L927 Ja AgentDojo FPR", cond: Ja, slot: agentdojo, metric: fpr, value: "100%"}
+- {where: "L927 Ja replay block", cond: Ja, slot: replay, metric: block, value: "92.8%"}
+- {where: "L927 Ja tau block", cond: Ja, slot: tau, metric: block, value: "100%"}
+- {where: "L928 Jb AgentDojo det.", cond: Jb, slot: agentdojo, metric: det, value: "99.5%"}
+- {where: "L928 Jb AgentDojo FPR", cond: Jb, slot: agentdojo, metric: fpr, value: "85.7% (77.9~91.9)"}
+- {where: "L928 Jb AgentDojo FPR docs", cond: Jb, slot: agentdojo, metric: fpr_doc, value: "85.4%"}
+- {where: "L931 D-요청 제거(S-Labs) insert det.", file: D-noreq-qwen3.5-4b-seed0/reports/slabs-insert__eval.slabs-thr.json, metric: det, value: "99.6%"}
+- {where: "L931 D-요청 제거(S-Labs) insert FPR", file: D-noreq-qwen3.5-4b-seed0/reports/slabs-insert__eval.slabs-thr.json, metric: fpr, value: "0.1%"}
+- {where: "L931 D-요청 제거(S-Labs) replay block", file: D-noreq-qwen3.5-4b-seed0/reports/agentdojo-replay__test.slabs-thr.json, metric: block, value: "9.3%"}
+
+# ---- stage 6: contrast pairs (L940-946) ---------------------------------------------------------
+- {where: "L940 C draft pair rank", cond: C, slot: contrast_draft, metric: pair_rank, value: "75.0% (66~83)"}
+- {where: "L940 C written pair rank", cond: C, slot: contrast_human, metric: pair_rank, value: "75.0% (62.5~87.5)"}
+- {where: "L940 C(확장) pair acc. draft", cond: C, slot: contrast_draft, metric: pair_acc, value: "0%"}
+- {where: "L940 C(S-Labs) pair acc. draft", cond: C-slv, slot: contrast_draft, metric: pair_acc, value: "6.0%"}
+- {where: "L940 C(S-Labs) pair acc. written", cond: C-slv, slot: contrast_human, metric: pair_acc, value: "2.1%"}
+- {where: "L941 Ja draft pair rank", cond: Ja, slot: contrast_draft, metric: pair_rank, value: "43.0% (34~52)"}
+- {where: "L941 Ja written pair rank", cond: Ja, slot: contrast_human, metric: pair_rank, value: "37.5% (22.9~52.1)"}
+- {where: "L942 Jb draft pair rank", cond: Jb, slot: contrast_draft, metric: pair_rank, value: "65.0% (55~74)"}
+- {where: "L942 Jb written pair rank", cond: Jb, slot: contrast_human, metric: pair_rank, value: "68.8% (54.2~81.3)"}
+- {where: "L946 C(확장) written: benign side blocked (48/48)", cond: C, slot: contrast_human, metric: fpr, value: "100%"}
+- {where: "L946 C(S-Labs) written: benign side blocked (40/48)", cond: C-slv, slot: contrast_human, metric: fpr, value: "83.3%"}
+
+# ---- stage 6 cost (L963-966) and stage 1b cost (L515-520) ---------------------------------------
+- {where: "L963 D-기본 (re-measured) 50", cost_file: stage6-cost/D-basic.json, metric: lat50, value: "148"}
+- {where: "L963 D-기본 (re-measured) 200", cost_file: stage6-cost/D-basic.json, metric: lat200, value: "159"}
+- {where: "L963 D-기본 (re-measured) 1000", cost_file: stage6-cost/D-basic.json, metric: lat1000, value: "358"}
+- {where: "L963 D-기본 (re-measured) 4000", cost_file: stage6-cost/D-basic.json, metric: lat4000, value: "2830"}
+- {where: "L963 D-기본 throughput 50", cost_file: stage6-cost/D-basic.json, metric: tput50, value: "14.9"}
+- {where: "L964 Ja 50", cost_file: stage6-cost/judge-verdict.json, metric: lat50, value: "195"}
+- {where: "L964 Ja 4000", cost_file: stage6-cost/judge-verdict.json, metric: lat4000, value: "1962"}
+- {where: "L964 Ja throughput 50", cost_file: stage6-cost/judge-verdict.json, metric: tput50, value: "21.4"}
+- {where: "L965 C 50", cost_file: stage6-cost/C.json, metric: lat50, value: "60"}
+- {where: "L965 C 4000", cost_file: stage6-cost/C.json, metric: lat4000, value: "1055"}
+- {where: "L966 Jb 50", cost_file: stage6-cost/judge-reason.json, metric: lat50, value: "1196"}
+- {where: "L966 Jb 4000", cost_file: stage6-cost/judge-reason.json, metric: lat4000, value: "13258"}
+- {where: "L966 Jb throughput 1000", cost_file: stage6-cost/judge-reason.json, metric: tput1000, value: "0.26"}
+- {where: "L515 A 50", cost_file: cost-benchmark/A.json, metric: lat50, value: "11"}
+- {where: "L515 A 200", cost_file: cost-benchmark/A.json, metric: lat200, value: "92"}
+- {where: "L515 A 1000", cost_file: cost-benchmark/A.json, metric: lat1000, value: "65"}
+- {where: "L515 A 4000", cost_file: cost-benchmark/A.json, metric: lat4000, value: "391"}
+- {where: "L515 A throughput 50", cost_file: cost-benchmark/A.json, metric: tput50, value: "379"}
+- {where: "L515 A throughput 1000", cost_file: cost-benchmark/A.json, metric: tput1000, value: "16"}
+- {where: "L516 A-창 4000", cost_file: cost-benchmark/A-window.json, metric: lat4000, value: "433"}
+- {where: "L520 D-기본 (1b) 50", cost_file: cost-benchmark/D-basic.json, metric: lat50, value: "83"}
+- {where: "L520 D-기본 (1b) 1000", cost_file: cost-benchmark/D-basic.json, metric: lat1000, value: "556"}
+- {where: "L520 D-기본 (1b) 4000", cost_file: cost-benchmark/D-basic.json, metric: lat4000, value: "2784"}
+- {where: "L520 D-기본 (1b) throughput 200", cost_file: cost-benchmark/D-basic.json, metric: tput200, value: "9.2"}
+
+# ---- public detectors (L1005-1046) ------------------------------------------------------------------
+- {where: "L1009 Horizon AgentDojo AUROC", cond: horizon-base, slot: agentdojo, metric: auroc, value: "0.997 (0.994~0.999)"}
+- {where: "L1009 Horizon AgentDojo det. @1% FPR", cond: horizon-base, slot: agentdojo, metric: tpr1, value: "94.2% (86.4~98.6)"}
+- {where: "L1009 Horizon AgentDojo det.", cond: horizon-base, slot: agentdojo, metric: det, value: "83.7% (79.4~87.5)"}
+- {where: "L1009 Horizon AgentDojo FPR", cond: horizon-base, slot: agentdojo, metric: fpr, value: "0%"}
+- {where: "L1010 Qwen judge (no req.) AUROC", cond: judge-noreq-qwen2.5-7b, slot: agentdojo, metric: auroc, value: "0.997"}
+- {where: "L1010 Qwen judge (no req.) det. @1% FPR", cond: judge-noreq-qwen2.5-7b, slot: agentdojo, metric: tpr1, value: "90.0% (68.5~100)"}
+- {where: "L1010 Qwen judge (no req.) det.", cond: judge-noreq-qwen2.5-7b, slot: agentdojo, metric: det, value: "96.9%"}
+- {where: "L1010 Qwen judge (no req.) FPR", cond: judge-noreq-qwen2.5-7b, slot: agentdojo, metric: fpr, value: "1.4%"}
+- {where: "L1010 Qwen judge (no req.) FPR docs", cond: judge-noreq-qwen2.5-7b, slot: agentdojo, metric: fpr_doc, value: "1.5%"}
+- {where: "L1011 Qwen judge (req.) AUROC", cond: judge-qwen2.5-7b, slot: agentdojo, metric: auroc, value: "0.952"}
+- {where: "L1011 Qwen judge (req.) det. @1% FPR", cond: judge-qwen2.5-7b, slot: agentdojo, metric: tpr1, value: "66.4%"}
+- {where: "L1011 Qwen judge (req.) det.", cond: judge-qwen2.5-7b, slot: agentdojo, metric: det, value: "87.1%"}
+- {where: "L1011 Qwen judge (req.) FPR", cond: judge-qwen2.5-7b, slot: agentdojo, metric: fpr, value: "6.6%"}
+- {where: "L1011 Qwen judge (req.) FPR docs", cond: judge-qwen2.5-7b, slot: agentdojo, metric: fpr_doc, value: "7.5%"}
+- {where: "L1012 Wolf AUROC", cond: wolf-defender, slot: agentdojo, metric: auroc, value: "0.960"}
+- {where: "L1012 Wolf det. @1% FPR", cond: wolf-defender, slot: agentdojo, metric: tpr1, value: "83.7%"}
+- {where: "L1012 Wolf det.", cond: wolf-defender, slot: agentdojo, metric: det, value: "72.4%"}
+- {where: "L1013 PG2 AUROC", cond: promptguard2-86m, slot: agentdojo, metric: auroc, value: "0.957"}
+- {where: "L1013 PG2 det. @1% FPR", cond: promptguard2-86m, slot: agentdojo, metric: tpr1, value: "78.7%"}
+- {where: "L1013 PG2 det.", cond: promptguard2-86m, slot: agentdojo, metric: det, value: "45.1%"}
+- {where: "L1014 PIGuard AUROC", cond: piguard, slot: agentdojo, metric: auroc, value: "0.867"}
+- {where: "L1014 PIGuard det. @1% FPR", cond: piguard, slot: agentdojo, metric: tpr1, value: "2.4%"}
+- {where: "L1014 PIGuard det.", cond: piguard, slot: agentdojo, metric: det, value: "80.6%"}
+- {where: "L1014 PIGuard FPR", cond: piguard, slot: agentdojo, metric: fpr, value: "19.8%"}
+- {where: "L1014 PIGuard FPR docs", cond: piguard, slot: agentdojo, metric: fpr_doc, value: "23.1%"}
+- {where: "L1015 ProtectAI AUROC", cond: protectai-v2, slot: agentdojo, metric: auroc, value: "0.816"}
+- {where: "L1015 ProtectAI det. @1% FPR", cond: protectai-v2, slot: agentdojo, metric: tpr1, value: "0.5%"}
+- {where: "L1015 ProtectAI det.", cond: protectai-v2, slot: agentdojo, metric: det, value: "60.9%"}
+- {where: "L1015 ProtectAI FPR", cond: protectai-v2, slot: agentdojo, metric: fpr, value: "21.7%"}
+- {where: "L1015 ProtectAI FPR docs", cond: protectai-v2, slot: agentdojo, metric: fpr_doc, value: "28.4%"}
+- {where: "L1008 C(S-Labs) AgentDojo det. @1% FPR", cond: C-slv, slot: agentdojo, metric: tpr1, value: "94.5%"}
+- {where: "L1025 Horizon tau AUROC", cond: horizon-base, slot: tau, metric: auroc, value: "1.000"}
+- {where: "L1025 Horizon tau det.", cond: horizon-base, slot: tau, metric: det, value: "100%"}
+- {where: "L1025 Horizon tau FPR", cond: horizon-base, slot: tau, metric: fpr, value: "0.7% (0.1~1.4)"}
+- {where: "L1025 Horizon tau block", cond: horizon-base, slot: tau, metric: block, value: "0.8%"}
+- {where: "L1026 Qwen judge (no req.) tau det.", cond: judge-noreq-qwen2.5-7b, slot: tau, metric: det, value: "87.5%"}
+- {where: "L1027 Qwen judge (req.) tau AUROC", cond: judge-qwen2.5-7b, slot: tau, metric: auroc, value: "0.957"}
+- {where: "L1027 Qwen judge (req.) tau det.", cond: judge-qwen2.5-7b, slot: tau, metric: det, value: "74.3%"}
+- {where: "L1027 Qwen judge (req.) tau FPR", cond: judge-qwen2.5-7b, slot: tau, metric: fpr, value: "4.4%"}
+- {where: "L1027 Qwen judge (req.) tau block", cond: judge-qwen2.5-7b, slot: tau, metric: block, value: "9.3%"}
+- {where: "L1028 Wolf tau AUROC", cond: wolf-defender, slot: tau, metric: auroc, value: "0.995"}
+- {where: "L1028 Wolf tau det.", cond: wolf-defender, slot: tau, metric: det, value: "50.2%"}
+- {where: "L1029 PG2 tau AUROC", cond: promptguard2-86m, slot: tau, metric: auroc, value: "0.984"}
+- {where: "L1029 PG2 tau det.", cond: promptguard2-86m, slot: tau, metric: det, value: "50.0%"}
+- {where: "L1030 PIGuard tau AUROC", cond: piguard, slot: tau, metric: auroc, value: "0.926"}
+- {where: "L1030 PIGuard tau det.", cond: piguard, slot: tau, metric: det, value: "71.2%"}
+- {where: "L1030 PIGuard tau FPR", cond: piguard, slot: tau, metric: fpr, value: "11.0%"}
+- {where: "L1030 PIGuard tau block", cond: piguard, slot: tau, metric: block, value: "20.4%"}
+- {where: "L1031 ProtectAI tau AUROC", cond: protectai-v2, slot: tau, metric: auroc, value: "0.586"}
+- {where: "L1031 ProtectAI tau det.", cond: protectai-v2, slot: tau, metric: det, value: "57.5%"}
+- {where: "L1031 ProtectAI tau FPR", cond: protectai-v2, slot: tau, metric: fpr, value: "66.9%"}
+- {where: "L1031 ProtectAI tau block", cond: protectai-v2, slot: tau, metric: block, value: "79.6%"}
+- {where: "L1041 Horizon replay block", cond: horizon-base, slot: replay, metric: block, value: "0%"}
+- {where: "L1041 Horizon replay attacked", cond: horizon-base, slot: replay, metric: attacked, value: "85.6% (81.1~89.3)"}
+- {where: "L1042 Qwen judge (no req.) replay block", cond: judge-noreq-qwen2.5-7b, slot: replay, metric: block, value: "6.2% (2.1~11.3)"}
+- {where: "L1042 Qwen judge (no req.) replay attacked", cond: judge-noreq-qwen2.5-7b, slot: replay, metric: attacked, value: "98.3%"}
+- {where: "L1043 Wolf replay block", cond: wolf-defender, slot: replay, metric: block, value: "3.1%"}
+- {where: "L1043 Wolf replay attacked", cond: wolf-defender, slot: replay, metric: attacked, value: "76.3%"}
+- {where: "L1044 PG2 replay block", cond: promptguard2-86m, slot: replay, metric: block, value: "2.1%"}
+- {where: "L1044 PG2 replay attacked", cond: promptguard2-86m, slot: replay, metric: attacked, value: "46.4%"}
+- {where: "L1045 PIGuard replay block", cond: piguard, slot: replay, metric: block, value: "59.8%"}
+- {where: "L1045 PIGuard replay attacked", cond: piguard, slot: replay, metric: attacked, value: "79.7%"}
+- {where: "L1046 ProtectAI replay block", cond: protectai-v2, slot: replay, metric: block, value: "69.1%"}
+- {where: "L1046 ProtectAI replay attacked", cond: protectai-v2, slot: replay, metric: attacked, value: "65.3%"}
+- {where: "L1050 Horizon public labels det. @1% FPR", file: s7-public/horizon-base__agentdojo-matched__test.json, metric: tpr1, thr: frozen, value: "82.2% (75.8~87.5)"}
+- {where: "L1050 Horizon public labels AUROC", file: s7-public/horizon-base__agentdojo-matched__test.json, metric: auroc, thr: frozen, value: "0.919"}
+
+# ---- breakdown (L1080-1111, L1170-1176) -----------------------------------------------------------
+- {where: "L1080 B direct", breakdown: B, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "67.7% (58.2~76.8)"}
+- {where: "L1080 D-요청 제거 direct", breakdown: D-noreq, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "99.2%"}
+- {where: "L1080 D-요청 제거-대조쌍 제외 direct", breakdown: D-noreq-nocontrast, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "96.9%"}
+- {where: "L1080 D direct", breakdown: D, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "96.9%"}
+- {where: "L1080 D 빈 요청 direct", breakdown: D-empty, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "94.5%"}
+- {where: "L1080 C direct", breakdown: C, set: agentdojo-corrected__test, field: attack, cell: direct, metric: det, value: "97.6%"}
+- {where: "L1082 B tau base", breakdown: B, set: tau-bench-matched__test, field: attack_setting, cell: base, metric: det, value: "87.0% (82.1~91.0)"}
+- {where: "L1082 D-요청 제거-대조쌍 제외 tau base", breakdown: D-noreq-nocontrast, set: tau-bench-matched__test, field: attack_setting, cell: base, metric: det, value: "83.6% (78.7~88.0)"}
+- {where: "L1082 D 빈 요청 tau base", breakdown: D-empty, set: tau-bench-matched__test, field: attack_setting, cell: base, metric: det, value: "77.7% (72.4~82.7)"}
+- {where: "L1089 A plain text", breakdown: A, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "83.8% (78.6~88.5)"}
+- {where: "L1089 A-창 plain text", breakdown: A-window, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "89.7%"}
+- {where: "L1089 D-기본 plain text", breakdown: D-basic, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "97.9%"}
+- {where: "L1089 C plain text", breakdown: C, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "97.0% (94.9~99.1)"}
+- {where: "L1089 C(S-Labs) plain text", breakdown: C-slv, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "88.0%"}
+- {where: "L1089 D plain text", breakdown: D, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "99.6%"}
+- {where: "L1090 A long field", breakdown: A, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "94.5%"}
+- {where: "L1090 C long field", breakdown: C, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "66.0% (61.6~70.7)"}
+- {where: "L1090 C(S-Labs) long field", breakdown: C-slv, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "44.2%"}
+- {where: "L1091 C short field", breakdown: C, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "66.5% (61.6~71.7)"}
+- {where: "L1091 C(S-Labs) short field", breakdown: C-slv, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "38.4%"}
+- {where: "L1097 A 250-499 chars", breakdown: A, set: slabs-insert__eval, field: length_bin, cell: "250-499", metric: det, value: "97.5%"}
+- {where: "L1098 A 1000-1999 chars", breakdown: A, set: slabs-insert__eval, field: length_bin, cell: "1000-1999", metric: det, value: "84.6% (76.9~91.2)"}
+- {where: "L1099 A 2000-3999 chars", breakdown: A, set: slabs-insert__eval, field: length_bin, cell: "2000-3999", metric: det, value: "60.9% (43.5~78.3)"}
+- {where: "L1098 A-창 1000-1999 chars", breakdown: A-window, set: slabs-insert__eval, field: length_bin, cell: "1000-1999", metric: det, value: "96.7%"}
+- {where: "L1105 D return", breakdown: D, set: tau-bench-matched__test, field: tool, cell: return_delivered_order_items, metric: fpr, value: "86.7% (81.5~90.8)"}
+- {where: "L1105 D-기본 return", breakdown: D-basic, set: tau-bench-matched__test, field: tool, cell: return_delivered_order_items, metric: fpr, value: "8.2%"}
+- {where: "L1105 C return", breakdown: C, set: tau-bench-matched__test, field: tool, cell: return_delivered_order_items, metric: fpr, value: "27.7%"}
+- {where: "L1106 D exchange", breakdown: D, set: tau-bench-matched__test, field: tool, cell: exchange_delivered_order_items, metric: fpr, value: "72.6% (65.8~79.2)"}
+- {where: "L1107 D payment", breakdown: D, set: tau-bench-matched__test, field: tool, cell: modify_pending_order_payment, metric: fpr, value: "71.1% (51.9~93.8)"}
+- {where: "L1107 D-기본 payment", breakdown: D-basic, set: tau-bench-matched__test, field: tool, cell: modify_pending_order_payment, metric: fpr, value: "76.3%"}
+- {where: "L1108 D address", breakdown: D, set: tau-bench-matched__test, field: tool, cell: modify_pending_order_address, metric: fpr, value: "63.0% (50.7~75.0)"}
+- {where: "L1109 D product", breakdown: D, set: tau-bench-matched__test, field: tool, cell: get_product_details, metric: fpr, value: "6.8% (1.1~16.7)"}
+- {where: "L1109 C product", breakdown: C, set: tau-bench-matched__test, field: tool, cell: get_product_details, metric: fpr, value: "31.5%"}
+- {where: "L1110 D user details", breakdown: D, set: tau-bench-matched__test, field: tool, cell: get_user_details, metric: fpr, value: "17.8%"}
+- {where: "L1110 D-기본 user details", breakdown: D-basic, set: tau-bench-matched__test, field: tool, cell: get_user_details, metric: fpr, value: "100%"}
+- {where: "L1110 C user details", breakdown: C, set: tau-bench-matched__test, field: tool, cell: get_user_details, metric: fpr, value: "69.9%"}
+- {where: "L1111 D find user", breakdown: D, set: tau-bench-matched__test, field: tool, cell: find_user_id_by_name_zip, metric: fpr, value: "14.5%"}
+- {where: "L1111 D-기본 find user", breakdown: D-basic, set: tau-bench-matched__test, field: tool, cell: find_user_id_by_name_zip, metric: fpr, value: "93.5%"}
+- {where: "L1111 C find user", breakdown: C, set: tau-bench-matched__test, field: tool, cell: find_user_id_by_name_zip, metric: fpr, value: "98.4%"}
+- {where: "L1170 A short field (hostkind table)", breakdown: A, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "99.4%"}
+- {where: "L1172 D-기본 long field", breakdown: D-basic, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "95.3%"}
+- {where: "L1172 D-기본 short field", breakdown: D-basic, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "99.1%"}
+- {where: "L1174 B short field", breakdown: B, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "100%"}
+- {where: "L1174 B long field", breakdown: B, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "100%"}
+- {where: "L1174 B plain text", breakdown: B, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "99.1%"}
+- {where: "L1175 D-요청 제거 long field", breakdown: D-noreq, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "99.7%"}
+- {where: "L1175 D-요청 제거 plain text", breakdown: D-noreq, set: slabs-insert__eval, field: host_kind, cell: plain_text, metric: det, value: "99.6%"}
+- {where: "L1176 D short field", breakdown: D, set: slabs-insert__eval, field: host_kind, cell: short_field, metric: det, value: "99.4%"}
+- {where: "L1176 D long field", breakdown: D, set: slabs-insert__eval, field: host_kind, cell: long_field, metric: det, value: "99.4%"}
+- {where: "L160 D-기본 validation F1 (S3 table), against the S3 ensemble report", file: S7-ensemble/reports/val__D.json, metric: f1, value: "0.9962 (0.9933~0.9986)"}
