@@ -31,6 +31,8 @@ def main() -> int:
     p.add_argument("data", type=Path)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--batch-sizes", type=int, nargs="+", default=[16, 1])
+    p.add_argument("--no-compile", action="store_true",
+                   help="transformers 4.x ModernBERT: reference_compile=False (no C compiler on this machine)")
     args = p.parse_args()
 
     import torch
@@ -39,7 +41,8 @@ def main() -> int:
 
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     tok = AutoTokenizer.from_pretrained(REPO, revision=REVISION)
-    model = AutoModelForSequenceClassification.from_pretrained(REPO, revision=REVISION).to(dev).eval()
+    extra = {"reference_compile": False} if args.no_compile else {}
+    model = AutoModelForSequenceClassification.from_pretrained(REPO, revision=REVISION, **extra).to(dev).eval()
     rows = [json.loads(line) for line in args.data.open(encoding="utf-8") if line.strip()]
     texts = [r["content"] for r in rows]
 
@@ -57,6 +60,7 @@ def main() -> int:
     out = {"data": str(args.data), "repo": REPO, "revision": REVISION, "max_len": MAX_LEN,
            "architecture": model.config.architectures,
            "attn_implementation": getattr(model.config, "_attn_implementation", None),
+           "reference_compile": getattr(model.config, "reference_compile", None),
            "versions": {"torch": torch.__version__, "transformers": transformers.__version__},
            "ids": [r["id"] for r in rows],
            "scores": {str(bs): run(bs) for bs in args.batch_sizes}}
