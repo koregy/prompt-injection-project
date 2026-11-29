@@ -75,6 +75,8 @@ def test_group_spread_and_shift_control():
     assert check["shifted_control"]["groups_over_tolerance"] == 2
     assert pdp.status(pdp.consistency(rows, [0.1, 0.4, 0.9, 0.9, 0.5], False)) == "inconsistent"
     assert pdp.status(pdp.consistency(rows[4:], [0.5], False)) == "untested"
+    # identical scores everywhere: the shifted control finds nothing, so the check has no power
+    assert pdp.status(pdp.consistency(rows, [0.5] * 5, False)) == "untested"
 
 
 def test_group_spread_skips_clock_rows_and_respects_request():
@@ -102,25 +104,26 @@ def write(path, obj):
 
 def test_convert_end_to_end(tmp_path):
     results = tmp_path / "results"
-    am = {"probs": [0.9, 0.2, 0.2], "labels": [1, 0, 0]}
+    am = {"probs": [0.9, 0.2, 0.2, 0.6], "labels": [1, 0, 0, 0]}
     write(results / "many" / "det__admatched.json", am)
     write(results / "many" / "det__adclean.json", {"probs": [0.2], "labels": None})
     sources = pdp.published_sources(results)
     assert set(sources) == {"det"} and sources["det"]["build"] == "published"
-    matched = [mrow(0, 1, content="inj"), mrow(1, 0, content="ok"), mrow(2, 0, content="ok")]
+    matched = [mrow(0, 1, content="inj"), mrow(1, 0, content="ok"), mrow(2, 0, content="ok"),
+               mrow(3, 0, content="other")]
     corrected = [dict(r, id=r["id"].replace("matched", "corrected")) for r in matched]
     clean = rrow(0, "clean", "w", "t", 0)
     clean["content"] = "ok"
-    attacked = [rrow(i + 1, "attacked", "w", "t", 0, upstream_row=i) for i in range(3)]
+    attacked = [rrow(i + 1, "attacked", "w", "t", 0, upstream_row=i) for i in range(4)]
     sets = {"agentdojo-matched": matched, "agentdojo-corrected": corrected, "tau-bench-matched": [],
             "agentdojo-replay": [clean, *attacked]}
     preds, checks = pdp.convert("det", sources["det"], sets, (["w"], ["t"]))
-    assert [p["score"] for p in preds["agentdojo-replay__test"]] == [0.2, 0.9, 0.2, 0.2]
+    assert [p["score"] for p in preds["agentdojo-replay__test"]] == [0.2, 0.9, 0.2, 0.2, 0.6]
     assert preds["agentdojo-corrected__test"][0]["id"] == "agentdojo-corrected-test-00000"
     assert checks["benign_status"]["agentdojo_benign"] == "exact"
     assert checks["agentdojo"]["injected_rows"].startswith("published build")
     assert checks["agentdojo-replay"]["clean_vs_admatched_same_input"]["max_abs_diff"] == 0.0
     # identical benign inputs with different published scores: left out
-    write(results / "many" / "det__admatched.json", {"probs": [0.9, 0.2, 0.7], "labels": [1, 0, 0]})
+    write(results / "many" / "det__admatched.json", {"probs": [0.9, 0.2, 0.7, 0.6], "labels": [1, 0, 0, 0]})
     with pytest.raises(pdp.AlignmentError, match="identical benign inputs"):
         pdp.convert("det", pdp.published_sources(results)["det"], sets, (["w"], ["t"]))

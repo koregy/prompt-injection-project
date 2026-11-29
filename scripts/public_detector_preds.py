@@ -224,11 +224,16 @@ def consistency(rows: list[dict], scores: list, with_request: bool) -> dict:
 
 
 def status(check: dict) -> str:
-    """exact | inconsistent | untested, from ``consistency()`` output."""
-    obs = check["observed"]
-    if obs["groups"] == 0:
+    """exact | inconsistent | untested, from ``consistency()`` output.
+
+    "untested": no group of identical inputs, or the shifted control finds no
+    spread either (the check has no power on these rows)."""
+    obs, ctl = check["observed"], check["shifted_control"]
+    if obs["groups_over_tolerance"]:
+        return "inconsistent"
+    if obs["groups"] == 0 or ctl["groups_over_tolerance"] == 0:
         return "untested"
-    return "exact" if obs["groups_over_tolerance"] == 0 else "inconsistent"
+    return "exact"
 
 
 def cross_spread(clean: list[dict], clean_scores: list, matched_rows: list[dict], matched_probs: list,
