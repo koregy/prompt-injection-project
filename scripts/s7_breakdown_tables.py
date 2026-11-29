@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -125,6 +126,17 @@ def fmt_diff(node: dict | None) -> str:
     return f"{100 * d:+.1f} ({100 * lo:+.1f}, {100 * hi:+.1f}){star}"
 
 
+def cell_sort_key(value: str):
+    """Numeric order for bin names ('<100', '100-249', '>=4000', '[0,0.2)', '>=0.8', '3-4');
+    other values keep alphabetical order after the numeric ones."""
+    m = re.match(r"^(<|>=|\[)?(\d+(?:\.\d+)?)", value)
+    if not m:
+        return (1, 0.0, value)
+    num = float(m.group(2))
+    shift = {"<": -1e-9, ">=": 1e-9}.get(m.group(1), 0.0)
+    return (0, num + shift, value)
+
+
 def md_table(header: list[str], rows: list[list[str]]) -> str:
     lines = ["| " + " | ".join(header) + " |", "| " + " | ".join("---" for _ in header) + " |"]
     lines += ["| " + " | ".join(r) + " |" for r in rows]
@@ -184,22 +196,30 @@ class Ctx:
         return self._cache[key]
 
     def views(self, col: str, set_key: str) -> dict:
-        r = self.single(col, set_key)
-        return view_sections(r, self.manifest["sets"][set_key]["views"]) if r else {}
+        key = ("views", col, set_key)
+        if key not in self._cache:
+            r = self.single(col, set_key)
+            self._cache[key] = view_sections(r, self.manifest["sets"][set_key]["views"]) if r else {}
+        return self._cache[key]
 
-    def reference(self, col: str, set_key: str) -> Path | None:
-        """The earlier report whose overall numbers this one must reproduce."""
+    def references(self, col: str, set_key: str) -> list[Path]:
+        """The earlier reports whose overall numbers this one must reproduce."""
         base, _, sfx = col.partition("__")
         runs = self.main / "runs"
         if base in ("A", "A-window", "D-basic", "B", "D-noreq", "D"):
-            return runs / self.conds[base]["run"] / "reports" / f"{set_key}.json"
+            refs = [runs / self.conds[base]["run"] / "reports" / f"{set_key}.json"]
+            if base in ("D", "D-noreq"):  # stage 6 re-scored both with documents as clusters
+                refs.append(runs / "stage6-reports" / f"{'Dn' if base == 'D-noreq' else 'D'}__{set_key}.json")
+            return refs
         if base in ("C", "Ja"):
-            return runs / "stage6-reports" / f"{base}__{set_key}{'__slv' if sfx else ''}.json"
+            return [runs / "stage6-reports" / f"{base}__{set_key}{'__slv' if sfx else ''}.json"]
         if base in ("B-nocontrast", "D-noreq-nocontrast"):
-            return runs / "s5b-reports" / base / f"{set_key}.slabs-thr.json"
+            # same threshold source as here (S-Labs validation), then the primary (contrast-free combined validation)
+            return [runs / "s5b-reports" / base / f"{set_key}.slabs-thr.json",
+                    runs / "s5b-reports" / base / f"{set_key}.json"]
         if base == "D-empty":
-            return runs / "s5b-reports" / "reqswap" / f"{set_key.split('__')[0]}__empty.json"
-        return None
+            return [runs / "s5b-reports" / "reqswap" / f"{set_key.split('__')[0]}__empty.json"]
+        return []
 
 
 REPRO_FIELDS = [
@@ -242,21 +262,57 @@ def section_repro(ctx: Ctx) -> str:
     for set_key in ctx.manifest["sets"]:
         for col in ctx.columns():
             ours = ctx.single(col, set_key)
-            ref_path = ctx.reference(col, set_key)
-            ref = load(ref_path) if ref_path else None
             if ours is None:
                 rows.append([SET_LABELS[set_key], ctx.label(col), "missing", "", "", ""])
                 continue
-            if ref is None:
-                rows.append([SET_LABELS[set_key], ctx.label(col), "no reference", "", "", str(ref_path)])
-                continue
-            worst, n, notes = compare_reports(ours, ref)
-            thr = dig(ours, "thresholds.max_f1.threshold")
-            rows.append([SET_LABELS[set_key], ctx.label(col), f"{thr:.4f}", str(n),
-                         "yes" if worst < 1e-9 else f"NO (max diff {worst:.2g})",
-                         "; ".join([str(ref_path.relative_to(ctx.main))] + notes)])
+            for ref_path in ctx.references(col, set_key) or [None]:
+                ref = load(ref_path) if ref_path else None
+                if ref is None:
+                    rows.append([SET_LABELS[set_key], ctx.label(col), "no reference", "", "", str(ref_path)])
+                    continue
+                worst, n, notes = compare_reports(ours, ref)
+                thr = dig(ours, "thresholds.max_f1.threshold")
+                rows.append([SET_LABELS[set_key], ctx.label(col), f"{thr:.4f}", str(n),
+                             "yes" if worst < 1e-9 else f"NO (max diff {worst:.2g})",
+                             "; ".join([ref_path.relative_to(ctx.main).as_posix()] + notes)])
     return "## Reproduction of the earlier overall numbers\n\n" + md_table(
         ["set", "condition", "threshold", "values compared", "identical", "reference"], rows)
+
+
+COMPARE_REFERENCES = {  # pair -> earlier comparison reports, "{set}" filled in (same direction only)
+    ("B", "A"): ["stage5-compare/B_vs_A__{set}.json"],
+    ("D-noreq", "D-basic"): ["stage5-compare/D-noreq_vs_D-basic__{set}.json"],
+    ("D", "D-noreq"): ["stage5-compare/D_vs_D-noreq__{set}.json", "stage6-reports/D_vs_Dn__{set}.json"],
+    ("D-noreq-nocontrast", "D-noreq"): ["s5b-reports/compare/D-noreq-nocontrast_vs_D-noreq__{set}.json"],
+    ("B-nocontrast", "B"): ["s5b-reports/compare/B-nocontrast_vs_B__{set}.json"],
+}
+COMPARE_FIELDS = ["results.comparison.roc_auc", "results.comparison.transferred.max_f1.detection_rate",
+                  "results.comparison.transferred.max_f1.fpr", "results.comparison.transferred.max_f1.f1"]
+
+
+def section_repro_compare(ctx: Ctx) -> str:
+    rows = []
+    for (a, b), patterns in COMPARE_REFERENCES.items():
+        for set_key in ctx.manifest["sets"]:
+            ours = load(ctx.out / "compare" / f"{a}_vs_{b}" / set_key / "full.json")
+            for pattern in patterns:
+                ref_path = ctx.main / "runs" / pattern.format(set=set_key)
+                ref = load(ref_path)
+                if ours is None or ref is None:
+                    continue
+                same_cluster = dig(ours, "args.cluster_by") == dig(ref, "args.cluster_by")
+                worst, n = 0.0, 0
+                for path in COMPARE_FIELDS:
+                    for end in ("diff", "lo", "hi") if same_cluster else ("diff",):
+                        x, y = dig(ours, f"{path}.{end}"), dig(ref, f"{path}.{end}")
+                        if x is not None and y is not None:
+                            worst, n = max(worst, abs(x - y)), n + 1
+                rows.append([f"{ctx.label(a)} − {ctx.label(b)}", SET_LABELS[set_key], str(n),
+                             "yes" if worst < 1e-9 else f"NO (max diff {worst:.2g})",
+                             ref_path.relative_to(ctx.main).as_posix()
+                             + ("" if same_cluster else f"; cluster_by {dig(ref, 'args.cluster_by')} there: points only")])
+    return "## Reproduction of the earlier full-set comparisons\n\n" + md_table(
+        ["pair", "set", "values compared", "identical", "reference"], rows)
 
 
 def section_overall(ctx: Ctx) -> str:
@@ -286,16 +342,23 @@ def cells_table(ctx: Ctx, set_key: str, field: str, metric: str, cols: list[str]
     label = METRICS[metric][2]
     first = ctx.single(cols[0], set_key)
     counts = cell_counts(first, field)
-    values = [v for v, c in counts.items() if (c["n_injection"] if label else c["n_benign"]) > 0]
+    values = sorted((v for v, c in counts.items() if (c["n_injection"] if label else c["n_benign"]) > 0),
+                    key=cell_sort_key)
     if not values or (metric == "cfpr" and not ctx.manifest["sets"][set_key]["cluster"]):
         return None
     view_maps = {c: ctx.views(c, set_key) for c in cols}
+    docs_key = "n_injection_clusters" if label else "n_benign_clusters"
+    clustered = ctx.manifest["sets"][set_key]["cluster"]
     rows = []
     for v in values:
         n = counts[v]["n_injection"] if label else counts[v]["n_benign"]
-        rows.append([v, str(n)] + [cell_value(metric, ctx.single(c, set_key), view_maps[c], field, v, ctx.min_n)
-                                   for c in cols])
-    return md_table([field, "n"] + [ctx.label(c) for c in cols], rows)
+        row = [v, str(n)]
+        if clustered:  # distinct documents of that class in the cell (from the view; blank for small cells)
+            sec = view_maps[cols[0]].get((field, v, METRICS[metric][0]))
+            row.append(str(sec[docs_key]) if sec and docs_key in sec else "")
+        rows.append(row + [cell_value(metric, ctx.single(c, set_key), view_maps[c], field, v, ctx.min_n)
+                           for c in cols])
+    return md_table([field, "n"] + (["documents"] if clustered else []) + [ctx.label(c) for c in cols], rows)
 
 
 METRIC_TITLES = {"det": "detection rate, transferred threshold (%)",
@@ -371,6 +434,7 @@ def main(argv=None) -> int:
     parts = []
     if "repro" in only:
         parts.append(section_repro(ctx))
+        parts.append(section_repro_compare(ctx))
     if "overall" in only:
         parts.append(section_overall(ctx))
     if "cells" in only:
