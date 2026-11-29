@@ -29,6 +29,9 @@ gpu = [
     # load it without. Text inputs never use it.
     "pillow>=10",
 ]
+plots = [
+    "matplotlib>=3.11.2",
+]
 
 [dependency-groups]
 dev = [
