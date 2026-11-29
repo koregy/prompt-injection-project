@@ -1,0 +1,7 @@
+# Fixed decision threshold for the public detectors and judges scored from the
+# published per-row scores of benign-instruction-bench (stage 7).
+# 0.5 is each model's documented default (the repository flags score >= 0.5;
+# eval/ flags score > threshold, see the per-file count of scores equal to 0.5
+# in runs/s7-public/alignment.json). Not chosen on any evaluation set.
+frozen: true
+threshold: 0.5
