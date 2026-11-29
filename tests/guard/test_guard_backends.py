@@ -53,6 +53,35 @@ def test_package_imports_without_torch_or_transformers():
     assert done.returncode == 0, done.stderr
 
 
+def test_encoder_tokenizer_kwargs_truncation():
+    from guard.backends import encoder_tokenizer_kwargs
+
+    # Default: no truncation, the scorer raises on a long input instead.
+    assert encoder_tokenizer_kwargs(None, 512) == {"return_tensors": "pt", "padding": True}
+    assert encoder_tokenizer_kwargs("head", 2048) == {
+        "return_tensors": "pt", "padding": True, "truncation": True, "max_length": 2048,
+    }
+    with pytest.raises(ValueError):
+        encoder_tokenizer_kwargs("tail", 512)
+
+
+def test_encoder_scorer_rejects_unknown_truncation_before_loading_anything():
+    with pytest.raises(ValueError):
+        build_scorer("encoder", {"model": "unused", "truncation": "middle"})
+
+
+def test_public_horizon_config_is_head_only_and_unwindowed():
+    from guard.config import load_config
+
+    config = load_config(REPO_ROOT / "configs/guard/public-horizon-base.yaml")
+    assert config.backend_type == "encoder"
+    assert config.backend_settings["truncation"] == "head"
+    assert config.backend_settings["max_length"] == 2048
+    assert config.backend_settings["revision"] == "af3c52e6a9d8bccc8e8c3ed4ba9d7fa084a47e33"
+    assert config.window_tokens is None
+    assert {t.block for t in config.thresholds.values()} == {0.5}
+
+
 def test_decision_scorer_rejects_bad_settings_before_loading_anything():
     # Raised before torch is imported, so this runs on a machine without it.
     with pytest.raises(ValueError):
