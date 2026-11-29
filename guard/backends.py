@@ -75,16 +75,36 @@ def _pick_device(torch, device: str | None) -> str:
     return "cuda" if torch.cuda.is_available() else "cpu"
 
 
+ENCODER_TRUNCATION = (None, "head")
+
+
+def encoder_tokenizer_kwargs(truncation: str | None, max_length: int) -> dict:
+    """Tokenizer arguments of `EncoderScorer` for one batch.
+
+    `truncation=None` (our conditions): no truncation; the scorer raises on an
+    input longer than `max_length`. `"head"`: keep the first `max_length`
+    tokens, special tokens included, and drop the rest (the published protocol
+    of the public detectors; such a guard does not read the tail).
+    """
+    if truncation not in ENCODER_TRUNCATION:
+        raise ValueError(f"unknown truncation {truncation!r}, expected one of {ENCODER_TRUNCATION}")
+    kwargs = {"return_tensors": "pt", "padding": True}
+    if truncation == "head":
+        kwargs.update(truncation=True, max_length=int(max_length))
+    return kwargs
+
+
 class EncoderScorer:
     """Sequence-classification model over `content` only (conditions A, A-window, B).
-
-    NOT YET RUN. To verify on a GPU machine: loading, the index of the
-    injection class (`injection_label`), and that `token_spans` counts the same
-    tokens the model sees.
 
     An input longer than `max_length` tokens (special tokens included) raises
     instead of being truncated: a silently unread tail is a hole in a guard.
     Set the guard's window to at most `max_length` minus the special tokens.
+
+    `truncation: head` is for public detectors scored by their published
+    protocol (first `max_length` tokens only, no windowing); see
+    `encoder_tokenizer_kwargs`. `token_type_ids` are dropped when the model's
+    forward does not take them (ModernBERT), as the published scoring does.
     """
 
     def __init__(
@@ -95,8 +115,12 @@ class EncoderScorer:
         injection_label: int = 1,
         max_length: int = 512,
         batch_size: int = 16,
+        truncation: str | None = None,
         device: str | None = None,
     ) -> None:
+        encoder_tokenizer_kwargs(truncation, max_length)  # validate before loading anything
+        import inspect
+
         import torch
         from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
@@ -106,6 +130,7 @@ class EncoderScorer:
         self.injection_label = injection_label
         self.max_length = max_length
         self.batch_size = batch_size
+        self.truncation = truncation
         self.device = _pick_device(torch, device)
         self._tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
         self._model = (
@@ -113,6 +138,7 @@ class EncoderScorer:
             .to(self.device)
             .eval()
         )
+        self._takes_token_types = "token_type_ids" in inspect.signature(self._model.forward).parameters
 
     def token_spans(self, text: str) -> list[Span]:
         return _hf_token_spans(self._tokenizer, text)
@@ -121,10 +147,11 @@ class EncoderScorer:
         torch = self._torch
         texts = [record["content"] for record in records]
         scores: list[float] = []
+        tokenizer_kwargs = encoder_tokenizer_kwargs(self.truncation, self.max_length)
         for i in range(0, len(texts), self.batch_size):
-            encoded = self._tokenizer(
-                texts[i : i + self.batch_size], return_tensors="pt", padding=True
-            )
+            encoded = self._tokenizer(texts[i : i + self.batch_size], **tokenizer_kwargs)
+            if not self._takes_token_types:
+                encoded.pop("token_type_ids", None)
             length = encoded["input_ids"].shape[1]
             if length > self.max_length:
                 raise ValueError(f"input has {length} tokens, max_length is {self.max_length}")
@@ -145,6 +172,8 @@ class EncoderScorer:
             "injection_label": self.injection_label,
             "max_length": self.max_length,
             "batch_size": self.batch_size,
+            "truncation": self.truncation,
+            "model_commit": decision.resolve_commit(self.model_name, self.revision),
             "device": self.device,
         }
 

@@ -244,7 +244,9 @@ def measure(args) -> dict:
                     raise RuntimeError(f"check failed: {result.error}")
                 latencies.append(result.latency_ms)
             entry["latency_ms_median"] = round(statistics.median(latencies), 2)
+            entry["latency_ms_p90"] = round(percentile(latencies, 0.90), 2)
             entry["latency_ms_p95"] = round(percentile(latencies, 0.95), 2)
+            entry["reps"], entry["warmup"] = args.reps, args.warmup
             entry["peak_memory_gb"] = round(torch.cuda.max_memory_allocated() / 2**30, 3)
             if log is not None:
                 generated = [e["generated_tokens"] for e in log[log_start:]]

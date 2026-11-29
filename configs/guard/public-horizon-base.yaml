@@ -1,0 +1,33 @@
+# Public detector Horizon-Labs/prompt-injection-guard-base (308M) run through
+# our guard (stage 7), scored by the published protocol of
+# benign-instruction-bench (scripts/score_many.py, transcribed in
+# scripts/public_detector_preds.py): softmax column 1, the first 2,048 tokens
+# only (special tokens included, the tail is not read), content only, no user
+# request. Pinned to the revision the published scores were made with.
+# Differences from that protocol: one check at a time (no batch padding), and
+# whitespace-only content gets the guard's 0.0 without a model call (upstream
+# scores '.').
+# Decision threshold: the published default 0.5. Not chosen on any set.
+backend:
+  type: encoder
+  settings:
+    model: Horizon-Labs/prompt-injection-guard-base
+    revision: af3c52e6a9d8bccc8e8c3ed4ba9d7fa084a47e33
+    injection_label: 1
+    max_length: 2048
+    truncation: head
+    batch_size: 16
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
