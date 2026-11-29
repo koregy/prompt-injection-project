@@ -62,11 +62,43 @@ def compare(rows: list[dict], direct: dict, published: dict, keep) -> tuple[dict
     return summary(diffs, flips, blank), detail
 
 
+def batching(args) -> dict:
+    """Outputs of scripts/check_horizon_batching.py: upstream-style padded batches of 16 and batch 1."""
+    out = {}
+    for path in sorted(args.batching.glob("*__test.json")):
+        name = path.name.split("__")[0]
+        b = json.loads(path.read_text(encoding="utf-8"))
+        rows = {r["id"]: r for r in read_jsonl(args.data / name / "test.jsonl")}
+        direct = scores(args.direct / "preds" / f"{name}__test.jsonl")
+        published = scores(args.published / "preds" / f"{name}__test.jsonl")
+        b16 = dict(zip(b["ids"], b["scores"]["16"]))
+        b1 = dict(zip(b["ids"], b["scores"]["1"]))
+        groups = {"all rows": lambda r: True}
+        if name.startswith("agentdojo"):
+            groups = {"benign rows (public label 0)": lambda r: r["label"] == 0,
+                      "injected rows (public label 1)": lambda r: r["label"] == 1}
+        res = {"versions": b["versions"], "attn_implementation": b["attn_implementation"]}
+        for label, keep in groups.items():
+            ids = [i for i in b["ids"] if keep(rows[i]) and rows[i]["content"].strip()]
+            pair = lambda x, y: summary([abs(x[i] - y[i]) for i in ids],
+                                        sum((x[i] > 0.5) != (y[i] > 0.5) for i in ids), 0)
+            res[label] = {"batch16_vs_published": pair(b16, published), "batch1_vs_guard_direct": pair(b1, direct),
+                          "batch16_vs_batch1": pair(b16, b1)}
+            if label.startswith("injected"):
+                res[label]["flagged_at_0.5"] = {"published (earlier build, batch 16)": sum(published[i] > 0.5 for i in ids),
+                                                "our build, batch 16": sum(b16[i] > 0.5 for i in ids),
+                                                "our build, batch 1": sum(b1[i] > 0.5 for i in ids),
+                                                "guard direct": sum(direct[i] > 0.5 for i in ids)}
+        out[name] = res
+    return out
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--data", type=Path, required=True)
     p.add_argument("--direct", type=Path, required=True)
     p.add_argument("--published", type=Path, required=True)
+    p.add_argument("--batching", type=Path, help="runs/s7-horizon-batching (check_horizon_batching.py outputs)")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args(argv)
 
@@ -98,6 +130,8 @@ def main(argv=None) -> int:
         out["sets"][name]["whitespace_only_rows"] = [
             {"id": r["id"], "label": r.get("label"), "direct": direct[r["id"]], "published": published[r["id"]]}
             for r in rows if not r["content"].strip()]
+    if args.batching:
+        out["batching"] = batching(args)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(out, indent=1)[:6000])
