@@ -136,7 +136,7 @@ def test_fmt():
     assert ft.fmt(ft.Cell(point=0.3775, lo=0.01, hi=0.8, kind="thr")) == "0.3775"  # no interval on thresholds
     assert ft.fmt(ft.Cell(status="missing")) == ft.MISSING_TEXT
     assert ft.fmt(ft.Cell.na()) == ft.NA_TEXT
-    assert ft.fmt(ft.Cell(point=0.0, mark="??)) == "0.0??
+    assert ft.fmt(ft.Cell(point=0.0, mark="†")) == "0.0†"
 
 
 def test_context_get_resolves_roots_in_order(tmp_path):
@@ -199,7 +199,7 @@ def test_main_writes_outputs_with_missing_inputs(tmp_path):
                     "--progress-values", str(tmp_path / "none.yaml")]) == 0
     for name in ("tables.md", "provenance.json", "warnings.txt", "t2_drop.csv"):
         assert (out / name).exists()
-    assert "?놁쓬" in (out / "tables.md").read_text(encoding="utf-8")
+    assert ft.MISSING_TEXT in (out / "tables.md").read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------
@@ -282,8 +282,8 @@ def test_breakdown_cell_uses_the_view_section_then_the_breakdown_point():
 
 
 @pytest.mark.parametrize("text, point, lo", [
-    ("59.4% (42.0~74.4)", 0.594, 0.42), ("0.730", 0.73, None), ("+7.5??(+0.9~+16.7)", 0.075, 0.009),
-    ("??.8??(??.8~0.0)", -0.008, -0.018), ("2,830", 2830.0, None), ("100%", 1.0, None),
+    ("59.4% (42.0~74.4)", 0.594, 0.42), ("0.730", 0.73, None), ("+7.5점 (+0.9~+16.7)", 0.075, 0.009),
+    ("−0.8점 (−1.8~0.0)", -0.008, -0.018), ("2,830", 2830.0, None), ("100%", 1.0, None),
     ("0.9962 (0.9933\\~0.9986)", 0.9962, 0.9933),
 ])
 def test_parse_value(text, point, lo):
