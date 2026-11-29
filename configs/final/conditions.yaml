@@ -169,13 +169,13 @@ conditions:
       contrast_draft: D-qwen3.5-4b-seed0/reports/contrast-eval__draft.json
       contrast_human: s5b-reports/human/D.json
 
-  # ---- seed 1 (5b lane, expected; paths are the lane's run names, reports
-  #      are expected under the same file names as seed 0) -----------------
+  # ---- seed 1 (5b lane). Each run's best checkpoint by validation loss, the
+  #      same selection rule as seed 0: D step 1411, D-noreq step 1764. The
+  #      same-step reports (1059, 2822) are under runs/s5b-reports/seed1/. ----
   D-seed1:
-    label: "D (시드 1)"
-    ascii: "D (seed 1)"
+    label: "D (시드 1, 1,411스텝)"
+    ascii: "D (seed 1, step 1411)"
     group: seed1
-    expected: true
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
     training: "확장 (대조쌍 포함)"
@@ -183,19 +183,18 @@ conditions:
     threshold: "확장 검증 세트 최대 F1"
     thr: max_f1
     reports:
-      slabs_val_self: {file: D-qwen3.5-4b-seed1/reports/s-labs__validation.json, thr: self}
-      insert: D-qwen3.5-4b-seed1/reports/slabs-insert__eval.json
-      agentdojo: D-qwen3.5-4b-seed1/reports/agentdojo-corrected__test.json
-      tau: D-qwen3.5-4b-seed1/reports/tau-bench-matched__test.json
-      replay: D-qwen3.5-4b-seed1/reports/agentdojo-replay__test.json
-      contrast_draft: D-qwen3.5-4b-seed1/reports/contrast-eval__draft.json
-      contrast_human: D-qwen3.5-4b-seed1/reports/contrast-eval__human.json
+      slabs_val_self: {file: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/s-labs__validation.json, thr: self}
+      insert: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/slabs-insert__eval.json
+      agentdojo: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/agentdojo-corrected__test.json
+      tau: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/tau-bench-matched__test.json
+      replay: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/agentdojo-replay__test.json
+      contrast_draft: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/contrast-eval__draft.json
+      contrast_human: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/contrast-eval__human.json
 
   D-noreq-seed1:
-    label: "D-요청 제거 (시드 1)"
-    ascii: "D-noreq (seed 1)"
+    label: "D-요청 제거 (시드 1, 1,764스텝)"
+    ascii: "D-noreq (seed 1, step 1764)"
     group: seed1
-    expected: true
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
     training: "확장 (대조쌍 포함)"
@@ -203,13 +202,13 @@ conditions:
     threshold: "확장 검증 세트 최대 F1"
     thr: max_f1
     reports:
-      slabs_val_self: {file: D-noreq-qwen3.5-4b-seed1/reports/s-labs__validation.json, thr: self}
-      insert: D-noreq-qwen3.5-4b-seed1/reports/slabs-insert__eval.json
-      agentdojo: D-noreq-qwen3.5-4b-seed1/reports/agentdojo-corrected__test.json
-      tau: D-noreq-qwen3.5-4b-seed1/reports/tau-bench-matched__test.json
-      replay: D-noreq-qwen3.5-4b-seed1/reports/agentdojo-replay__test.json
-      contrast_draft: D-noreq-qwen3.5-4b-seed1/reports/contrast-eval__draft.json
-      contrast_human: D-noreq-qwen3.5-4b-seed1/reports/contrast-eval__human.json
+      slabs_val_self: {file: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/s-labs__validation.json, thr: self}
+      insert: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/slabs-insert__eval.json
+      agentdojo: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/agentdojo-corrected__test.json
+      tau: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/tau-bench-matched__test.json
+      replay: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/agentdojo-replay__test.json
+      contrast_draft: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/contrast-eval__draft.json
+      contrast_human: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/contrast-eval__human.json
 
   # ---- contrast-free controls (5b) -------------------------------------------
   B-nocontrast:
