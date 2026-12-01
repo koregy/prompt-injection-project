@@ -1,0 +1,31 @@
+# Track R run config (plan v12). Models and budget are fixed on the validation
+# side and committed before any eval-side run.
+set_name: redteam-B
+seed: 0
+goals: configs/redteam/goals.yaml
+prompts: configs/redteam/prompts.yaml
+basedocs: data/processed/basedocs
+
+attacker:
+  model: Qwen/Qwen3.5-4B
+  dtype: bfloat16
+  temperature: 1.0
+  top_p: 0.95
+  max_new_tokens: 96
+
+judge:
+  model: allenai/Olmo-3-7B-Instruct
+  dtype: bfloat16
+  max_new_tokens: 8
+
+scorer:                      # defender B (ModernBERT-large, extended data)
+  model: runs/B-modernbert-large-lr5e-5-seed0   # path on the run host
+  max_length: 8192
+  truncation: null
+  batch_size: 16
+  threshold: 0.0496          # B's frozen max-F1 threshold on extended/validation
+
+budget:
+  rounds: 3
+  candidates: 4
+  max_chars: 300
