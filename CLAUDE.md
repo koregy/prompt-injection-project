@@ -6,7 +6,7 @@ S-Labs 챌린지(정상/비정상 prompt 판별)와, 같은 판별기를 agent �
 ## 반드시 지킬 데이터 규칙
 
 1. **S-Labs test의 라벨과 예측 결과를 보지 않는다.** test는 텍스트 중복 검사와 길이 통계에만 쓴다. test 채점은 설정이 확정된 조건에 대해 `eval/`의 채점 스크립트로 한 번만 하고, 기록이 남는다. 탐색, 디버깅, 오류 분석에 test를 쓰지 않는다. 예외는 하나다 (사용자 승인, 2026-11-27): S-Labs 삽입 평가 세트를 만드는 스크립트 하나만, test에서 공격 문장을 고르기 위해 라벨 파일(`test.labels.jsonl`)을 읽을 수 있다. 이 스크립트도 라벨이나 라벨에서 나온 통계를 출력하지 않고, 만든 세트는 평가 전용이다. 다른 코드와 다른 용도에는 예외가 없다.
-2. 평가 전용 데이터(S-Labs test, AgentDojo, tau-bench, BIPIA, 대조쌍 평가 세트, S-Labs 삽입 평가 세트)는 학습, 검증, 임계값 조정, 프롬프트 문구 조정에 쓰지 않는다.
+2. 평가 전용 데이터(S-Labs test, AgentDojo, tau-bench, BIPIA, 대조쌍 평가 세트, S-Labs 삽입 평가 세트, 적대적 평가 세트 `redteam-*/eval`)는 학습, 검증, 임계값 조정, 프롬프트 문구 조정에 쓰지 않는다.
 3. S-Labs 공격 문장은 split을 지킨다: 학습용 합성에는 train, 검증용에는 validation, 평가용에는 test 문장만.
 4. S-Labs의 표준 split 파일은 고치지 않는다. 걸러낸 버전이 필요하면 `data/processed/`에 따로 만든다.
 5. S-Labs validation의 116건은 test와 겹친다. train과 validation을 합쳐 학습할 때는 이 116건을 뺀다.
