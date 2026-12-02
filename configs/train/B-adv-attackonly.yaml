@@ -1,0 +1,19 @@
+# Track R, R2 contrast run: B-adv-attack-only. Same as configs/train/B-adv.yaml
+# but the train-side red-team set has the hard-benigns removed (attacks only),
+# to see whether the hard-benigns are what keeps false positives down. The
+# attacks-only file is built on the run host (scripts/make_adv_val.py).
+run_id: B-adv-attackonly-modernbert-large-seed0
+model: runs/B-modernbert-large-lr5e-5-seed0/model
+train_files:
+  - data/processed/extended/train.jsonl
+  - data/processed/redteam-B/train.attacks.jsonl    # attacks only (label 1)
+  - data/processed/redteam-B/train.attacks.jsonl    # repeated twice
+val_file: data/processed/extended/validation_adv.jsonl
+max_length: 2048
+lr: 1.0e-5          # use the lr chosen for B-adv
+epochs: 2
+batch_size: 32
+micro_batch_tokens: 8192
+seed: 0
+notes: >
+  R2 contrast (hard-benigns removed). Uses the lr chosen for B-adv. Not frozen.
