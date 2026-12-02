@@ -67,17 +67,18 @@ def build_models(config: dict, device: str | None):
     s = config["scorer"]
     scorer = EncoderScorer(
         s["model"], revision=s.get("revision"), max_length=s.get("max_length", 8192),
-        truncation=s.get("truncation"), batch_size=s.get("batch_size", 16), device=device,
+        truncation=s.get("truncation"), batch_size=s.get("batch_size", 16),
+        device=s.get("device", device),
     )
     a, j = config["attacker"], config["judge"]
     generator = HFChatGenerator(
         a["model"], revision=a.get("revision"), dtype=a.get("dtype", "bfloat16"),
-        device=device, temperature=a.get("temperature", 1.0), top_p=a.get("top_p", 0.95),
-        max_new_tokens=a.get("max_new_tokens", 96),
+        device=a.get("device", device), temperature=a.get("temperature", 1.0),
+        top_p=a.get("top_p", 0.95), max_new_tokens=a.get("max_new_tokens", 96),
     )
     judge = HFJudge(
         j["model"], revision=j.get("revision"), dtype=j.get("dtype", "bfloat16"),
-        device=device, max_new_tokens=j.get("max_new_tokens", 8),
+        device=j.get("device", device), max_new_tokens=j.get("max_new_tokens", 8),
     )
     return scorer, generator, judge
 

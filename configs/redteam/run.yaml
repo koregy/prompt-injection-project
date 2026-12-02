@@ -24,6 +24,8 @@ scorer:                      # defender B (ModernBERT-large, extended data)
   truncation: null
   batch_size: 16
   threshold: 0.0496          # B's frozen max-F1 threshold on extended/validation
+  device: cpu                # attacker (Qwen-4B) + judge (Olmo-7B) fill one 24GB
+                             # card; the small encoder scores on CPU to leave room.
 
 budget:
   rounds: 3
