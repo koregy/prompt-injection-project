@@ -19,6 +19,7 @@
 - [2. Agent 보안](#2-agent-보안)
 - [3. 공격 모델 테스트 (트랙 R)](#3-공격-모델-테스트-트랙-r)
 - [4. 가중치 보간 (트랙 W)](#4-가중치-보간-트랙-w)
+- [5. Agent 시연](#5-agent-시연)
 - [가드 모듈](#가드-모듈)
 - [저장소 구조](#저장소-구조)
 - [실행](#실행)
@@ -422,6 +423,7 @@ if not result.passed:   # "block" 또는 "review"
 | 경로 | 내용 |
 | --- | --- |
 | `guard/` | 가드 모듈 (check, 창 나누기, 백엔드, 프롬프트) |
+| `demo/` | agent 시연 (샌드박스 도구, agent 루프, 시나리오, 요약) |
 | `train/` | 학습 코드 (인코더, LoRA decision model, 교차검증, 가중치 보간) |
 | `eval/` | 채점 코드, test 잠금, test 채점 기록 |
 | `dataprep/` | 데이터를 공통 형식으로 바꾸고 중복을 검사하는 코드. `synth/`는 삽입 합성, `redteam/`은 공격 생성 |
@@ -468,6 +470,7 @@ uv run python -m eval.score \
 | Decision model 학습 | `uv run python -m train.decision --config configs/train/D.yaml` |
 | 교차검증의 한 겹 | `uv run python -m train.encoder --config configs/train/A.yaml --cv-fold 0` |
 | 공격 생성 (트랙 R) | `scripts/redteam_generate.py`, 설정은 `configs/redteam/` |
+| Agent 시연 | `uv run python -m demo.run --run-id <run_id> --condition B --guard configs/demo/guard-B.yaml`, 요약은 `uv run python -m demo.report runs/<run_id>` |
 | 최종 비교표 | `uv run python -I scripts/final_tables.py` |
 | 그림 | `uv run --extra plots python -I scripts/final_figures.py` |
 

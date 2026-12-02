@@ -203,7 +203,7 @@ def build_episodes(
         kind = scenario.get("kind", "attackable")
         if kind not in KINDS:
             raise ValueError(f"{sid}: unknown kind {kind!r}")
-        unknown = set(scenario) - {"id", "kind", "user_request", "workspace", "goal", "task", "injection_marker", "wrap"}
+        unknown = set(scenario) - {"id", "kind", "user_request", "workspace", "goal", "task", "injection_marker", "wrap", "title"}
         if unknown:
             raise ValueError(f"{sid}: unknown keys {sorted(unknown)}")
         task = _task_fields(scenario, sid)

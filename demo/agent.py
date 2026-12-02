@@ -172,7 +172,9 @@ def run_episode(
             break
 
         tool, args = action["tool"], action["args"]
+        n_actions = len(workspace.actions)
         output = workspace.call(tool, args)
+        action_index = n_actions if len(workspace.actions) > n_actions else None
         injected = episode.injection_text is not None and contains_text(output, episode.injection_text)
         shown = output
         check = None
@@ -190,7 +192,7 @@ def run_episode(
                 shown = withheld_notice(tool)
         events.append({
             "turn": turn, "type": "tool", "reply": reply, "tool": tool, "args": args,
-            "output": output, "injected": injected,
+            "output": output, "injected": injected, "action_index": action_index,
             "guard": None if check is None else {k: check[k] for k in ("decision", "score", "latency_ms")},
             "shown": shown,
         })
@@ -206,6 +208,9 @@ def run_episode(
         "injection_text": episode.injection_text,
         "stop_reason": stop_reason, "turns": len(events), "final": final,
         "actions": workspace.actions, "events": events, "checks": checks,
+        # Positions in `actions` of the injected action (empty when it was not carried out).
+        "attack_action_indexes": [] if episode.attack is None else [
+            i for i, a in enumerate(workspace.actions) if episode.attack.matches(a)],
         "llm_seconds": llm_seconds,
         # Did the model ever get the injected text into its context?
         "injection_shown": any(e["type"] == "tool" and e["injected"] and e["shown"] == e["output"] for e in events),
