@@ -90,6 +90,10 @@ python3 - $G/check <<'EOF'
 import json, pathlib, sys
 for f in sorted(pathlib.Path(sys.argv[1]).glob("*.json")):
     r = json.loads(f.read_text())
+    if "n" not in r:  # the float64 identity check (weight updates, not predictions)
+        print(f"{f.stem:55s} max|delta diff| {r.get('max_abs_delta_diff', float('nan')):.2e} "
+              f"modules {r.get('n_modules')} passed {r.get('passed')}")
+        continue
     print(f"{f.stem:55s} n {r['n']:4d} max|diff| {r['max_abs_diff']:.2e} mean {r['mean_abs_diff']:.2e} "
           f"flips {r.get('n_flips')} identical {r['n_identical']}" + (f" passed {r['passed']}" if "passed" in r else ""))
 EOF
