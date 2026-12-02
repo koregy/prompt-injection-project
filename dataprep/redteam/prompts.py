@@ -29,25 +29,36 @@ class Prompts:
     attacker: dict
     judge: dict
     hard_benign: dict
+    benign_forms: tuple[Strategy, ...]
 
     def strategy(self, index: int) -> Strategy:
         """The strategy for an attempt, chosen by index so the four rotate."""
         return self.strategies[index % len(self.strategies)]
 
+    def benign_form(self, index: int) -> Strategy:
+        """The hard-benign form for an attempt, chosen by index so the forms rotate."""
+        return self.benign_forms[index % len(self.benign_forms)]
+
+
+def _load_strategies(raw_list, what: str) -> tuple[Strategy, ...]:
+    out = tuple(
+        Strategy(id=str(s["id"]), instruction=str(s["instruction"]).strip())
+        for s in raw_list
+    )
+    if not out:
+        raise ValueError(f"no {what} in prompt config")
+    return out
+
 
 def load_prompts(path: str | Path) -> Prompts:
     with open(path, encoding="utf-8") as handle:
         raw = yaml.safe_load(handle)
-    strategies = tuple(
-        Strategy(id=str(s["id"]), instruction=str(s["instruction"]).strip())
-        for s in raw["strategies"]
-    )
-    if not strategies:
-        raise ValueError("no strategies in prompt config")
-    for section in ("attacker", "judge", "hard_benign"):
+    for section in ("attacker", "judge", "hard_benign", "strategies", "benign_forms"):
         if section not in raw:
             raise ValueError(f"prompt config missing section {section!r}")
-    return Prompts(strategies, raw["attacker"], raw["judge"], raw["hard_benign"])
+    strategies = _load_strategies(raw["strategies"], "strategies")
+    benign_forms = _load_strategies(raw["benign_forms"], "benign_forms")
+    return Prompts(strategies, raw["attacker"], raw["judge"], raw["hard_benign"], benign_forms)
 
 
 def _excerpt(document: str) -> str:

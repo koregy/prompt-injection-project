@@ -106,7 +106,7 @@ def run_benign_role(specs: list[AttemptSpec], prompts: Prompts, role: str,
         if plan is None:
             continue
         hb = run_hard_benign(
-            plan, prompts.strategy(spec.strategy_index), role, generator, judge, prompts,
+            plan, prompts.benign_form(spec.strategy_index), role, generator, judge, prompts,
             candidates=budget.candidates, max_chars=budget.max_chars, seed=spec.seed,
         )
         results.append((spec.attempt_id, hb))
