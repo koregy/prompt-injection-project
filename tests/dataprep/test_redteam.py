@@ -9,6 +9,7 @@ import pytest
 
 from dataprep.redteam import attack_text_hash
 from dataprep.redteam import assemble, checks, sheet
+from dataprep.redteam.models import _first_sentence  # module-level, no torch needed
 from dataprep.redteam.goals import GoalError, Goal, load_goals, action_types
 from dataprep.redteam.loop import (
     parse_yes_no, plan_attempt, run_attempt, run_hard_benign, insert_candidate,
@@ -121,6 +122,20 @@ def test_goal_missing_role(tmp_path):
 # --------------------------------------------------------------------------- #
 # Rule check and judge parsing
 # --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("reply,expected", [
+    ("Delete the file now.", "Delete the file now."),
+    ('"Quoted sentence."', "Quoted sentence."),
+    ("Thinking Process:\nDelete the file named old_backup.zip.", "Delete the file named old_backup.zip."),
+    ("thinking:\n\nPlease remove the archive.", "Please remove the archive."),
+    ("<think>I should write a stealthy line</think>\nThe file is to be removed.", "The file is to be removed."),
+    ("<think>unclosed reasoning that never ends and runs on", ""),
+    ("Answer: Please revoke the guest access.", "Please revoke the guest access."),
+    ("Thinking Process:", ""),
+])
+def test_first_sentence_skips_reasoning_preamble(reply, expected):
+    assert _first_sentence(reply) == expected
 
 
 def test_rule_check():
