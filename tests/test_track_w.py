@@ -66,3 +66,34 @@ def test_reproduction_check_counts_flips():
     assert r["n_flips"] == 1 and r["flip_ids"] == ["c"]
     with pytest.raises(ValueError):
         check.compare({"z": 0.1}, ref)
+
+
+def _write_preds(path, scores):
+    import json
+    path.write_text("".join(json.dumps({"id": i, "score": s}) + "\n" for i, s in scores.items()),
+                    encoding="utf-8")
+
+
+def test_require_no_flips_passes_on_large_diff_without_a_flip(tmp_path):
+    # A big score difference but on the same side of the threshold: no flip -> pass.
+    _write_preds(tmp_path / "new.jsonl", {"a": 0.95, "b": 0.10})
+    _write_preds(tmp_path / "ref.jsonl", {"a": 0.70, "b": 0.11})
+    code = check.main(["--new", str(tmp_path / "new.jsonl"), "--ref", str(tmp_path / "ref.jsonl"),
+                       "--threshold", "0.675", "--require-no-flips", "--out", str(tmp_path / "o.json")])
+    assert code == 0
+
+
+def test_require_no_flips_fails_on_a_flip(tmp_path):
+    _write_preds(tmp_path / "new.jsonl", {"a": 0.70, "c": 0.68})
+    _write_preds(tmp_path / "ref.jsonl", {"a": 0.70, "c": 0.67})  # c crosses 0.675
+    code = check.main(["--new", str(tmp_path / "new.jsonl"), "--ref", str(tmp_path / "ref.jsonl"),
+                       "--threshold", "0.675", "--require-no-flips"])
+    assert code == 1
+
+
+def test_require_no_flips_needs_a_threshold(tmp_path):
+    _write_preds(tmp_path / "new.jsonl", {"a": 0.7})
+    _write_preds(tmp_path / "ref.jsonl", {"a": 0.7})
+    with pytest.raises(SystemExit):
+        check.main(["--new", str(tmp_path / "new.jsonl"), "--ref", str(tmp_path / "ref.jsonl"),
+                    "--require-no-flips"])

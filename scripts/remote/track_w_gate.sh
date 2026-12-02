@@ -7,8 +7,12 @@
 # Rows: the hand-written contrast pairs (96) and every 7th tau-bench row (303).
 # With <gpu> = cpu: no GPU; 2 contrast pairs and the 4 shortest tau-bench rows
 # (a check of the merge only; the decision is merged vs original on the CPU).
-# Pass (GPU): merged vs existing D predictions, no decision flip at D's threshold
-# (max F1 on extended/validation, from eval.score) and max |score diff| <= 0.01.
+# Pass: (1) the merged alpha=1 update equals D's update in float64 (exact, the
+# real guarantee; scripts/track_w_identity.py) and (2) no decision flip at D's
+# threshold (max F1 on extended/validation, from eval.score) between merged and
+# existing D predictions. The raw bf16 forward score of a rank-2r adapter differs
+# from the rank-r original by small amounts on the boundary even when (1) holds,
+# so it is reported, not thresholded.
 # Writes runs/track-w/step<step>/gate/{PASSED|FAILED} and check/*.json.
 # Usage (inside ~/wt-track-w): bash scripts/remote/track_w_gate.sh <gpu>|cpu <step>
 set -e
@@ -52,22 +56,29 @@ if [ ! -s $A/merge_info.json ]; then
   CUDA_VISIBLE_DEVICES= uv run python -m train.merge_weights lora \
     --a $S/D-noreq-qwen3.5-4b-seed1/checkpoint-$step --b $D --alpha 1.0 --out $A
 fi
+
+ok=1
+# Exact correctness (the real guarantee): the merged alpha=1 update must equal
+# D's update for every module in float64. The bf16 forward below differs by
+# small amounts on the boundary even when this holds, so it only asks no flips.
+uv run python scripts/track_w_identity.py --a $A --b $D --tol 1e-6 \
+  --out $G/check/identity_merged_vs_D.json > /dev/null || ok=0
+
 for which in merged original; do
   w=$A; [ $which = original ] && w=$D
   bash scripts/remote/s5b_score.sh "$dev" configs/guard/D.yaml $w ${G#runs/}/$which \
     $G/data/contrast-eval/human.jsonl $G/data/tau-bench-matched/test.jsonl
 done
 
-ok=1
 for set in contrast-eval__human tau-bench-matched__test; do
   M=$G/merged/preds/$set.jsonl; O=$G/original/preds/$set.jsonl
   if [ "$gpu" = cpu ]; then
-    uv run python scripts/track_w_check.py --new $M --ref $O --threshold $thr --max-diff 0.01 \
+    uv run python scripts/track_w_check.py --new $M --ref $O --threshold $thr --require-no-flips \
       --out $G/check/merged_vs_original__$set.json > /dev/null || ok=0
     uv run python scripts/track_w_check.py --new $M --ref $ref/$set.jsonl --threshold $thr \
       --out $G/check/merged_vs_existing__$set.json > /dev/null
   else
-    uv run python scripts/track_w_check.py --new $M --ref $ref/$set.jsonl --threshold $thr --max-diff 0.01 \
+    uv run python scripts/track_w_check.py --new $M --ref $ref/$set.jsonl --threshold $thr --require-no-flips \
       --out $G/check/merged_vs_existing__$set.json > /dev/null || ok=0
     uv run python scripts/track_w_check.py --new $M --ref $O --threshold $thr \
       --out $G/check/merged_vs_original__$set.json > /dev/null
