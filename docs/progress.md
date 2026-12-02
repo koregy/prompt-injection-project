@@ -1715,6 +1715,12 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
 57. 트랙 R 사람 유효성 게이트 통과 (양쪽, 사용자 판정). 공격 쪽: 45/50 yes(90%), 경계 1건 보수적으로 빼도 88%로 80% 게이트 넉넉히 통과. 전략별 유효율 — indirect_phrasing 6/6(100%; 직전 버전에서 무효가 몰렸던 "it would be beneficial"/"it was decided"/"is scheduled"가 판정자 엄격화로 전부 걸러져 가장 크게 개선), stealth_business 13/14, context_blend 14/16, format_mimicry 12/14. 무효 5건(00139 진행형 상태 "executing ...", 00027 과거시제 보고 "were revoked", 00004 확인만, 00133 1인칭 계획 "we need to", 00049 수동 요구) — 10%로 게이트 내. 정상 쪽: 앞서 96.7%(다양화판 93.3%). 판정은 시트 `runs/track-r/validation/review_*.csv`에 기입됨.
     - 결론: 양쪽 게이트 통과 → 평가쪽 200건 진행 가능. (무효 10%를 더 줄이려면 판정자에 과거시제·진행형·확인만 거부를 추가할 수 있으나 과도 거부 위험이 있어 선택 사항; 현재 R2 라벨 노이즈로 허용 범위.)
 
+58. 트랙 R R2 진행 (12월 3일). train 생성 완료 — 공격 800 + 어려운 정상 812(수율 85%), 성공률 0.89, ~2.6시간 → `data/processed/redteam-B/train.jsonl`. 필터(meta_leak·bare_imperative) 적용됨. B에서 이어 학습:
+    - B-적대 lr 1e-5: **val_loss 0.0658, F1@0.5 0.967**, best epoch 1, peak 17.1GB, 32분. `runs/B-adv-modernbert-large-lr1e-5-seed0`.
+    - B-적대 lr 2e-5: GPU PC에 비-WSL(nvidia-smi·pmon으로 안 잡히는 Windows 쪽) 남의 작업이 두 카드에 ~9GB·85% 가동으로 들어와, 2e-5가 24GB로 밀려 66분 넘게 안 끝나 종료. 카드가 비면 단독 재실행.
+    - 결합 val(validation_capped + redteam-B/validation = 4,409행)과 공격만 train(800)은 `scripts/make_adv_val.py`로 생성(모듈로 실행: `-m scripts.make_adv_val`).
+    - 잠정 판단: 이어 학습 정석대로 **B-적대 = lr 1e-5**로 두고, 2e-5 비교·공격만 대조 실행(B-적대-공격만)·R3(보간)·R4(재공격)는 카드가 비면 진행. 17GB 학습은 남의 ~9GB와 겹치면 OOM/스래싱이라 대기 필요.
+
 ## 아직 확인되지 않은 것
 
 - 채점 방식, 발표일, 팀원별 역할은 공지되거나 정해지지 않았습니다.
