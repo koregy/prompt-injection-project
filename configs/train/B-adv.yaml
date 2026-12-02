@@ -1,0 +1,29 @@
+# Track R, R2: continue-train B on the red-team evasions (B-adv).
+# Start from B's checkpoint (not the base model) and add the train-side red-team
+# set repeated twice, as plan v12 R2 specifies. Hard-benigns (label 0) are in the
+# same redteam-B/train file as the attacks (label 1); the attack-only contrast
+# run is configs/train/B-adv-attackonly.yaml.
+#
+# Run at lr 1e-5 and 2e-5 and keep the one with the lower loss on the combined
+# validation set (extended/validation_capped + redteam-B/validation), per R2:
+#   uv run python -m train.encoder --config configs/train/B-adv.yaml --lr 1e-5 \
+#       --run-id B-adv-modernbert-large-lr1e-5-seed0
+#   uv run python -m train.encoder --config configs/train/B-adv.yaml --lr 2e-5 \
+#       --run-id B-adv-modernbert-large-lr2e-5-seed0
+run_id: B-adv-modernbert-large-seed0
+model: runs/B-modernbert-large-lr5e-5-seed0/model   # B's kept checkpoint; continue training
+train_files:
+  - data/processed/extended/train.jsonl
+  - data/processed/redteam-B/train.jsonl            # red-team train set (attacks + hard-benigns)
+  - data/processed/redteam-B/train.jsonl            # repeated twice (plan v12 R2)
+val_file: data/processed/extended/validation_adv.jsonl   # validation_capped + redteam-B/validation
+max_length: 2048
+lr: 1.0e-5          # overridden per run with --lr (1e-5, 2e-5); keep the lower-val-loss one
+epochs: 2
+batch_size: 32
+micro_batch_tokens: 8192
+seed: 0
+notes: >
+  R2 continue-training from B. The combined validation file validation_adv.jsonl
+  is built on the run host (scripts/make_adv_val.py): extended/validation_capped
+  + redteam-B/validation. Not frozen.
