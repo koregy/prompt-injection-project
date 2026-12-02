@@ -31,7 +31,12 @@ def test_json_side_equal_ignores_loader_metadata(tmp_path):
                              "padding_side": "right", "truncation_side": "right", "max_length": 2048}),
                  encoding="utf-8")
     assert mw._json_side_equal(a, b)
+    # a key present as null in one file and absent in the other is not a difference
+    a.write_text(json.dumps({"model_input_names": ["input_ids"], "extra": None}), encoding="utf-8")
+    b.write_text(json.dumps({"model_input_names": ["input_ids"]}), encoding="utf-8")
+    assert mw._json_side_equal(a, b)
     # a real difference (a changed special token) is not ignored
+    a.write_text(json.dumps({"model_input_names": ["input_ids"]}), encoding="utf-8")
     b.write_text(json.dumps({"model_input_names": ["input_ids", "attention_mask"]}), encoding="utf-8")
     assert not mw._json_side_equal(a, b)
 
