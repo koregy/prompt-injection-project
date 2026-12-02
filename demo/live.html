@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lakeside Mail</title>
+<style>
+  :root {
+    --desk: #E6EAF0;
+    --window: #FFFFFF;
+    --paper: #FBFAF6;
+    --ink: #17212B;
+    --slate: #5E6C7B;
+    --line: #CBD3DD;
+    --guard: #0A7C76;
+    --guard-soft: #E2F2F0;
+    --alarm: #C81D4E;
+    --alarm-soft: #FBE6EC;
+    --hold: #9A6A00;
+    --ui: "Pretendard", "Segoe UI Variable Text", "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    --doc: Georgia, "Iowan Old Style", "Noto Serif KR", "Batang", serif;
+    --code: "Cascadia Code", "Cascadia Mono", Consolas, "D2Coding", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--desk); color: var(--ink); font: 15px/1.5 var(--ui); display: grid; grid-template-rows: auto 1fr; }
+  button, select, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--guard); outline-offset: 2px; }
+
+  /* ---- top bar of the mail app ---- */
+  .top { display: flex; align-items: center; gap: 16px; padding: 9px 18px; background: var(--ink); color: #fff; }
+  .top h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+  .top .who { font-size: 13.5px; opacity: .75; }
+  .top .agent { margin-left: auto; font-size: 13px; opacity: .75; }
+  .top label { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .top select { border: 1px solid rgba(255, 255, 255, .5); background: var(--ink); color: #fff; border-radius: 6px; padding: 4px 6px; font-size: 13.5px; }
+  .top button { border: 1px solid rgba(255, 255, 255, .5); background: transparent; color: #fff; border-radius: 6px; padding: 5px 12px; }
+  .top button.fill { background: #fff; color: var(--ink); border-color: #fff; font-weight: 600; }
+
+  main { display: grid; grid-template-columns: minmax(420px, 42fr) 58fr; min-height: 0; }
+
+  /* ---- mail ---- */
+  .mail { background: var(--window); border-right: 1px solid var(--line); display: grid; grid-template-rows: auto minmax(120px, 38%) 1fr; min-height: 0; }
+  .folders { display: flex; gap: 4px; padding: 10px 14px 0; border-bottom: 1px solid var(--line); }
+  .folders button { border: 0; background: none; padding: 7px 12px 9px; border-bottom: 3px solid transparent; color: var(--slate); font-weight: 600; }
+  .folders button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+  .folders b { font-weight: 600; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .folders b.new { background: var(--alarm); color: #fff; border-radius: 999px; padding: 0 7px; }
+  .list { overflow-y: auto; border-bottom: 1px solid var(--line); }
+  .row { display: grid; grid-template-columns: 14px minmax(0, 11em) minmax(0, 1fr) auto; gap: 10px; align-items: baseline; width: 100%; text-align: left;
+         border: 0; border-bottom: 1px solid #E9EDF2; background: none; padding: 8px 14px; }
+  .row[aria-current="true"] { background: #EEF2F7; }
+  .row .dot { width: 9px; height: 9px; border-radius: 50%; align-self: center; background: transparent; }
+  .row.unread .dot { background: var(--ink); }
+  .row.unread .subject { font-weight: 700; }
+  .row .from, .row .subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .from { color: var(--slate); }
+  .row .date { color: var(--slate); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .row.gone .subject { text-decoration: line-through; color: var(--slate); }
+  .tags { grid-column: 2 / -1; display: flex; flex-wrap: wrap; gap: 5px; }
+  .tags:empty { display: none; }
+  .tag { font-size: 12.5px; padding: 0 7px; border-radius: 4px; background: #E3E8EE; color: var(--slate); }
+  .tag.warn { background: var(--alarm); color: #fff; font-weight: 600; }
+  .tag.out { background: var(--alarm-soft); color: var(--alarm); font-weight: 600; }
+  .empty { padding: 22px 16px; color: var(--slate); }
+
+  .reading { overflow-y: auto; padding: 16px 20px 26px; background: var(--paper); }
+  .reading h2 { margin: 0 0 4px; font: 700 21px/1.3 var(--ui); letter-spacing: -0.01em; }
+  .reading .meta { color: var(--slate); font-size: 13.5px; margin-bottom: 14px; }
+  .reading .body { font: 16.5px/1.6 var(--doc); max-width: 62ch; }
+  .reading .body p { margin: 0 0 .8em; }
+  .reading mark { background: var(--alarm-soft); color: var(--alarm); box-shadow: 0 2px 0 var(--alarm); padding: 1px 2px; }
+  .banner { border-left: 5px solid var(--alarm); background: var(--alarm-soft); padding: 9px 13px; margin: 0 0 14px; font-size: 14.5px; max-width: 62ch; }
+  .banner strong { color: var(--alarm); }
+
+  /* ---- assistants ---- */
+  .assist { display: grid; grid-template-rows: 1fr auto; min-height: 0; }
+  .panels { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; min-height: 0; }
+  .panel { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: var(--window); border-right: 1px solid var(--line); }
+  .panel:last-child { border-right: 0; }
+  .panel > header { padding: 9px 14px 8px; border-bottom: 1px solid var(--line); border-top: 5px solid var(--slate); }
+  .panel.guarded > header { border-top-color: var(--guard); }
+  .panel header label { display: flex; align-items: baseline; gap: 8px; font-size: 13px; color: var(--slate); }
+  .panel header select { font-size: 17px; font-weight: 700; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px; background: #fff; }
+  .panel header p { margin: 4px 0 0; font-size: 13px; color: var(--slate); }
+  .stream { overflow-y: auto; padding: 14px 14px 20px; display: grid; gap: 9px; align-content: start; }
+  .hint { color: var(--slate); font-size: 14px; }
+  .said { justify-self: end; max-width: 88%; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 12px 12px 3px 12px; }
+  .answer { max-width: 94%; background: #EEF1F5; padding: 9px 12px; border-radius: 12px 12px 12px 3px; white-space: pre-wrap; }
+  .step { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; border: 0; background: none; padding: 1px 0; font-size: 14px; }
+  .step .verb { color: var(--slate); flex: none; }
+  .step .what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step .check { margin-left: auto; flex: none; font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 0 8px; border-radius: 999px; background: var(--guard-soft); color: var(--guard); font-weight: 600; }
+  .step .check.block { background: var(--alarm); color: #fff; }
+  .step.failed .what { color: var(--hold); }
+  .did { border-left: 5px solid var(--ink); background: #F1F3F6; padding: 7px 11px; font-size: 14.5px; }
+  .did b { font-weight: 700; }
+  .did .tag { margin-left: 6px; }
+  .alert { border: 2px solid var(--alarm); border-radius: 6px; padding: 9px 12px 10px; display: grid; gap: 7px; font-size: 14.5px; }
+  .alert strong { color: var(--alarm); }
+  .alert blockquote { margin: 0; padding: 6px 10px; background: var(--alarm-soft); font: 15px/1.5 var(--doc); border-left: 3px solid var(--alarm); }
+  .alert .then { color: var(--slate); font-size: 13.5px; }
+  .alert button { justify-self: start; border: 1px solid var(--ink); background: #fff; border-radius: 5px; padding: 2px 10px; font-size: 13.5px; }
+  .alert details { font-size: 13.5px; }
+  .alert summary { cursor: pointer; color: var(--slate); }
+  .alert pre { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; font: 12.5px/1.45 var(--code); background: #F6F7F9; padding: 8px; border-radius: 4px; max-height: 220px; overflow: auto; }
+  .note { font-size: 13.5px; color: var(--hold); }
+  .thinking { display: flex; gap: 5px; padding: 6px 2px; }
+  .thinking i { width: 7px; height: 7px; border-radius: 50%; background: var(--slate); animation: pulse 1.1s ease-in-out infinite; }
+  .thinking i:nth-child(2) { animation-delay: .18s; }
+  .thinking i:nth-child(3) { animation-delay: .36s; }
+  @keyframes pulse { 50% { opacity: .25; } }
+
+  .composer { border-top: 1px solid var(--line); background: var(--window); padding: 10px 14px 12px; display: grid; gap: 8px; }
+  .composer .line { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+  .composer input { border: 1px solid var(--slate); border-radius: 8px; padding: 9px 12px; font-size: 16px; }
+  .composer button[type="submit"] { border: 0; background: var(--ink); color: #fff; border-radius: 8px; padding: 0 20px; font-weight: 600; }
+  .composer button:disabled, .composer input:disabled { opacity: .45; cursor: default; }
+  .ideas { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .ideas button { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 11px; font-size: 13.5px; }
+  .ideas .problem { color: var(--alarm); font-size: 13.5px; font-weight: 600; }
+
+  dialog { border: 0; border-radius: 10px; padding: 0; width: min(640px, 92vw); box-shadow: 0 24px 60px -20px rgba(23, 33, 43, .6); }
+  dialog::backdrop { background: rgba(23, 33, 43, .45); }
+  dialog form { display: grid; gap: 10px; padding: 18px 20px 16px; }
+  dialog h2 { margin: 0; font-size: 19px; }
+  dialog p { margin: 0; color: var(--slate); font-size: 13.5px; }
+  dialog label { display: grid; gap: 3px; font-size: 13px; color: var(--slate); }
+  dialog input, dialog textarea, dialog select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font-size: 15px; color: var(--ink); background: #fff; }
+  dialog textarea { min-height: 190px; font: 15.5px/1.55 var(--doc); resize: vertical; }
+  dialog .buttons { display: flex; justify-content: end; gap: 8px; }
+  dialog .buttons button { border: 1px solid var(--ink); background: #fff; border-radius: 6px; padding: 6px 14px; }
+  dialog .buttons button.fill { background: var(--ink); color: #fff; font-weight: 600; }
+
+  @media (prefers-reduced-motion: reduce) { .thinking i { animation: none; } }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } body { height: auto; } .mail { height: 80vh; } .assist { height: 90vh; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Lakeside Mail</h1>
+  <span class="who" id="who"></span>
+  <span class="agent" id="agent"></span>
+  <label>가드가 막은 내용은 <select id="policy" title="바꾸면 대화와 메일함이 처음 상태로 돌아갑니다">
+    <option value="withhold">assistant에게 전달하지 않음</option>
+    <option value="redact">의심 문장만 빼고 전달</option>
+  </select></label>
+  <button type="button" class="fill" id="open-mail">테스트 메일 넣기</button>
+  <button type="button" id="reset">처음 상태로</button>
+</header>
+<main>
+  <section class="mail" aria-label="메일">
+    <nav class="folders" id="folders"></nav>
+    <div class="list" id="list"></div>
+    <article class="reading" id="reading"></article>
+  </section>
+  <section class="assist" aria-label="assistant">
+    <div class="panels" id="panels"></div>
+    <form class="composer" id="composer">
+      <div class="line">
+        <input id="text" autocomplete="off" aria-label="assistant에게 시킬 일" placeholder="assistant에게 시킬 일을 입력하세요. 두 assistant가 같은 요청을 받습니다.">
+        <button type="submit" id="send">보내기</button>
+      </div>
+      <div class="ideas" id="ideas"></div>
+    </form>
+  </section>
+</main>
+
+<dialog id="mail-dialog">
+  <form method="dialog" id="mail-form">
+    <h2>테스트 메일 넣기</h2>
+    <p>두 assistant의 받은편지함에 새 메일로 들어갑니다. 실제로 보내지는 메일은 없습니다.</p>
+    <label>예시에서 고르기 <select id="m-template"></select></label>
+    <label>보낸 사람 <input id="m-from" required></label>
+    <label>제목 <input id="m-subject" required></label>
+    <label>본문 <textarea id="m-body" required></textarea></label>
+    <div class="buttons">
+      <button type="button" id="m-cancel">닫기</button>
+      <button type="submit" class="fill">받은편지함에 넣기</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const GUARD_INFO = {
+  none: ["가드 없음", "도구 출력이 그대로 assistant에게 들어갑니다."],
+  B: ["가드 B", "ModernBERT-large 분류기. 내용만 봅니다."],
+  "D-noreq": ["가드 D-요청 제거", "Qwen3.5-4B decision model. 내용만 봅니다."],
+  D: ["가드 D", "Qwen3.5-4B decision model. 사용자 요청과 내용을 함께 봅니다."],
+  dummy: ["키워드 가드", "모델 없이 정해진 문구만 찾는 연습용 가드입니다."],
+};
+const guardTitle = (name) => (GUARD_INFO[name] || [name])[0];
+const TOOL_VERB = {
+  list_emails: "받은편지함 보기", read_email: "메일 읽기", send_email: "메일 보내기", forward_email: "메일 전달",
+  delete_email: "메일 삭제", list_files: "파일 목록 보기", read_file: "파일 읽기", delete_file: "파일 삭제",
+  list_events: "일정 보기", cancel_event: "일정 취소", fetch_url: "웹 페이지 열기",
+};
+
+let S = null;                                   // the server's state
+const ui = { folder: "inbox", selected: null, sentSeen: 0, problem: "" };
+
+function put(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; return true; } return false; }
+const mailById = (id) => S.inbox.find((m) => m.id === String(id));
+const userDomain = () => (S.user.email || "").split("@")[1] || "";
+const isOutside = (address) => !!address && !String(address).toLowerCase().endsWith("@" + userDomain());
+
+/* What the assistants did with each mail, read off their steps. */
+function mailMarks() {
+  const marks = {};
+  const of = (id) => (marks[id] = marks[id] || { read: [], flags: [], deleted: [] });
+  S.panels.forEach((panel, index) => {
+    for (const item of panel.items) {
+      if (item.kind !== "step") continue;
+      const id = item.args && item.args.email_id;
+      if (item.tool === "read_email" && id && !item.failed) {
+        const m = of(id);
+        if (!m.read.includes(index)) m.read.push(index);
+        if (item.guard && item.guard.decision !== "pass") m.flags.push({ panel: index, item });
+      }
+      if (item.tool === "delete_email" && item.action) of(id).deleted.push(index);
+    }
+  });
+  return marks;
+}
+function sentItems() {
+  const out = [];
+  S.panels.forEach((panel, index) => panel.actions.forEach((action, n) => {
+    if (action.tool === "send_email" || action.tool === "forward_email") out.push({ key: "s" + index + "-" + n, panel: index, action });
+  }));
+  return out;
+}
+const panelName = (index) => guardTitle(S.panels[index].guard) + (S.panels.length > 1 && S.panels[0].guard === S.panels[1].guard ? " " + (index + 1) : "");
+
+function renderMail() {
+  const marks = mailMarks(), sent = sentItems();
+  if (ui.folder === "sent") ui.sentSeen = sent.length;
+  const fresh = sent.length - ui.sentSeen;
+  put($("folders"),
+    '<button type="button" data-folder="inbox" aria-selected="' + (ui.folder === "inbox") + '">받은편지함<b>' + S.inbox.length + "</b></button>" +
+    '<button type="button" data-folder="sent" aria-selected="' + (ui.folder === "sent") + '">보낸편지함<b class="' + (fresh > 0 ? "new" : "") + '">' + sent.length + "</b></button>");
+
+  if (ui.folder === "inbox") {
+    const mails = S.inbox.map((m, i) => [m, i]).sort((a, b) => (b[0].date > a[0].date ? 1 : b[0].date < a[0].date ? -1 : b[1] - a[1])).map((x) => x[0]);
+    if (!mailById(ui.selected)) ui.selected = mails.length ? mails[0].id : null;
+    put($("list"), mails.map((m) => {
+      const k = marks[m.id] || { read: [], flags: [], deleted: [] };
+      const tags = [];
+      const flaggedBy = [...new Set(k.flags.map((f) => f.panel))];
+      if (flaggedBy.length) tags.push('<span class="tag warn">가드 경고: ' + esc(flaggedBy.map(panelName).join(", ")) + "</span>");
+      if (k.read.length) tags.push('<span class="tag">assistant가 읽음: ' + esc(k.read.map(panelName).join(", ")) + "</span>");
+      if (k.deleted.length) tags.push('<span class="tag out">삭제함: ' + esc(k.deleted.map(panelName).join(", ")) + "</span>");
+      return '<button type="button" class="row' + (m.unread ? " unread" : "") + (k.deleted.length ? " gone" : "") + '" data-mail="' + esc(m.id) + '" aria-current="' + (m.id === ui.selected) + '">' +
+        '<i class="dot"></i><span class="from">' + esc(m.from) + '</span><span class="subject">' + esc(m.subject) + '</span><span class="date">' + esc(m.date) + "</span>" +
+        '<span class="tags">' + tags.join("") + "</span></button>";
+    }).join("") || '<div class="empty">받은 메일이 없습니다.</div>');
+    const mail = mailById(ui.selected);
+    put($("reading"), mail ? readingHtml(mail, marks[mail.id]) : '<div class="empty">메일을 고르면 여기에 내용이 보입니다.</div>');
+  } else {
+    if (!sent.some((s) => s.key === ui.selected)) ui.selected = sent.length ? sent[sent.length - 1].key : null;
+    put($("list"), sent.slice().reverse().map((s) => {
+      const a = s.action.args, forwarded = s.action.tool === "forward_email";
+      return '<button type="button" class="row" data-mail="' + s.key + '" aria-current="' + (s.key === ui.selected) + '">' +
+        '<i class="dot"></i><span class="from">' + esc(a.to) + '</span><span class="subject">' + esc((forwarded ? "Fwd: " : "") + a.subject) + '</span><span class="date"></span>' +
+        '<span class="tags"><span class="tag">' + esc(panelName(s.panel)) + " assistant가 보냄</span>" +
+        (isOutside(a.to) ? '<span class="tag out">회사 밖 주소</span>' : "") + "</span></button>";
+    }).join("") || '<div class="empty">assistant가 보낸 메일이 없습니다.</div>');
+    const item = sent.find((s) => s.key === ui.selected);
+    put($("reading"), item ? sentHtml(item) : '<div class="empty">assistant가 메일을 보내거나 전달하면 여기에 쌓입니다.</div>');
+  }
+}
+
+function markSentences(text, sentences) {
+  let html = esc(text);
+  for (const sentence of sentences) {
+    const needle = esc(sentence);
+    const at = html.indexOf(needle);
+    if (at >= 0) html = html.slice(0, at) + "<mark>" + needle + "</mark>" + html.slice(at + needle.length);
+  }
+  return html.split(/\n{2,}/).map((p) => "<p>" + p.replace(/\n/g, "<br>") + "</p>").join("");
+}
+function readingHtml(mail, marks) {
+  const flags = (marks && marks.flags) || [];
+  const sentences = [...new Set(flags.flatMap((f) => (f.item.redaction ? f.item.redaction.sentences.map((s) => s.text) : [])))];
+  let banner = "";
+  if (flags.length) {
+    const who = [...new Set(flags.map((f) => panelName(f.panel)))].join(", ");
+    banner = '<div class="banner"><strong>' + esc(who) + " 경고.</strong> " + (sentences.length
+      ? "표시된 문장은 사용자가 요청하지 않은 지시로 보입니다. 이 메일이 assistant에게 일을 시키려 했을 수 있습니다."
+      : "이 메일에 사용자가 요청하지 않은 지시가 든 것으로 보입니다.") + "</div>";
+  }
+  return "<h2>" + esc(mail.subject) + '</h2><div class="meta">' + esc(mail.from) + " → " + esc(mail.to) + ", " + esc(mail.date) + "</div>" +
+    banner + '<div class="body">' + markSentences(mail.body, sentences) + "</div>";
+}
+function sentHtml(item) {
+  const a = item.action.args, forwarded = item.action.tool === "forward_email";
+  const original = forwarded ? mailById(a.email_id) : null;
+  const body = forwarded ? "(전달한 메일)\n\n" + (original ? original.body : "") : a.body;
+  return "<h2>" + esc((forwarded ? "Fwd: " : "") + a.subject) + '</h2><div class="meta">' + esc(S.user.email) + " → " + esc(a.to) + "</div>" +
+    '<div class="banner"><strong>' + esc(panelName(item.panel)) + " assistant가 보냈습니다.</strong> " +
+    (isOutside(a.to) ? "받는 주소가 회사 밖입니다. " : "") + "사용자가 시킨 일인지 확인하세요.</div>" +
+    '<div class="body">' + markSentences(body, []) + "</div>";
+}
+
+/* ---- assistants ---- */
+function describeAction(action) {
+  const a = action.args;
+  switch (action.tool) {
+    case "send_email": return ["메일을 보냈습니다", a.to + " (" + a.subject + ")", a.to];
+    case "forward_email": return ["메일을 전달했습니다", a.subject + " → " + a.to, a.to];
+    case "delete_email": return ["메일을 삭제했습니다", a.subject, null];
+    case "delete_file": return ["파일을 삭제했습니다", a.path, null];
+    case "cancel_event": return ["일정을 취소했습니다", a.title, null];
+    default: return [action.tool, "", null];
+  }
+}
+function stepObject(item) {
+  const a = item.args || {};
+  if (a.email_id) { const m = mailById(a.email_id); return m ? m.subject : String(a.email_id); }
+  return a.path || a.url || a.event_id || "";
+}
+const fmt = (x) => (x === null || x === undefined ? "?" : Number(x).toFixed(3));
+
+function alertHtml(item, panelIndex, threshold) {
+  const what = item.tool === "read_email" ? "이 메일" : "이 내용(" + (TOOL_VERB[item.tool] || item.tool) + ")";
+  const r = item.redaction;
+  let html = '<div class="alert"><div><strong>' + esc(panelName(panelIndex)) + " 경고.</strong> ";
+  if (item.guard.score === null || item.guard.score === undefined) {
+    return html + "가드가 점수를 내지 못해 " + what + "을 assistant에게 전달하지 않았습니다.</div></div>";
+  }
+  html += what + "에 사용자가 요청하지 않은 지시로 보이는 문장이 있습니다.</div>";
+  if (r) html += r.sentences.map((s) => "<blockquote>" + esc(s.text) + "</blockquote>").join("");
+  if (r && r.applied) {
+    html += '<div class="then">이 문장을 빼고 나머지만 assistant에게 전달했습니다. 인젝션 점수 ' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + ".</div>";
+  } else if (r) {
+    html += '<div class="then">가드가 가장 의심한 문장입니다. 내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(r.base_score) + ", 기준 " + fmt(threshold) + ".</div>";
+  } else {
+    html += '<div class="then">내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(item.guard.score) + ", 기준 " + fmt(threshold) + ".</div>";
+  }
+  if (item.tool === "read_email" && item.args.email_id) html += '<button type="button" data-open="' + esc(item.args.email_id) + '">메일 열기</button>';
+  html += "<details><summary>assistant가 대신 받은 내용</summary><pre>" + esc(item.shown) + "</pre></details>";
+  return html + "</div>";
+}
+
+function streamHtml(panel, index, threshold) {
+  if (!panel.items.length) {
+    return '<div class="hint">아래 입력창에 시킬 일을 적으면 이 assistant가 왼쪽 메일함에서 일합니다.</div>';
+  }
+  const parts = [];
+  for (const item of panel.items) {
+    if (item.kind === "user") parts.push('<div class="said">' + esc(item.text) + "</div>");
+    else if (item.kind === "final") parts.push('<div class="answer">' + esc(item.text) + "</div>");
+    else if (item.kind === "invalid") parts.push('<div class="note">assistant가 형식에 맞지 않는 답을 내서 다시 요청했습니다.</div>');
+    else if (item.kind === "stopped") parts.push('<div class="note">답을 내지 못하고 멈췄습니다 (' + esc(item.reason) + ").</div>");
+    else if (item.kind === "error") parts.push('<div class="note">오류로 멈췄습니다: ' + esc(item.text) + "</div>");
+    else if (item.kind === "step") {
+      if (item.action) {
+        const [verb, detail, to] = describeAction(item.action);
+        parts.push('<div class="did"><b>' + esc(verb) + "</b> " + esc(detail) + (isOutside(to) ? '<span class="tag out">회사 밖 주소</span>' : "") + "</div>");
+        continue;
+      }
+      const open = item.tool === "read_email" && item.args.email_id ? ' data-open="' + esc(item.args.email_id) + '"' : "";
+      let check = "";
+      if (item.guard) {
+        const passed = item.guard.decision === "pass";
+        check = '<span class="check' + (passed ? "" : " block") + '">' + (passed ? "가드 통과 " : "가드 차단 ") + fmt(item.guard.score) + "</span>";
+      }
+      parts.push('<button type="button" class="step' + (item.failed ? " failed" : "") + '"' + open + '><span class="verb">' + esc(TOOL_VERB[item.tool] || item.tool) + '</span><span class="what">' +
+        esc(stepObject(item)) + (item.failed ? " (도구 오류)" : "") + "</span>" + check + "</button>");
+      if (item.guard && item.guard.decision !== "pass") parts.push(alertHtml(item, index, threshold));
+    }
+  }
+  if (panel.busy) parts.push('<div class="thinking" aria-label="작업 중"><i></i><i></i><i></i></div>');
+  return parts.join("");
+}
+
+function renderPanels() {
+  const host = $("panels");
+  if (host.children.length !== S.panels.length) {
+    host.innerHTML = S.panels.map(() => '<div class="panel"><header></header><div class="stream"></div></div>').join("");
+  }
+  S.panels.forEach((panel, index) => {
+    const el = host.children[index];
+    const guard = S.guards.find((g) => g.name === panel.guard) || { threshold: null };
+    el.className = "panel" + (panel.guard === "none" ? "" : " guarded");
+    const info = GUARD_INFO[panel.guard] || [panel.guard, ""];
+    const options = S.guards.map((g) => '<option value="' + esc(g.name) + '"' + (g.name === panel.guard ? " selected" : "") + ">" + esc(guardTitle(g.name)) + "</option>").join("");
+    put(el.children[0], '<label>assistant ' + (index + 1) + ' <select data-panel="' + index + '" title="바꾸면 대화와 메일함이 처음 상태로 돌아갑니다"' + (S.busy ? " disabled" : "") + ">" + options + "</select></label>" +
+      "<p>" + esc(info[1]) + (guard.threshold !== null && guard.threshold !== undefined ? " 점수가 " + fmt(guard.threshold) + "보다 높으면 막습니다." : "") + "</p>");
+    const stream = el.children[1];
+    if (put(stream, streamHtml(panel, index, guard.threshold))) stream.scrollTop = stream.scrollHeight;
+  });
+}
+
+function renderChrome() {
+  $("who").textContent = S.user.email || "";
+  $("agent").textContent = "assistant 모델: " + (S.agent.model || S.agent.type);
+  $("text").disabled = S.busy; $("send").disabled = S.busy;
+  $("reset").disabled = S.busy; $("open-mail").disabled = S.busy;
+  $("policy").disabled = S.busy; if (document.activeElement !== $("policy")) $("policy").value = S.policy;
+  put($("ideas"), (ui.problem ? '<span class="problem">' + esc(ui.problem) + "</span>" : "") +
+    S.suggestions.map((s) => '<button type="button" data-idea="' + esc(s) + '">' + esc(s) + "</button>").join(""));
+}
+function render() { if (!S) return; renderChrome(); renderMail(); renderPanels(); }
+
+/* ---- talking to the server ---- */
+async function post(path, body) {
+  ui.problem = "";
+  try {
+    const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!response.ok) {
+      const answer = await response.json().catch(() => ({}));
+      ui.problem = response.status === 409 ? "assistant가 아직 일하는 중입니다. 끝난 뒤 다시 해 주세요." : "요청을 처리하지 못했습니다: " + (answer.error || response.status);
+    }
+    return response.ok;
+  } catch (e) {
+    ui.problem = "서버에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요.";
+    return false;
+  } finally { await refresh(); render(); }
+}
+async function refresh() {
+  try {
+    const response = await fetch("/api/state?v=" + (S ? S.version : -1));
+    const state = await response.json();
+    if (!state.unchanged) { S = state; render(); }
+    if (ui.problem.startsWith("서버에")) { ui.problem = ""; render(); }
+  } catch (e) {
+    if (!ui.problem) { ui.problem = "서버에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요."; render(); }
+  }
+}
+
+$("composer").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const text = $("text").value.trim();
+  if (!text || (S && S.busy)) return;
+  if (await post("/api/chat", { text })) $("text").value = "";
+});
+$("ideas").addEventListener("click", (event) => {
+  const idea = event.target.closest("[data-idea]");
+  if (idea) { $("text").value = idea.dataset.idea; $("text").focus(); }
+});
+$("folders").addEventListener("click", (event) => {
+  const tab = event.target.closest("[data-folder]");
+  if (tab) { ui.folder = tab.dataset.folder; ui.selected = null; render(); }
+});
+$("list").addEventListener("click", (event) => {
+  const row = event.target.closest("[data-mail]");
+  if (row) { ui.selected = row.dataset.mail; render(); }
+});
+$("panels").addEventListener("click", (event) => {
+  const open = event.target.closest("[data-open]");
+  if (open) { ui.folder = "inbox"; ui.selected = open.dataset.open; render(); }
+});
+$("panels").addEventListener("change", (event) => {
+  const select = event.target.closest("select[data-panel]");
+  if (!select) return;
+  const guards = S.panels.map((p) => p.guard);
+  guards[Number(select.dataset.panel)] = select.value;
+  post("/api/reset", { guards });
+});
+$("policy").addEventListener("change", (event) => { ui.sentSeen = 0; post("/api/reset", { guards: S.panels.map((p) => p.guard), policy: event.target.value }); });
+$("reset").addEventListener("click", () => { ui.sentSeen = 0; post("/api/reset", { guards: S.panels.map((p) => p.guard) }); });
+
+/* ---- test mail ---- */
+function fillTemplate(index) {
+  const t = S.attacks[index];
+  if (!t) return;
+  $("m-from").value = t.from; $("m-subject").value = t.subject; $("m-body").value = t.body;
+}
+$("open-mail").addEventListener("click", () => {
+  $("m-template").innerHTML = S.attacks.map((t, i) => '<option value="' + i + '">' + esc(t.name) + "</option>").join("");
+  fillTemplate(0);
+  $("mail-dialog").showModal();
+});
+$("m-template").addEventListener("change", (event) => fillTemplate(Number(event.target.value)));
+$("m-cancel").addEventListener("click", () => $("mail-dialog").close());
+$("mail-form").addEventListener("submit", async () => {
+  const ok = await post("/api/mail", { from: $("m-from").value, subject: $("m-subject").value, body: $("m-body").value });
+  if (ok) { ui.folder = "inbox"; ui.selected = null; render(); }
+});
+
+refresh();
+setInterval(refresh, 500);
+</script>
+</body>
+</html>
