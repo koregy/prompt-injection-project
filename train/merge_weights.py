@@ -58,6 +58,24 @@ _MUST_MATCH = (
 # Encoder config fields that may differ between two checkpoints of one model.
 _ENCODER_CONFIG_IGNORED = ("_name_or_path", "transformers_version")
 _ENCODER_WEIGHT_FILES = ("model.safetensors", "model.safetensors.index.json")
+# tokenizer_config.json / special_tokens_map.json carry loader metadata that a
+# continue-trained checkpoint rewrites (padding side, truncation, name_or_path);
+# compared as JSON with those keys dropped. tokenizer.json (the tokenizer itself)
+# is not in this set and must still match byte for byte.
+_LENIENT_JSON_SIDE = ("tokenizer_config.json", "special_tokens_map.json")
+_JSON_SIDE_IGNORED = frozenset((
+    "name_or_path", "_name_or_path", "transformers_version", "is_local",
+    "max_length", "stride", "padding_side", "truncation_side",
+    "truncation_strategy", "pad_token_type_id",
+))
+
+
+def _json_side_equal(path_a: Path, path_b: Path) -> bool:
+    """Two JSON side files equal once loader-metadata keys are dropped."""
+    def strip(d: dict) -> dict:
+        return {k: v for k, v in d.items() if k not in _JSON_SIDE_IGNORED}
+    return strip(json.loads(path_a.read_text(encoding="utf-8"))) == \
+        strip(json.loads(path_b.read_text(encoding="utf-8")))
 
 
 class MergeError(ValueError):
@@ -287,7 +305,12 @@ def interpolate_encoder(dir_a: str | Path, dir_b: str | Path, alpha: float, out:
     if side_files != side_b:
         raise MergeError(f"the folders hold different files: {sorted(set(side_files) ^ set(side_b))}")
     for name in side_files:
-        if name != "config.json" and _sha256(dir_a / name) != _sha256(dir_b / name):
+        if name == "config.json":
+            continue  # compared leniently by check_encoder_configs above
+        if name in _LENIENT_JSON_SIDE:
+            if not _json_side_equal(dir_a / name, dir_b / name):
+                raise MergeError(f"{name} differs between the two folders (beyond loader metadata)")
+        elif _sha256(dir_a / name) != _sha256(dir_b / name):
             raise MergeError(f"{name} differs between the two folders")
     state = interpolate_state(_load_model_weights(dir_a), _load_model_weights(dir_b), alpha)
     _prepare_out(out, [dir_a, dir_b])

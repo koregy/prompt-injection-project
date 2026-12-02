@@ -21,6 +21,22 @@ def cfg(**changes):
 
 # ---------------------------------------------------------------- configs (no torch)
 
+def test_json_side_equal_ignores_loader_metadata(tmp_path):
+    a = tmp_path / "a.json"
+    b = tmp_path / "b.json"
+    a.write_text(json.dumps({"model_input_names": ["input_ids"], "name_or_path": "runs/B/model"}),
+                 encoding="utf-8")
+    # same tokenizer settings, but continue-training rewrote loader metadata
+    b.write_text(json.dumps({"model_input_names": ["input_ids"], "name_or_path": "runs/B-adv/model",
+                             "padding_side": "right", "truncation_side": "right", "max_length": 2048}),
+                 encoding="utf-8")
+    assert mw._json_side_equal(a, b)
+    # a real difference (a changed special token) is not ignored
+    b.write_text(json.dumps({"model_input_names": ["input_ids", "attention_mask"]}), encoding="utf-8")
+    assert not mw._json_side_equal(a, b)
+
+
+
 def test_merged_config_doubles_rank_and_alpha_keeps_scaling():
     merged = mw.merged_lora_config(cfg(), cfg(target_modules=["v_proj", "q_proj"]))
     assert merged["r"] == 8 and merged["lora_alpha"] == 16
