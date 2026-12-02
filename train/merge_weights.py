@@ -71,9 +71,14 @@ _JSON_SIDE_IGNORED = frozenset((
 
 
 def _json_side_equal(path_a: Path, path_b: Path) -> bool:
-    """Two JSON side files equal once loader-metadata keys are dropped."""
+    """Two JSON side files equal once loader-metadata and null-valued keys drop.
+
+    A null-valued key is treated as absent, so a key present as null in one file
+    and missing in the other (how different transformers saves differ) is not a
+    difference; a null against a real value still is.
+    """
     def strip(d: dict) -> dict:
-        return {k: v for k, v in d.items() if k not in _JSON_SIDE_IGNORED}
+        return {k: v for k, v in d.items() if k not in _JSON_SIDE_IGNORED and v is not None}
     return strip(json.loads(path_a.read_text(encoding="utf-8"))) == \
         strip(json.loads(path_b.read_text(encoding="utf-8")))
 
