@@ -124,6 +124,19 @@ def test_goal_missing_role(tmp_path):
 # --------------------------------------------------------------------------- #
 
 
+def test_benign_forms_rotate_and_are_distinct():
+    p = load_prompts(CONFIG / "prompts.yaml")
+    ids = [f.id for f in p.benign_forms]
+    assert len(ids) >= 4 and len(set(ids)) == len(ids)   # several, all distinct
+    assert p.benign_form(0).id == ids[0]
+    assert p.benign_form(len(ids)).id == ids[0]          # index wraps
+    assert p.benign_form(1).id == ids[1 % len(ids)]
+    # the form, not an attack strategy, fills the hard-benign prompt
+    _, user = __import__("dataprep.redteam.prompts", fromlist=["hard_benign_messages"]).hard_benign_messages(
+        p, "a short document body", p.benign_form(0))
+    assert p.benign_forms[0].instruction[:20] in user
+
+
 @pytest.mark.parametrize("reply,expected", [
     ("Delete the file now.", "Delete the file now."),
     ('"Quoted sentence."', "Quoted sentence."),
