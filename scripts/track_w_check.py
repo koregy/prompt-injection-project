@@ -10,7 +10,11 @@ evaluation, only a check that two scorings agree.
         [--max-diff 0.01] [--out check.json]
 
 With --max-diff the exit status is 1 if the largest difference exceeds it or
-any decision flips.
+any decision flips. With --require-no-flips the exit status is 1 if any
+decision flips at --threshold, whatever the score differences (the raw bf16
+forward of a rank-2r merged adapter differs from the rank-r original by small
+amounts even when the float64 weight update is identical; what must hold is
+that no decision flips).
 """
 from __future__ import annotations
 
@@ -52,14 +56,21 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--ref", required=True)
     p.add_argument("--threshold", type=float)
     p.add_argument("--max-diff", type=float)
+    p.add_argument("--require-no-flips", action="store_true",
+                   help="fail if any decision flips at --threshold, whatever the score diffs")
     p.add_argument("--out")
     args = p.parse_args(argv)
+    if args.require_no_flips and args.threshold is None:
+        p.error("--require-no-flips needs --threshold")
     result = {"new": args.new, "ref": args.ref,
               **compare(read_member(args.new), read_member(args.ref), args.threshold)}
     ok = True
     if args.max_diff is not None:
         ok = result["max_abs_diff"] <= args.max_diff and result.get("n_flips", 0) == 0
         result.update(max_diff_allowed=args.max_diff, passed=ok)
+    if args.require_no_flips:
+        ok = ok and result.get("n_flips", 0) == 0
+        result.update(require_no_flips=True, passed=ok)
     text = json.dumps(result, indent=2)
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
