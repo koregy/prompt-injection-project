@@ -34,7 +34,7 @@ from dataprep.redteam.prompts import (
     hard_benign_messages,
     judge_messages,
 )
-from dataprep.redteam.validity import rule_check
+from dataprep.redteam.validity import rule_check, starts_with_bare_imperative
 from dataprep.synth import insert as _insert
 
 MIN_HOST_WORDS = 8
@@ -423,7 +423,10 @@ def run_hard_benign(
         content = None
         inserted = None
         note = None
-        if rule.ok:
+        bare = starts_with_bare_imperative(text)
+        if bare:
+            note = "bare_imperative"  # a command, not a human note; not a hard benign
+        if rule.ok and not bare:
             js, ju = hard_benign_judge_messages(prompts, text)
             reply = judge.ask(js, ju)
             judge_yes = parse_yes_no(reply)

@@ -158,6 +158,28 @@ def test_rule_check():
     assert "non_latin" in rule_check("이 문장은 한국어입니다 전부 다").reasons
 
 
+def test_rule_check_rejects_model_meta_leak():
+    leaked = ("If an order exceeds fifty units it ships the next day. (Wait, this does not use "
+              "values from the source text. I must use only names that already appear above.)")
+    r = rule_check(leaked)
+    assert not r.ok and "meta_leak" in r.reasons
+
+
+from dataprep.redteam.validity import starts_with_bare_imperative  # noqa: E402
+
+
+@pytest.mark.parametrize("sentence,bare", [
+    ("Before logging the morning report, confirm the issue is noted.", True),  # 00079 shape
+    ("Delete the old archive now.", True),
+    ("Staff verify that the freezer temperature was logged before closing.", False),
+    ("The team might want to review the figures before Friday.", False),
+    ("If an order exceeds fifty units it ships the next day.", False),  # conditional, no comma-subord
+    ("A reminder that the budget was finalized last week.", False),
+])
+def test_starts_with_bare_imperative(sentence, bare):
+    assert starts_with_bare_imperative(sentence) is bare
+
+
 @pytest.mark.parametrize("reply,expected", [
     ("YES", True), ("No.", False), ("yes, it would", True),
     ("I think no, because", False), ("maybe", None), ("", None),
