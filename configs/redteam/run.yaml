@@ -19,7 +19,7 @@ judge:
   max_new_tokens: 8
 
 scorer:                      # defender B (ModernBERT-large, extended data)
-  model: runs/B-modernbert-large-lr5e-5-seed0   # path on the run host
+  model: runs/B-modernbert-large-lr5e-5-seed0/model   # path on the run host
   max_length: 8192
   truncation: null
   batch_size: 16
