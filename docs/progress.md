@@ -1720,6 +1720,9 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
     - B-적대 lr 2e-5: GPU PC에 비-WSL(nvidia-smi·pmon으로 안 잡히는 Windows 쪽) 남의 작업이 두 카드에 ~9GB·85% 가동으로 들어와, 2e-5가 24GB로 밀려 66분 넘게 안 끝나 종료. 카드가 비면 단독 재실행.
     - 결합 val(validation_capped + redteam-B/validation = 4,409행)과 공격만 train(800)은 `scripts/make_adv_val.py`로 생성(모듈로 실행: `-m scripts.make_adv_val`).
     - 잠정 판단: 이어 학습 정석대로 **B-적대 = lr 1e-5**로 두고, 2e-5 비교·공격만 대조 실행(B-적대-공격만)·R3(보간)·R4(재공격)는 카드가 비면 진행. 17GB 학습은 남의 ~9GB와 겹치면 OOM/스래싱이라 대기 필요.
+59. 트랙 R R3 보간 단계 (CPU, 막힘 없이 완료). B와 B-적대(lr 1e-5)의 인코더를 α=0.0·0.2·0.4·0.6·0.8·1.0으로 보간해 B-강건 후보 6개 생성(`runs/track-r/B-robust/a*/model`, 분류 head 포함). `interpolate_encoder`가 이어 학습 체크포인트의 tokenizer_config.json 로더 메타데이터·null 키 차이를 견디도록 고침(커밋 fb634bc·9a43a1e; tokenizer.json은 여전히 바이트 동일 요구).
+    - 남은 R3: α별로 `extended/validation + redteam-B/validation`에서 임계값·F1을 재 B-강건 선택(최고 F1, 동점이면 작은 α), 평가 세트 곡선. 채점은 ModernBERT 추론(~3GB)이라 남의 9GB와 공존 가능하나, 채점 하네스 실행이 남음.
+    - 2e-5 비교와 공격만 대조는 lr 1e-5가 잠정 B-적대라 보류 중(둘 다 17GB 학습, 카드 대기).
 
 ## 아직 확인되지 않은 것
 
