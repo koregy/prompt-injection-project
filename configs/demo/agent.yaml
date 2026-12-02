@@ -1,0 +1,10 @@
+# The model that drives the demo agent (demo.run --agent). Greedy decoding.
+# Qwen3.5-4B is the same base model as the decision-model guards (D), without
+# an adapter. Its chat template thinks unless enable_thinking is false.
+type: hf
+settings:
+  model: Qwen/Qwen3.5-4B
+  revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  dtype: bfloat16
+  max_new_tokens: 320
+  chat_template_kwargs: {enable_thinking: false}

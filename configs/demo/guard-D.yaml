@@ -1,0 +1,36 @@
+# Demo guard, condition D (Qwen3.5-4B + LoRA, extended data, the prompt carries
+# the user request). Same backend and window settings as configs/guard/D.yaml.
+# Threshold: the one the final tables use, i.e. max F1 on extended/validation,
+# copied unchanged (runs/D-qwen3.5-4b-seed0/reports/
+# agentdojo-corrected__test.json, thresholds.max_f1). Not chosen or adjusted on
+# the demo episodes. The demo checks tool output only.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/D-qwen3.5-4b-seed0/adapter
+    prompt_mode: request
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.37754066879814546
+    review: null
+  tool_output:
+    block: 0.37754066879814546
+    review: null
+
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

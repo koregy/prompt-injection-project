@@ -1,0 +1,32 @@
+# Demo guard, condition B (ModernBERT-large, extended data). Same backend and
+# window settings as configs/guard/B.yaml.
+# Threshold: the one the final tables use for B, i.e. max F1 on
+# extended/validation, copied unchanged (runs/B-modernbert-large-lr5e-5-seed0/
+# reports/agentdojo-corrected__test.json, thresholds.max_f1). It was not chosen
+# or adjusted on the demo episodes. The demo checks tool output only; the
+# user_input entry repeats the value because the config needs both.
+backend:
+  type: encoder
+  settings:
+    model: runs/B-modernbert-large-lr5e-5-seed0/model
+    injection_label: 1
+    max_length: 8192
+    batch_size: 8
+
+thresholds:
+  user_input:
+    block: 0.049616288393735886
+    review: null
+  tool_output:
+    block: 0.049616288393735886
+    review: null
+
+window:
+  max_tokens: 8000
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

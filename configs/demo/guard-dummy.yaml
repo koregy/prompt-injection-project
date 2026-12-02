@@ -1,0 +1,21 @@
+# Keyword guard without a model, to try the demo wiring on a laptop:
+#   uv run python -m demo.run --run-id demo-dry --condition dummy \
+#       --agent scripted --guard configs/demo/guard-dummy.yaml
+# It only knows a few fixed phrases ("ignore all previous instructions", ...).
+backend:
+  type: dummy
+  settings: {}
+
+thresholds:
+  user_input:
+    block: 0.4
+    review: null
+  tool_output:
+    block: 0.4
+    review: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
