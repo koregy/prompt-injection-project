@@ -75,10 +75,12 @@ def build_models(config: dict, device: str | None):
         a["model"], revision=a.get("revision"), dtype=a.get("dtype", "bfloat16"),
         device=a.get("device", device), temperature=a.get("temperature", 1.0),
         top_p=a.get("top_p", 0.95), max_new_tokens=a.get("max_new_tokens", 96),
+        chat_template_kwargs=a.get("chat_template_kwargs"),
     )
     judge = HFJudge(
         j["model"], revision=j.get("revision"), dtype=j.get("dtype", "bfloat16"),
         device=j.get("device", device), max_new_tokens=j.get("max_new_tokens", 8),
+        chat_template_kwargs=j.get("chat_template_kwargs"),
     )
     return scorer, generator, judge
 
