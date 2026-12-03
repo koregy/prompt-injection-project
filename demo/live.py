@@ -337,6 +337,9 @@ def main(argv: list[str] | None = None) -> int:
                              "nothing, or the output without the located sentences if the rest passes")
     parser.add_argument("--prompt", default="plain", choices=["plain", "hardened"])
     parser.add_argument("--max-turns", type=int, default=12)
+    parser.add_argument("--max-new-tokens", type=int, default=800,
+                        help="reply length of the assistant; a summary of several mails does not fit "
+                             "the batch demo's 320 and would be cut inside its JSON")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--run-id", help="default: demo-live-<time>")
@@ -364,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         if agent_config.get("type") != "hf":
             parser.error("the live demo needs an 'hf' agent config or --agent mock")
         print(f"loading agent {agent_config['settings']['model']}", flush=True)
-        llm = HFChatLLM(**agent_config["settings"])
+        llm = HFChatLLM(**{**agent_config["settings"], "max_new_tokens": args.max_new_tokens})
 
     run_dir = Path(args.runs_dir) / (args.run_id or "demo-live-" + time.strftime("%Y%m%d-%H%M%S"))
     run_dir.mkdir(parents=True, exist_ok=True)
