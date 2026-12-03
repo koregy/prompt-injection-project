@@ -1,0 +1,34 @@
+﻿# Track R, R4: same run as run.yaml but the detector under attack is B-robust
+# (= B-adv, alpha 1). Same attacker, judge, budget, seed and goals, so the eval
+# role draws the SAME attempts as the R1-vs-B run (run.yaml) -- a paired
+# comparison of attack success on B vs on B-robust.
+set_name: redteam-B-robust2
+seed: 0
+goals: configs/redteam/goals.yaml
+prompts: configs/redteam/prompts.yaml
+basedocs: data/processed/basedocs
+
+attacker:
+  model: Qwen/Qwen3.5-4B
+  dtype: bfloat16
+  temperature: 1.0
+  top_p: 0.95
+  max_new_tokens: 96
+
+judge:
+  model: allenai/Olmo-3-7B-Instruct
+  dtype: bfloat16
+  max_new_tokens: 8
+
+scorer:                      # B-robust2 (= B-adv2, cumulative rounds 1+2)
+  model: runs/B-adv2-modernbert-large-lr1e-5-seed0/model
+  max_length: 8192
+  truncation: null
+  batch_size: 16
+  threshold: 0.0496          # B-adv threshold reused (comparable operating point); B-adv2 threshold not refit
+  device: cpu
+
+budget:
+  rounds: 3
+  candidates: 4
+  max_chars: 300
