@@ -554,5 +554,5 @@ uv run python -m eval.score \
 
 ## 문서
 
-- [`docs/prompt-injection-project-plan-v12.md`](docs/prompt-injection-project-plan-v12.md): 최신 계획서. 동기, 기존 기법의 한계, 실험 설계, 참고 자료
+- [`docs/prompt-injection-project-plan-v13.md`](docs/prompt-injection-project-plan-v13.md): 최신 계획서. 동기, 기존 기법의 한계, 실험 설계, 참고 자료
 - [`docs/progress.md`](docs/progress.md): 실제로 한 일과 나온 수치, 결정 사항, 아직 확인되지 않은 것

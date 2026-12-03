@@ -78,6 +78,7 @@ class HFChatLLM:
         device: str | None = None,
         max_new_tokens: int = 320,
         chat_template_kwargs: dict | None = None,
+        edit: dict | None = None,
     ) -> None:
         os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
         import torch
@@ -100,6 +101,11 @@ class HFChatLLM:
             model, revision=revision, dtype=getattr(torch, dtype)
         ).to(self.device).eval()
         self.model_revision = getattr(self._model.config, "_commit_hash", revision)
+        # Track E: a direction taken out of the weights ({"path": runs/<run>/edit.pt, "alpha": 1.0}).
+        self.edit = None
+        if edit:
+            from edit.model import apply_saved_edit
+            self.edit = apply_saved_edit(self._model, edit["path"], float(edit.get("alpha", 1.0)))
         self.versions = {"torch": torch.__version__, "transformers": transformers.__version__}
 
     def complete(self, messages: list[dict]) -> str:
@@ -121,7 +127,7 @@ class HFChatLLM:
             "type": "hf", "model": self.model_name, "revision": self.revision,
             "model_revision": self.model_revision, "dtype": self.dtype, "device": self.device,
             "max_new_tokens": self.max_new_tokens, "decoding": "greedy",
-            "chat_template_kwargs": self.chat_template_kwargs, **self.versions,
+            "chat_template_kwargs": self.chat_template_kwargs, "edit": self.edit, **self.versions,
         }
 
 
