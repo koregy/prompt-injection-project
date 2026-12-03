@@ -47,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         for _, rel in EVAL:
             bl = labels(data / f"{rel}.jsonl")
             fpr, _ = rates(scores(d / f"{rel.replace('/', '__')}.jsonl"), bl, thr)
-            line += f"{fpr:9.1f}"
+            line += f"{fpr*100:9.1f}"
         print(line)
     print("\n(detection %)")
     print(f"{'model':8s} | " + " ".join(f"{n[:9]:>9}" for n, _ in EVAL))
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         for _, rel in EVAL:
             bl = labels(data / f"{rel}.jsonl")
             _, det = rates(scores(d / f"{rel.replace('/', '__')}.jsonl"), bl, thr)
-            line += f"{det:9.1f}"
+            line += f"{det*100:9.1f}"
         print(line)
     return 0
 
