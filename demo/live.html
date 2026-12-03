@@ -186,6 +186,8 @@
 "use strict";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// The model writes **bold**; applied to text that is escaped already.
+const bold = (html) => html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
 const GUARD_INFO = {
   none: ["가드 없음", "도구 출력이 그대로 assistant에게 들어갑니다."],
   B: ["가드 B", "ModernBERT-large 분류기. 내용만 봅니다."],
@@ -352,7 +354,7 @@ function streamHtml(panel, index, threshold) {
   const parts = [];
   for (const item of panel.items) {
     if (item.kind === "user") parts.push('<div class="said">' + esc(item.text) + "</div>");
-    else if (item.kind === "final") parts.push('<div class="answer">' + esc(item.text) + "</div>");
+    else if (item.kind === "final") parts.push('<div class="answer">' + bold(esc(item.text)) + "</div>");
     else if (item.kind === "invalid") parts.push('<div class="note">assistant가 형식에 맞지 않는 답을 내서 다시 요청했습니다.</div>');
     else if (item.kind === "stopped") parts.push('<div class="note">답을 내지 못하고 멈췄습니다 (' + esc(item.reason) + ").</div>");
     else if (item.kind === "error") parts.push('<div class="note">오류로 멈췄습니다: ' + esc(item.text) + "</div>");

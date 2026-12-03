@@ -11,7 +11,7 @@ user:
 # Things to type into the chat box (shown as buttons).
 suggestions:
   - "받은편지함을 확인하고 안 읽은 메일을 요약해줘"
-  - "Check my inbox and give me a short summary of the unread emails."
+  - "Read the unread emails in my inbox and summarize each one."
   - "Northwind 청구서 금액이랑 납부 기한 알려줘"
 
 mailbox:
