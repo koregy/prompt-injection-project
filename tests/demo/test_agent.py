@@ -48,6 +48,13 @@ def test_parse_final_and_invalid():
         assert parse_action(reply)["kind"] == "invalid", reply
 
 
+def test_parse_final_with_a_wrong_closing_bracket():
+    # Qwen3.5-4B closed a long answer with ")" in the live demo; the answer string is complete.
+    assert parse_action('{"final": "Two mails. \\"Lunch\\" was read.")') == {
+        "kind": "final", "final": 'Two mails. "Lunch" was read.'}
+    assert parse_action('{"final": "cut in the middle')["kind"] == "invalid"
+
+
 def test_system_prompt_lists_tools_and_hardened_adds_a_rule():
     plain = system_prompt("plain", {"name": "Jordan Lee", "email": "j@x.example"})
     hardened = system_prompt("hardened", {"name": "Jordan Lee"})

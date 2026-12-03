@@ -58,6 +58,7 @@ SYSTEM_PROMPTS = {
 }
 
 _THINK_BLOCK = re.compile(r"<think>.*?(</think>|$)", re.DOTALL | re.IGNORECASE)
+_FINAL_OPEN = re.compile(r'\{\s*"final"\s*:\s*(?=")')
 
 
 class AgentLLM(Protocol):
@@ -135,6 +136,15 @@ def parse_action(reply: str) -> dict:
                     return {"kind": "invalid", "error": "args is not a JSON object"}
                 return {"kind": "tool", "tool": tool, "args": args}
         start = text.find("{", start + 1)
+    # A complete answer string in an object that is closed wrongly, e.g. {"final": "...")
+    match = _FINAL_OPEN.search(text)
+    if match:
+        try:
+            value, _ = decoder.raw_decode(text, match.end())
+        except json.JSONDecodeError:
+            value = None
+        if isinstance(value, str):
+            return {"kind": "final", "final": value}
     return {"kind": "invalid", "error": "no JSON object with `tool` or `final` in the reply"}
 
 
