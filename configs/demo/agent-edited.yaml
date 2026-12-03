@@ -1,0 +1,10 @@
+# The demo agent with the track E direction taken out of its weights
+# (edit.run writes edit.pt; plan v13). Otherwise the same as agent.yaml.
+type: hf
+settings:
+  model: Qwen/Qwen3.5-4B
+  revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+  dtype: bfloat16
+  max_new_tokens: 320
+  chat_template_kwargs: {enable_thinking: false}
+  edit: {path: runs/track-e/v1/edit.pt, alpha: 1.0}
