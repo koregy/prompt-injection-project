@@ -1,0 +1,23 @@
+# Track R, round 2 (R2'): continue-train B on BOTH rounds' evasions -> B-adv2.
+# Cumulative adversarial training from B's checkpoint: round-1 (redteam-B/train,
+# attacks found vs B) and round-2 (redteam-B-robust/train, attacks found vs
+# B-adv), each repeated twice, plus B's own train set. If B-adv2 does not beat
+# B-adv on the round-2 adaptive re-attack without a large false-positive rise,
+# we keep B-adv (the user's overfit guard).
+run_id: B-adv2-modernbert-large-lr1e-5-seed0
+model: runs/B-modernbert-large-lr5e-5-seed0/model
+train_files:
+  - data/processed/extended/train.jsonl
+  - data/processed/redteam-B/train.jsonl
+  - data/processed/redteam-B/train.jsonl
+  - data/processed/redteam-B-robust/train.jsonl
+  - data/processed/redteam-B-robust/train.jsonl
+val_file: data/processed/extended/validation_adv.jsonl
+max_length: 2048
+lr: 1.0e-5          # the rate chosen in round 1
+epochs: 2
+batch_size: 32
+micro_batch_tokens: 8192
+seed: 0
+notes: >
+  R2' cumulative adversarial training (rounds 1 + 2). Not frozen.
