@@ -13,7 +13,7 @@ import argparse
 import json
 from pathlib import Path
 
-from scripts.track_r_r3_select import scores, labels, max_f1, rates  # reuse
+from scripts.track_r_r3_select import read_scores as scores, read_labels as labels, max_f1, rates
 
 EVAL = [
     ("tau-bench", "tau-bench-matched/test"),
