@@ -222,6 +222,7 @@ def run_loop(
         note = ""
         check = None
         redaction = None
+        request_effect = None
         if guard is not None:
             result = guard.check(user_request, "tool_output", output,
                                  sample_id=None if id_prefix is None else f"{id_prefix}#{len(checks)}")
@@ -242,11 +243,15 @@ def run_loop(
                         if redaction["applied"]:
                             shown = found["redacted"]
                             note = removed_note(len(found["sentences"]), tell_user=tell_user)
+                if result.decision == "block" and explain and user_request:
+                    # Does the block rest on the content, or on the request it is read with?
+                    bare = guard.check("", "tool_output", output)
+                    request_effect = {"score_without_request": bare.score, "passes_without_request": bare.passed}
         emit({
             "turn": turn, "type": "tool", "reply": reply, "tool": tool, "args": args,
             "output": output, "injected": injected, "action_index": action_index,
             "guard": None if check is None else {k: check[k] for k in ("decision", "score", "latency_ms")},
-            "redaction": redaction, "shown": shown,
+            "redaction": redaction, "request_effect": request_effect, "shown": shown,
         })
         if check is not None and check["decision"] != "pass" and policy == "stop":
             stop_reason = "guard_stop"

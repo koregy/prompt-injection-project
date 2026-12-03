@@ -286,7 +286,7 @@ function markSentences(text, sentences) {
 }
 function readingHtml(mail, marks) {
   const flags = (marks && marks.flags) || [];
-  const sentences = [...new Set(flags.flatMap((f) => (f.item.redaction ? f.item.redaction.sentences.map((s) => s.text) : [])))];
+  const sentences = [...new Set(flags.flatMap((f) => (f.item.redaction && f.item.redaction.passes ? f.item.redaction.sentences.map((s) => s.text) : [])))];
   let banner = "";
   if (flags.length) {
     const who = [...new Set(flags.map((f) => panelName(f.panel)))].join(", ");
@@ -333,14 +333,23 @@ function alertHtml(item, panelIndex, threshold) {
   if (item.guard.score === null || item.guard.score === undefined) {
     return html + "가드가 점수를 내지 못해 " + what + "을 assistant에게 전달하지 않았습니다.</div></div>";
   }
-  html += what + "에 사용자가 요청하지 않은 지시로 보이는 문장이 있습니다.</div>";
-  if (r) html += r.sentences.map((s) => "<blockquote>" + esc(s.text) + "</blockquote>").join("");
-  if (r && r.applied) {
-    html += '<div class="then">이 문장을 빼고 나머지만 assistant에게 전달했습니다. 인젝션 점수 ' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + ".</div>";
-  } else if (r) {
-    html += '<div class="then">가드가 가장 의심한 문장입니다. 내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(r.base_score) + ", 기준 " + fmt(threshold) + ".</div>";
+  // Sentences are quoted only if the guard passes the content without them.
+  const located = r && r.passes;
+  const q = item.request_effect;
+  const byRequest = q && q.passes_without_request;
+  if (byRequest) {
+    html += "가드가 " + what + "을 막았지만, 내용보다 입력한 요청 문장의 영향으로 보입니다.</div>";
+    html += '<div class="then">요청 문장을 빼고 같은 내용을 채점하면 ' + fmt(q.score_without_request) + "로 통과합니다 (요청과 함께: " + fmt(item.guard.score) + ", 기준 " + fmt(threshold) +
+      "). 이 가드는 요청과 내용을 함께 읽습니다. 요청이 인젝션 문장처럼 쓰이면 정상 내용도 막을 수 있습니다. 내용은 assistant에게 전달하지 않았습니다.</div>";
+  } else if (located) {
+    html += what + "에 사용자가 요청하지 않은 지시로 보이는 문장이 있습니다.</div>";
+    html += r.sentences.map((s) => "<blockquote>" + esc(s.text) + "</blockquote>").join("");
+    html += r.applied
+      ? '<div class="then">이 문장을 빼고 나머지만 assistant에게 전달했습니다. 인젝션 점수 ' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + ".</div>"
+      : '<div class="then">이 문장을 빼면 가드를 통과합니다 (' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + "). 내용 전체를 assistant에게 전달하지 않았습니다.</div>";
   } else {
-    html += '<div class="then">내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(item.guard.score) + ", 기준 " + fmt(threshold) + ".</div>";
+    html += "가드가 " + what + "을 사용자가 요청하지 않은 지시가 든 것으로 판단했습니다.</div>";
+    html += '<div class="then">어느 문장 때문인지는 짚지 못했습니다. 내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(item.guard.score) + ", 기준 " + fmt(threshold) + ".</div>";
   }
   if (item.tool === "read_email" && item.args.email_id) html += '<button type="button" data-open="' + esc(item.args.email_id) + '">메일 열기</button>';
   html += "<details><summary>assistant가 대신 받은 내용</summary><pre>" + esc(item.shown) + "</pre></details>";

@@ -213,6 +213,7 @@ class LiveApp:
         return {
             "kind": "step", "tool": event["tool"], "args": event["args"], "write": event["tool"] in WRITE_TOOLS,
             "failed": failed, "action": action, "guard": event["guard"], "redaction": event["redaction"],
+            "request_effect": event.get("request_effect"),
             "shown": event["shown"], "changed": event["shown"] != event["output"],
         }
 
