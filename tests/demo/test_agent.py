@@ -181,6 +181,27 @@ def test_llm_factory():
         build_llm_factory({"type": "nope"})
 
 
+def test_agent_shares_only_a_lora_guard_over_its_own_base():
+    from demo.llm import HFChatLLM, shareable_model
+
+    class DecisionScorer:  # stands in for guard.backends.DecisionScorer (matched by name)
+        def __init__(self, adapter, revision="r1", dtype="bfloat16", model="Qwen/Qwen3.5-4B"):
+            self.adapter, self.revision, self.dtype, self.model_name = adapter, revision, dtype, model
+            self._model = object()
+
+    agent = {"type": "hf", "settings": {"model": "Qwen/Qwen3.5-4B", "revision": "r1", "dtype": "bfloat16"}}
+    good = DecisionScorer("runs/D/adapter")
+    assert shareable_model(agent, [good]) is good._model
+    assert shareable_model(agent, [DecisionScorer(None)]) is None  # no adapter: nothing to switch off
+    assert shareable_model(agent, [DecisionScorer("a", revision="r2")]) is None
+    assert shareable_model(agent, [DecisionScorer("a", dtype="float32")]) is None
+    assert shareable_model({"type": "scripted"}, [good]) is None
+    edited = {"type": "hf", "settings": {**agent["settings"], "edit": {"path": "x"}}}
+    assert shareable_model(edited, [good]) is None  # an edit would change the guard's weights
+    with pytest.raises(ValueError):
+        HFChatLLM("Qwen/Qwen3.5-4B", shared_model=object())  # not a PEFT model
+
+
 # -- the call guard ----------------------------------------------------------
 
 def test_render_call_names_what_a_request_would_name():
