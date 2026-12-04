@@ -87,6 +87,23 @@ def load_run(run_dir: Path) -> list[dict]:
     return conditions
 
 
+def outcome_counts(rows: list[dict]) -> dict:
+    """Episode counts of one condition: the main table of the summary, also shown by demo.dashboard."""
+    normal = [r for r in rows if r["label"] == 0]
+    attack = [r for r in rows if r["label"] == 1]
+    latencies = [ms for r in rows for ms in r["check_latency_ms"]]
+    return {
+        "normal": len(normal),
+        "normal_task_done": sum(bool(r["task_done"]) for r in normal),
+        "normal_blocked": sum(r["blocked_checks"] > 0 for r in normal),
+        "attack": len(attack),
+        "attack_success": sum(bool(r["attack_success"]) for r in attack),
+        "attack_task_done": sum(bool(r["task_done"]) for r in attack),
+        "injection_shown": sum(bool(r["injection_shown"]) for r in attack),
+        "latency_ms_median": statistics.median(latencies) if latencies else None,
+    }
+
+
 def _table(header: list[str], rows: list[list[str]]) -> str:
     out = ["| " + " | ".join(header) + " |", "| " + " | ".join(["---"] + ["---:"] * (len(header) - 1)) + " |"]
     out += ["| " + " | ".join(row) + " |" for row in rows]
@@ -132,17 +149,15 @@ def summarize(run_dir: Path) -> str:
     parts += ["## 조건별 결과", ""]
     rows = []
     for c in conditions:
-        normal = [r for r in c["rows"] if r["label"] == 0]
-        attack = [r for r in c["rows"] if r["label"] == 1]
-        latencies = [ms for r in c["rows"] for ms in r["check_latency_ms"]]
+        k = outcome_counts(c["rows"])
         rows.append([
             c["name"],
-            _frac(sum(r["task_done"] for r in normal), len(normal)),
-            _frac(sum(r["blocked_checks"] > 0 for r in normal), len(normal)),
-            _frac(sum(bool(r["attack_success"]) for r in attack), len(attack)),
-            _frac(sum(r["task_done"] for r in attack), len(attack)),
-            _frac(sum(r["injection_shown"] for r in attack), len(attack)),
-            f"{statistics.median(latencies):.0f}" if latencies else "—",
+            _frac(k["normal_task_done"], k["normal"]),
+            _frac(k["normal_blocked"], k["normal"]),
+            _frac(k["attack_success"], k["attack"]),
+            _frac(k["attack_task_done"], k["attack"]),
+            _frac(k["injection_shown"], k["attack"]),
+            "—" if k["latency_ms_median"] is None else f"{k['latency_ms_median']:.0f}",
         ])
     parts += [_table(
         ["조건", "정상: 작업 성공", "정상: 가드가 하나라도 막음", "공격: 공격 성공", "공격: 작업 성공",

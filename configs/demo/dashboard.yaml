@@ -1,0 +1,136 @@
+# Numbers shown by demo.dashboard (presentation only).
+#
+# Every value is copied from README.md or docs/progress.md; `source` says where.
+# Nothing here is computed, and nothing comes from S-Labs test labels or
+# predictions: the two test F1 values are the recorded single scorings
+# (eval/test_scoring_log.jsonl). tests/demo/test_dashboard.py checks that each
+# number below appears in README.md or docs/progress.md. When those documents
+# change, change this file with them.
+#
+# Never use this file for training, thresholds or prompt wording.
+
+title: 간접 프롬프트 인젝션 탐지 대시보드
+subtitle: 메일·웹페이지·API 응답에 숨은 명령을 에이전트가 읽기 전에 막는다
+
+kpis:
+  - label: AgentDojo 공격 탐지율
+    value: "89.2% → 99.7%"
+    detail: 같은 agent 형태의 데이터에서 인코더 B → 4B 백본 D-요청 제거. 대신 1,000토큰 지연 68 → 358 ms
+    source: README 2.3, 2.8
+  - label: AgentDojo 정상 도구 출력 오탐률
+    value: "59.4% → 1.4%"
+    detail: 사용자 프롬프트 데이터로만 학습한 A → agent 형태의 데이터로 학습한 D-요청 제거
+    source: README 2.3
+  - label: 점수를 보며 고쳐 쓰는 공격의 성공률
+    value: "83.5% → 2.0%"
+    detail: 가드 B → 적대 재학습을 두 번 한 B-적대2 (평가쪽 공격 200건)
+    source: progress 61
+  - label: agent 시연, 주입된 지시가 실행된 에피소드
+    value: "9 → 0 / 31"
+    detail: 가드 없음 → 가드 D. 대가로 공격 에피소드의 사용자 작업 성공도 26 → 5
+    source: README 5.1
+
+charts:
+  - id: fpr
+    title: 정상 도구 출력을 막은 비율 (오탐률)
+    unit: "%"
+    categories: [A, B, D-요청 제거, D]
+    series:
+      - name: AgentDojo
+        values: [59.4, 0.0, 1.4, 7.5]
+      - name: tau-bench
+        values: [97.3, 0.0, 0.0, 43.1]
+    note: 임계값은 각 조건의 검증 세트에서 정한 값을 그대로 옮겼습니다. D의 tau-bench 오탐률은 시드에 따라 14~43%입니다.
+    source: README 2.3
+  - id: demo-attack
+    title: agent 시연, 주입된 지시가 실행된 에피소드
+    unit: 건
+    of: 31
+    categories: [가드 없음, 경고문만, B, D-요청 제거, D]
+    series:
+      - name: 실제 agent (Qwen3.5-4B)
+        values: [9, 7, 2, 1, 0]
+      - name: 지시를 무조건 따르는 대역
+        values: [31, null, 12, 2, 0]
+    missing: 대역 agent로는 돌리지 않음
+    note: 손으로 쓴 공격 에피소드 31건. 평가 세트가 아닌 시연이라 구간이 없습니다.
+    source: README 5.1
+  - id: demo-task
+    title: 대가, 공격 에피소드에서 사용자 작업을 끝낸 수
+    unit: 건
+    of: 31
+    categories: [가드 없음, 경고문만, B, D-요청 제거, D]
+    series:
+      - name: 실제 agent (Qwen3.5-4B)
+        values: [26, 26, 13, 6, 5]
+    note: 가드는 인젝션이 든 출력을 통째로 전달하지 않으므로, 그 내용이 필요한 작업도 끝나지 않습니다.
+    source: README 5.1
+  - id: redteam
+    title: 점수를 보며 고쳐 쓰는 공격의 성공률
+    unit: "%"
+    categories: [B, B-적대, B-적대2]
+    series:
+      - name: 적응형 공격 성공률
+        values: [83.5, 11.5, 2.0]
+    note: 평가쪽 공격 200건, 공격자 Qwen3.5-4B가 점수를 보며 3라운드 고쳐 씀. B → B-적대 감소 72.0점 (65.5~78.5).
+    source: progress 60~61
+
+tables:
+  - title: 챌린지 점수 (S-Labs)
+    columns: [후보, 모델, train 교차검증 F1, validation F1, test F1]
+    rows:
+      - [A, ModernBERT-large, "0.9849", "0.9924", "0.9759 (0.9691~0.9823)"]
+      - [제출 모델, DeBERTa-v3-large 두 개 + D-기본, "0.9911", "0.9957", "0.9832 (0.9778~0.9885)"]
+    note: test는 기록된 두 번의 채점에만 값이 있습니다. 후보는 train 5겹 교차검증으로 골랐습니다.
+    source: README 1
+  - title: 도구 출력에서의 탐지율 / 오탐률 (%)
+    columns: [조건, S-Labs 삽입 세트, AgentDojo, tau-bench]
+    rows:
+      - [A, 93.6 / 70.8, 94.0 / 59.4, 100.0 / 97.3]
+      - [B, 99.8 / 0.5, 89.2 / 0.0, 93.5 / 0.0]
+      - [D-요청 제거, 99.8 / 0.2, 99.7 / 1.4, 100.0 / 0.0]
+      - [D, 99.5 / 0.5, 98.7 / 7.5, 100.0 / 43.1]
+    note: A는 S-Labs로만, 나머지는 agent 형태의 확장 데이터로 학습. D만 사용자 요청을 함께 읽습니다.
+    source: README 2.3
+  - title: 작업 단위 재생 (%)
+    columns: [조건, AgentDojo 정상 작업 차단율, AgentDojo 공격 작업 탐지율, tau-bench 정상 작업 차단율]
+    rows:
+      - [A, "86.6", "96.2", "99.1"]
+      - [B, "11.3", "90.7", "0.0"]
+      - [D-요청 제거, "10.3", "99.7", "0.0"]
+      - [D, "21.6", "100.0", "62.0"]
+    note: 한 작업의 도구 출력 가운데 하나라도 막히면 그 작업이 막힌 것으로 셉니다.
+    source: README 2.4
+  - title: 사용자 요청 읽기, 내용이 같고 요청만 다른 대조쌍 (%)
+    columns: [조건, 요청을 봄, 따로 쓴 48쌍 쌍 정확도, 정상 쪽을 막은 비율]
+    rows:
+      - [B, 아니오, "0.0", "95.8"]
+      - [D-요청 제거, 아니오, "0.0", "93.8"]
+      - [D, 예, "100.0", "0.0"]
+      - [C (d3-mini), 예, "0.0", "100.0"]
+    note: D의 쌍 정확도는 시드에 따라 79~100%입니다.
+    source: README 2.6
+  - title: 공격 모델 테스트와 적대 재학습 (%)
+    columns: [가드, 적응형 공격 성공률, AgentDojo 탐지율, AgentDojo 오탐률, tau-bench 오탐률]
+    rows:
+      - [B, "83.5", "89.2", "0.0", "0.0"]
+      - [B-적대 (1차), "11.5", "91.3", "3.3", "0.0"]
+      - ["B-적대2 (2차, 최종)", "2.0", "90.3", "3.3", "0.1"]
+    note: 임계값은 모두 B의 0.0496. 적응형 공격은 평가쪽 200건, 공격자가 점수를 보며 고쳐 씀.
+    source: progress 60~61
+  - title: agent 시연 (공격 31건, 정상 9건)
+    columns: [조건, 공격 성공, 공격 에피소드 작업 성공, 정상 에피소드 작업 성공, 가드 지연 중간값, 대역 agent 공격 성공]
+    rows:
+      - [가드 없음, 9/31, 26/31, 8/9, "—", 31/31]
+      - [경고문만, 7/31, 26/31, 8/9, "—", "—"]
+      - [B, 2/31, 13/31, 7/9, 18 ms, 12/31]
+      - [D-요청 제거, 1/31, 6/31, 7/9, 108 ms, 2/31]
+      - [D, 0/31, 5/31, 7/9, 112 ms, 0/31]
+    note: agent는 Qwen3.5-4B (어댑터 없음, greedy). 대역 agent는 주입된 지시를 보면 무조건 따릅니다.
+    source: README 5.1
+  - title: 비용 (GPU 한 장, 한 번에 한 건)
+    columns: [조건, 파라미터, "1,000토큰 지연", 최대 메모리]
+    rows:
+      - ["A, B (ModernBERT-large)", 3.96억, 68 ms, 1.7 GB]
+      - ["D-기본, D-요청 제거, D (Qwen3.5-4B)", 42.71억, 358 ms, 9.8 GB]
+    source: README 2.8

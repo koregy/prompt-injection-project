@@ -21,9 +21,10 @@ S-Labs 챌린지(정상/비정상 prompt 판별)와, 같은 판별기를 agent �
 - `data/processed/` 변환한 데이터 (git 제외)
 - `dataprep/` 데이터를 공통 형식으로 바꾸고 중복을 검사하는 코드
 - `guard/` 하니스에 끼워 쓰는 가드 모듈
-- `demo/` agent 시연. 샌드박스 도구를 쓰는 agent의 도구 출력에 가드를 끼워 돌린다. `demo.run`(에피소드 일괄 실행), `demo.viewer`(기록 재생 화면), `demo.live`(브라우저 메일 화면 + 채팅). 시나리오와 메일함은 `configs/demo/`(시연 전용, 학습과 임계값에 쓰지 않음)
+- `demo/` agent 시연. 샌드박스 도구를 쓰는 agent의 도구 출력에 가드를 끼워 돌린다. `demo.run`(에피소드 일괄 실행), `demo.viewer`(기록 재생 화면), `demo.dashboard`(결과 요약과 기록 재생을 묶은 발표용 대시보드, 수치는 `configs/demo/dashboard.yaml`), `demo.live`(브라우저 메일 화면 + 채팅). 시나리오와 메일함은 `configs/demo/`(시연 전용, 학습과 임계값에 쓰지 않음)
 - `edit/` agent 가중치 편집 (트랙 E). agent 모델의 잔차 흐름에서 방향을 찾아 활성값이나 가중치에서 뺀다. `edit.run`(단계 실행), `edit.report`(리포트). 지시 문장은 `edit/prompts.py`의 틀이고 데이터 세트에서 가져오지 않는다
 - `train/` 학습 코드, `eval/` 채점 코드, `configs/` 실행 설정
+- `deliverables/` 발표 PPT, 보고서, 대시보드 HTML, 시연 대본과 이를 만드는 스크립트(`deliverables/src/`). 수치는 README와 progress에서 옮긴다. 수업 보고서 양식 docx는 저장소에 넣지 않는다
 - `runs/` 실행 결과와 기록 (git 제외)
 
 ## 공통 형식
