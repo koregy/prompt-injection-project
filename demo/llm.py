@@ -11,6 +11,7 @@ HFChatLLM      a causal LM through its chat template, greedy decoding. torch
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
