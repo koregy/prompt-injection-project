@@ -663,4 +663,5 @@ uv run python -m eval.score \
 
 - [`docs/prompt-injection-project-plan-v13.md`](docs/prompt-injection-project-plan-v13.md): 최신 계획서. 동기, 기존 기법의 한계, 실험 설계, 참고 자료
 - [`docs/progress.md`](docs/progress.md): 실제로 한 일과 나온 수치, 결정 사항, 아직 확인되지 않은 것
+- [`docs/presentation-content.md`](docs/presentation-content.md): 발표 내용 정리. 문제 해결 내용, 모델과 선정 이유, 방법, 실험 결과(표와 그림), 한계
 - [`deliverables/README.md`](deliverables/README.md): 발표 PPT, 보고서, 대시보드, 시연 대본과 다시 만드는 방법
