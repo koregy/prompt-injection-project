@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import subprocess
 import sys
 import time
 from collections import Counter
@@ -52,6 +53,24 @@ DATA = ROOT / "data/processed/slabs-insert/eval.jsonl"
 SOURCE = "tool_output"
 FULLY_REMOVED = 0.9
 RATES = ("first_hit", "first_pass", "all_hit", "removed", "passes", "clean")
+
+
+def provenance() -> dict:
+    """Code and library versions for summary.json (the guard's model version is in guard_scorer)."""
+    from importlib import metadata
+
+    versions = {"python": sys.version.split()[0]}
+    for name in ("torch", "transformers", "peft", "numpy"):
+        try:
+            versions[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            versions[name] = None
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                                check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    return {"versions": versions, "git_commit": commit}
 
 
 def checkers(guard: Guard, request: str):
@@ -151,7 +170,8 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "guard": args.guard, "data": args.data, "max_remove": args.max_remove,
-        "max_candidates": args.max_candidates, "fully_removed_at": FULLY_REMOVED,
+        "max_candidates": args.max_candidates, "fully_removed_at": FULLY_REMOVED, "limit": args.limit,
+        "seed": args.seed, "n_resamples": args.n_resamples, **provenance(),
         "seconds": round(time.time() - started, 1),
         "injected": {"n": len(injected), "blocked": sum(bool(r.get("blocked")) for r in injected),
                      "pointed": len(pointed),

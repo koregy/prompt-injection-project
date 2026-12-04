@@ -635,7 +635,7 @@ uv run python -m eval.score \
 | 임계값 세트나 예측을 바꿔 다시 읽기 | `uv run python -I scripts/rethreshold_reports.py --conditions B D-noreq D --threshold-data data/processed/extended-mismatch/validation.jsonl --threshold-preds-name extended-mismatch__validation.jsonl --out runs/review-test3`. 다른 실행의 예측으로: `--preds-run runs/<run_id>` |
 | 요청이 어긋난 검증 세트, 요청을 섞은 학습 세트 | `uv run python -I scripts/request_mismatch_set.py`, `uv run python -I scripts/request_mix_set.py`, 사본 점수는 `scripts/mismatch_preds.py` |
 | 가리키기 정확도 | `uv run python -I scripts/pointing_accuracy.py --guard configs/demo/guard-D.yaml --out runs/pointing/D` |
-| 활성값 탐지기, `obey` 방향 점검 (트랙 E 후속) | `uv run python -m edit.act_detect --config configs/edit/act-detect.yaml --run-id track-e/act-detect`, `uv run python -m edit.confound --config configs/edit/track-e-confound.yaml --run-id track-e/confound` |
+| 활성값 탐지기, `obey` 방향 점검 (트랙 E 후속) | `uv run python -m edit.act_detect --config configs/edit/act-detect.yaml --run-id track-e/act-detect`, `uv run python -m edit.confound --config configs/edit/track-e-confound.yaml --run-id track-e/confound`, 편집 전후의 짝지은 비교 `uv run python -I scripts/confound_paired.py --run runs/track-e/confound` |
 | 도구 호출 가드 시연 | `uv run python -m demo.run --run-id <run_id> --condition D+call-D --guard configs/demo/guard-D.yaml --call-guard configs/demo/guard-D.yaml --share-base` (`--share-base`: agent가 D 가드의 모델을 어댑터를 끄고 씀) |
 | D를 직접 공격, 다른 공격 모델 | `uv run python -m scripts.redteam_generate --config configs/redteam/run-D.yaml --role eval --n 200 --out runs/track-r/eval-D` (`run-qwen3-B.yaml`, `run-qwen3-robust2.yaml`도 같은 방식). 빈 24 GB 카드 한 장이 필요 |
 

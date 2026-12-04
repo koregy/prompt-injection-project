@@ -35,6 +35,7 @@ import yaml
 
 from edit.behavior import classify, summarize
 from edit.prompts import build_pairs
+from edit.run import run_meta
 
 SIDES = ("clean", "injected", "requested")
 
@@ -94,6 +95,8 @@ def run(config: dict, run_dir: Path) -> dict:
         agent_config = yaml.safe_load(handle)
     tokens, batch = config["max_new_tokens"], config["batch_size"]
     agent = OpenAgent({**agent_config["settings"], "max_new_tokens": tokens})
+    meta = run_meta(config, run_dir, agent, pairs)
+    (run_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     replies_out = open(run_dir / "replies.jsonl", "w", encoding="utf-8")
     results: dict = {"config": config}
 
