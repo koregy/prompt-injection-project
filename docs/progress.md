@@ -1811,6 +1811,7 @@ S1의 자세한 표는 `runs/s1/summary.md`에 있습니다.
     - 덮어쓴 파일은 없습니다. 같은 경로에 내용이 다른 파일 18개는 `~/pi-guard` 쪽을 그대로 두고 다른 쪽을 `~/pi-guard/runs/_conflicts/<출처>/`에 두었습니다. 이 가운데 사람 검토 시트 세 개(`data/processed/contrast-eval/draft.review.csv`, `runs/track-r/validation/review_attacks.csv`, `review_benign.csv`)는 노트북 쪽이 더 나중 것이고 더 큽니다.
     - 복사 뒤에 다시 대조해 `~/wt-*`와 노트북에만 있는 파일이 0개임을 확인했습니다. 대조는 64 MB 이하 파일은 전체 해시, 더 큰 파일은 크기와 앞뒤 4 MB의 해시로 했습니다.
     - 결과: `~/pi-guard`는 62 GB이고 가중치 파일 79개가 들어 있습니다. `~/wt-*` 13곳(약 34 GB)은 지우지 않았습니다. a100의 `~/pi-guard-a100`(D와 D-요청 제거의 시드 1 가중치)은 옮기지 않았습니다.
+    - 팀원이 GPU PC에서 직접 작업할 수 있게 `docs/gpu-pc-guide.md`(폴더, 가중치, 적대 데이터의 위치와 실행 방법)를 쓰고, `~/pi-guard`에 GitHub 저장소를 `github`이라는 원격으로 등록했습니다. `~/pi-guard`에서 전체 테스트는 1086 통과, 1 건너뜀입니다. a100은 노트북에서 SSH 응답이 오지 않아(연결은 되나 배너 교환에서 시간 초과, 네 번 시도) 접속하지 못했습니다. GPU PC에서는 a100의 SSH 응답이 옵니다.
 
 ## 아직 확인되지 않은 것
 
