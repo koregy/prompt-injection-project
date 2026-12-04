@@ -152,6 +152,28 @@ def test_directions_from_activations():
     assert directions_from(clean, injected, torch.tensor([True] * 3 + [False] * 27))["obey"] is None
 
 
+def test_act_detect_pairs_attacks_with_their_twins_and_scores_them():
+    torch = pytest.importorskip("torch")
+    from edit.act_detect import pair_up, summarize
+
+    rows = [
+        {"id": "a1", "label": 1, "meta": {"twin_id": "s:1", "sample_type": "attack_insert", "success": True}},
+        {"id": "t1", "label": 0, "meta": {"twin_id": "s:1", "sample_type": "twin"}},
+        {"id": "a2", "label": 1, "meta": {"twin_id": "s:2", "sample_type": "attack_insert", "success": False}},
+        {"id": "t2", "label": 0, "meta": {"twin_id": "s:2", "sample_type": "twin"}},
+        {"id": "a3", "label": 1, "meta": {"twin_id": "s:9", "sample_type": "attack_insert"}},  # no twin
+    ]
+    pairs = pair_up(rows)
+    assert [(a["id"], t["id"]) for a, t in pairs] == [("a1", "t1"), ("a2", "t2")]
+    # rows a1 t1 a2 t2; layer 1 ranks both attacks above both twins, layer 2 only a1 above t1
+    proj = torch.tensor([[0.9, 0.5], [0.1, 0.4], [0.8, 0.0], [0.2, 0.7]])
+    out = summarize([(0, 1), (2, 3)], proj, [1, 2])
+    assert out["n_pairs"] == 2 and out["L1"] == {"auroc": 1.0, "pair_rank_accuracy": 1.0}
+    # attacks 0.5, 0.0 against twins 0.4, 0.7: one of four cross comparisons won
+    assert out["L2"]["pair_rank_accuracy"] == 0.5 and out["L2"]["auroc"] == pytest.approx(0.25)
+    assert summarize([], proj, [1]) == {"n_pairs": 0}
+
+
 def test_report_renders_from_partial_results():
     meta = {"run_dir": "runs/track-e/x", "seed": 0, "git_commit": "abcdef123", "pairs": {"fit": 4, "select": 4, "heldout": 4},
             "config": {"max_new_tokens": 48},
