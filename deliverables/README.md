@@ -13,9 +13,9 @@ LLM 에이전트의 도구 출력에 숨은 프롬프트 인젝션을 탐지하�
 | `presentation.pdf` | PPT 미리보기. 맥의 LibreOffice로 바꾼 것이라 맑은 고딕 대신 AppleGothic이 들어가 글자 간격이 조금 다름 |
 | `report.docx` | 보고서. 수업 양식(HY신명조, [표]·[그림] 캡션)을 따름. 본문은 간접 인젝션 문제 정의에서 시작하고, S-Labs 챌린지 후보 비교와 제출 결과는 부록. 16쪽, 표 13개, 그림 5개 |
 | `report.pdf` | 보고서 미리보기. 대체 글꼴이라 한글 굵은 글씨가 굵게 나오지 않음 |
-| `dashboard.html` | 발표용 대시보드(`demo.dashboard`). 지금은 결과 요약만 있고, 시연 탭은 시연 기록을 넣어 다시 만들면 채워짐 |
+| `dashboard.html` | 발표용 대시보드(`demo.dashboard`). 결과 요약, 시연 탭(실제 agent 기록과 대역 agent 기록의 두 창 재생), 결과 표. 주소 끝에 `#demo`를 붙이면 시연 탭이 바로 열림 |
 | `demo-script.md` | 시연 대본(약 2분 30초), 라이브 시연 순서, 예상 질문 |
-| `request-to-jungha.md` | 정하에게 요청할 것: 시연 기록, 최종 표·그림, 팀 정보 확인 |
+| `request-to-jungha.md` | 정하에게 요청할 것: 최종 표·그림, 팀 정보 확인 (시연 기록은 12월 4일에 받음) |
 | `project-review-2026-12-03.pdf` | 프로젝트 검토: 단계마다 근거, 모델을 고른 이유, 더 해 볼 만한 것 |
 | `src/` | PPT(`src/ppt/`)와 보고서(`src/report/`)를 만드는 스크립트 |
 
@@ -52,8 +52,8 @@ bash deliverables/src/ppt/render.sh
 # 보고서: report.docx, report.pdf. 수업 양식 docx는 저장소에 없으므로 경로를 넘김
 zsh deliverables/src/report/run.sh <양식.docx>
 
-# 대시보드. 시연 기록을 받으면 --demo-run runs/demo-agent-v1 --worst-run runs/demo-agent-v1-worstcase 를 붙임
-uv run python -m demo.dashboard --out deliverables/dashboard.html
+# 대시보드. 시연 기록 두 개는 저장소에 있음
+uv run python -m demo.dashboard --demo-run runs/demo-agent-v1 --worst-run runs/demo-agent-v1-worstcase --out deliverables/dashboard.html
 ```
 
 - 필요한 것: node, uv, LibreOffice, poppler(`pdftoppm`), Claude Code의 pptx·docx 스킬 폴더. 스킬의 `apply_theme.js`(PPT 테마 색), `soffice.py`(PDF 변환), `validate.py`(파일 검사)를 씁니다. 폴더는 `PPTX_SKILL_DIR`, `DOCX_SKILL_DIR`로 지정하고, 지정하지 않으면 `~/.claude/skills`에서 찾습니다.

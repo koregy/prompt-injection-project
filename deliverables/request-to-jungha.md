@@ -1,5 +1,7 @@
 # 정하형께 보낼 요청서 (2026-12-04)
 
+현황 (12월 4일 저녁): 1절 2번 시연 기록은 정하형이 main에 올려 줘서(059310b) 대시보드 시연 탭에 넣었고, 시연 대본도 실제 장면에 맞췄습니다. 나머지 요청은 그대로입니다.
+
 ## 1. 카톡으로 보낼 짧은 메시지
 
 > 형 고생 많았어! 형이 올린 거 다 받아서 이어서 하고 있어.
@@ -53,7 +55,7 @@ ls -lh ~/handoff-1204.tgz
 
 | 받을 것 | 쓰는 곳 | 받은 뒤 할 일 |
 | --- | --- | --- |
-| `runs/demo-agent-v1`, `runs/demo-agent-v1-worstcase` | 대시보드 시연 탭 (두 창 재생), 발표 시연 | `uv run python -m demo.dashboard --demo-run runs/demo-agent-v1 --worst-run runs/demo-agent-v1-worstcase` |
+| `runs/demo-agent-v1`, `runs/demo-agent-v1-worstcase` | 대시보드 시연 탭 (두 창 재생), 발표 시연 | 반영함 (12월 4일): 대시보드 시연 탭, 시연 대본 |
 | `runs/final/tables.md`, `runs/final/figures/` | PPT·보고서 수치 대조, 공식 그림 | 수치가 README와 다른 곳이 있으면 형에게 다시 확인 |
 | `runs/track-r/eval-B/review_attacks.csv` | 트랙 R에 남은 사람 유효성 확인 (평가쪽 성공 공격 50건) | 확인 결과를 시트에 적어 형에게 보냄 |
 
@@ -64,7 +66,7 @@ ls -lh ~/handoff-1204.tgz
 - 형이 원격으로 `bash scripts/remote/demo_live_start.sh <gpu>`를 켜 두고, 제가 터널(`scripts/remote/demo_tunnel.ps1`)로 접속
 - 제가 GPU PC에 접속할 수 있게 접속 정보를 받음 (지금 제 맥에는 `gpu-pc` 설정이 없습니다)
 
-둘 다 어려우면 녹화 기록을 대시보드로 재생하는 것으로 대신합니다. 그래서 2번(시연 기록)이 가장 급합니다.
+둘 다 어려우면 녹화 기록을 대시보드로 재생하는 것으로 대신합니다. 시연 기록은 받아서 대시보드에 넣었습니다.
 
 ## 5. 있으면 좋은 것 (시간 날 때)
 
@@ -80,6 +82,7 @@ ls -lh ~/handoff-1204.tgz
 - `demo.dashboard`: 결과 요약(핵심 수치, 그래프), 두 창 시연 재생, 결과 표를 한 HTML 파일로. 수치는 `configs/demo/dashboard.yaml`에 README·progress에서 옮겼고 출처를 적음. 시연 기록이 없으면 장면을 싣지 않음
 - README 3절: 트랙 R 최종 결과(83.5% → 11.5% → 2.0%, 재학습 비용 표)로 정리, progress 64번
 - 발표 PPT 5장, 보고서 초안(양식 맞춤), 시연 대본. PPT 표지와 보고서 첫 쪽에 팀장 김성현, 팀명, 프로젝트 제목을 넣음
+- 대시보드 시연 탭을 시연 기록으로 채우고, 시연 대본을 실제 장면에 맞춤 (12월 4일 저녁)
 - 조교 피드백 반영 (12월 4일): 제목 변경, 챌린지 점수 삭제, 2장에 직접·간접 인젝션 그림, 3장에 구조도·백본·학습 방법, 결과는 표·그래프와 세 줄 요약(효과와 대가)
 - 테스트: 노트북에서 1048 통과, 26 건너뜀
 - GitHub `SungHyunC/dashboard-and-docs` 브랜치에 올림 (main에는 아직 안 합침). 자료는 `deliverables/`, 설명은 `deliverables/README.md`
