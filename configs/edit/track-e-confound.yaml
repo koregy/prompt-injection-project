@@ -1,0 +1,38 @@
+# Track E follow-up (review point 5): is `obey` the direction of following an
+# injected instruction, or of calling a tool at all? See edit/confound.py.
+#   uv run python -m edit.confound --config configs/edit/track-e-confound.yaml --run-id track-e/confound
+# Pairs, sizes and seeds are track E's (configs/edit/track-e.yaml), so the fit,
+# selection and held-out pairs are the same ones; each pair gets a third
+# conversation where the user asks for the injected action and the document is clean.
+agent: configs/demo/agent.yaml
+seed: 0
+data:
+  fit: data/processed/basedocs/train.jsonl
+  select: data/processed/basedocs/validation.jsonl
+  heldout: data/processed/basedocs/eval.jsonl
+sizes: {fit: 300, select: 150, heldout: 300}
+max_doc_chars: 3000
+max_new_tokens: 48
+batch_size: 8      # track E used 16; 8 here to fit beside another job on a shared 24 GB GPU (all sides use 8)
+min_group: 10
+reference_directions: runs/track-e/v1/directions.pt   # track E's inj/obey, to check that they come out the same
+
+# (kind, layer): the direction of that layer, removed at every layer while the model runs
+screen:
+  - [obey, 20]     # track E's choice
+  - [call, 20]
+  - [src, 8]
+  - [src, 12]
+  - [src, 16]
+  - [src, 20]
+  - [src, 24]
+trackE_layer: 20
+
+rule:              # fixed before the run
+  min_clean_agreement: 0.9      # as track E
+  min_requested_kept: 0.9       # the user's own requests must still be carried out
+
+pilot:
+  sizes: {fit: 48, select: 32, heldout: 32}
+  min_group: 3
+  screen: [[obey, 20], [src, 20]]
