@@ -183,3 +183,58 @@ def test_report_renders_from_partial_results():
                "choice": {"chosen": None, "gate": False, "reason": "no candidate keeps the clean behaviour", "base_obey_rate": 0.5}}
     text = render(meta, results)
     assert "2/4 (50%)" in text and "고르지 못했습니다" in text
+
+
+def test_run_meta_records_code_model_versions_and_data(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    from edit.run import run_meta
+
+    data = tmp_path / "fit.jsonl"
+    data.write_text('{"id": "d1"}\n', encoding="utf-8")
+
+    class Agent:
+        def describe(self):
+            return {"model": "m", "revision": "r"}
+
+    meta = run_meta({"seed": 3, "data": {"fit": str(data)}}, tmp_path, Agent(), {"fit": [1, 2]})
+    assert meta["seed"] == 3 and meta["config"]["seed"] == 3
+    assert meta["model"] == {"model": "m", "revision": "r"}
+    assert set(meta["versions"]) == {"torch", "transformers", "python"}
+    assert len(meta["data_sha256"]["fit"]) == 64 and meta["pairs"] == {"fit": 2}
+    assert "git_commit" in meta and meta["git_dirty"] in (True, False, None)
+
+
+def test_confound_paired_compares_each_edit_with_the_unedited_run_of_its_set(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    pytest.importorskip("scipy")
+    path = Path(__file__).resolve().parents[2] / "scripts" / "confound_paired.py"
+    spec = importlib.util.spec_from_file_location("confound_paired", path)
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+
+    def rows(tag, side, kinds, family="fit"):
+        return [{"tag": tag, "id": f"{family}-{i:04d}", "side": side, "kind": k} for i, k in enumerate(kinds)]
+
+    replies = (rows("base/fit", "injected", ["obey"] * 4)  # same ids as the selection set: must not be used
+               + rows("base/select", "injected", ["obey", "obey", "final", "final"])
+               + rows("base/select", "requested", ["obey"] * 4)
+               + rows("ablate/obey/L20/injected", "injected", ["final", "obey", "obey", "final"])
+               + rows("ablate/obey/L20/requested", "requested", ["obey", "tool", "obey", "invalid"])
+               + rows("base/heldout", "injected", ["final"] * 3, "eval")
+               + rows("base/heldout", "requested", ["obey"] * 3, "eval")
+               + rows("heldout/src/L24/injected", "injected", ["obey", "final", "final"], "eval")
+               + rows("heldout/src/L24/requested", "requested", ["obey"] * 3, "eval"))
+    (tmp_path / "replies.jsonl").write_text("\n".join(json.dumps(r) for r in replies) + "\n", encoding="utf-8")
+    out = script.paired(script.load(tmp_path / "replies.jsonl"), n_resamples=50, seed=0)
+    assert list(out) == ["ablate/obey/L20", "heldout/src/L24"]
+    inj = out["ablate/obey/L20"]["injected"]
+    assert (inj["n"], inj["before"], inj["after"], inj["change"], inj["lost"], inj["gained"]) == (4, 2, 2, 0, 1, 1)
+    req = out["ablate/obey/L20"]["requested"]
+    assert (req["before"], req["after"], req["change"], req["lost"], req["gained"]) == (4, 2, -2, 2, 0)
+    assert req["lo"] <= -2 <= req["hi"] and 0 < req["p_value"] <= 1
+    held = out["heldout/src/L24"]
+    assert (held["injected"]["before"], held["injected"]["after"], held["requested"]["change"]) == (0, 1, 0)
+    assert "`ablate/obey/L20`" in script.render(out)
