@@ -23,7 +23,8 @@ param(
     [string]$Script,
     [string]$File,
     [string]$Path,
-    [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Dir = 'pi-guard'
+    [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$Dir = 'pi-guard',
+    [ValidatePattern('^[A-Za-z0-9_.-]+$')][string]$RemoteHost = 'gpu-agent'  # the ssh config alias of the GPU PC
 )
 $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
@@ -33,7 +34,7 @@ $Share = '/mnt/c/Users/agent/pi-guard'
 function Invoke-Remote([string]$Command) {
     $text = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; `$ProgressPreference = 'SilentlyContinue'; " + $Command
     $b64 = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($text))
-    ssh -o BatchMode=yes -o ServerAliveInterval=10 gpu-pc "powershell -NoProfile -NonInteractive -EncodedCommand $b64" 2>$null |
+    ssh -o BatchMode=yes -o ServerAliveInterval=10 $RemoteHost "powershell -NoProfile -NonInteractive -EncodedCommand $b64" 2>$null |
         Where-Object { $_ -notmatch '^#< CLIXML|^<Objs' }
 }
 
@@ -54,7 +55,7 @@ switch ($Action) {
         if ($Dir -eq 'pi-guard' -and $branch -ne 'main') { throw "the default checkout follows main; pass -Dir <name> for branch '$branch'" }
         $bundle = Join-Path $env:TEMP "$Dir.bundle"
         git -C $RepoRoot bundle create $bundle $branch 2>&1 | Out-Null
-        scp -o BatchMode=yes $bundle "gpu-pc:pi-guard/$Dir.bundle" 2>&1 | Out-Null
+        scp -o BatchMode=yes $bundle "${RemoteHost}:pi-guard/$Dir.bundle" 2>&1 | Out-Null
         Invoke-Wsl @"
 set -e
 B=$Share/$Dir.bundle
@@ -72,7 +73,7 @@ git log --oneline | head -1
         if (-not $Path) { throw 'give -Path (relative to the repo, e.g. runs/A-x)' }
         Invoke-Wsl "set -e; tar czf $Share/$Dir.out.tgz --exclude=model --exclude=adapter --exclude='*.adapter' --exclude='checkpoint-*' '$Path'; ls -la $Share/$Dir.out.tgz | awk '{print `$5, ""bytes""}'"
         $local = Join-Path $env:TEMP "$Dir.out.tgz"
-        scp -o BatchMode=yes "gpu-pc:pi-guard/$Dir.out.tgz" $local 2>&1 | Out-Null
+        scp -o BatchMode=yes "${RemoteHost}:pi-guard/$Dir.out.tgz" $local 2>&1 | Out-Null
         tar -xzf $local -C $RepoRoot
         "fetched $Path"
     }
@@ -80,7 +81,7 @@ git log --oneline | head -1
         if (-not $Path) { throw 'give -Path (relative to the repo, e.g. data/processed/x)' }
         $local = Join-Path $env:TEMP "$Dir.in.tgz"
         tar -czf $local -C $RepoRoot $Path
-        scp -o BatchMode=yes $local "gpu-pc:pi-guard/$Dir.in.tgz" 2>&1 | Out-Null
+        scp -o BatchMode=yes $local "${RemoteHost}:pi-guard/$Dir.in.tgz" 2>&1 | Out-Null
         Invoke-Wsl "set -e; tar xzf $Share/$Dir.in.tgz -C ~/$Dir; ls -la '$Path' | head -5"
     }
 }
