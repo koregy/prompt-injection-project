@@ -109,3 +109,20 @@ def test_logits_are_read_at_the_last_real_token():
     pairs = torch.tensor([[2, 0], [0, 1]])
     picked = decision.option_pair_logits(FakeModel(), input_ids, mask, pairs)
     assert picked.tolist() == [[21.0, 7.0], [9.0, 18.0]]
+
+
+def test_resolve_commit_reads_a_partly_cached_snapshot(tmp_path, monkeypatch):
+    constants = pytest.importorskip("huggingface_hub.constants")
+    commit = "45bb4654a4d5aaff24dd11d4781fa46d39bf8c13"
+    repo = tmp_path / "models--org--enc"
+    (repo / "snapshots" / commit).mkdir(parents=True)
+    (repo / "snapshots" / commit / "config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    # Only config.json is cached (no refs/main): a pinned commit resolves, `main` does not.
+    assert decision.resolve_commit("org/enc", commit) == commit
+    assert decision.resolve_commit("org/enc") is None
+    (repo / "refs").mkdir()
+    (repo / "refs" / "main").write_text(commit, encoding="utf-8")
+    assert decision.resolve_commit("org/enc") == commit
+    assert decision.resolve_commit("org/other") is None
+    assert decision.resolve_commit(str(tmp_path)) is None  # a local folder

@@ -1,0 +1,32 @@
+# Guard with the condition B-req encoder (configs/train/B-req.yaml): B with the
+# user request read as the first text of a pair. Thresholds are placeholders
+# (see configs/guard/A.yaml); eval.score picks them on validation.
+backend:
+  type: encoder
+  settings:
+    model: runs/B-req-modernbert-large-lr5e-5-seed0/model
+    injection_label: 1
+    max_length: 8192
+    batch_size: 8
+    input: request_content
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+# As B, but the window leaves room for the request: the longest request in the
+# evaluation sets is 459 tokens (tau-bench), so 7,680 content tokens + 459 +
+# 3 special tokens stay under 8,192.
+window:
+  max_tokens: 7680
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

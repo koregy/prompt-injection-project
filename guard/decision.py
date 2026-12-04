@@ -153,14 +153,21 @@ def load_tokenizer(model: str, revision: str | None = None):
 
 
 def resolve_commit(model: str, revision: str | None = None) -> str | None:
-    """Commit hash of the cached hub snapshot that `model` resolves to, if any."""
-    try:
-        from huggingface_hub import snapshot_download
+    """Commit hash of the cached hub snapshot that `model` resolves to, if any.
 
-        path = snapshot_download(model, revision=revision, local_files_only=True)
-    except Exception:  # a local directory, or nothing cached
+    Read from the cached `config.json`: a snapshot cached only in part (the
+    files a model load needs, without the repo's ONNX exports and the like)
+    still resolves; `snapshot_download(local_files_only=True)` refuses those.
+    """
+    try:
+        from huggingface_hub import try_to_load_from_cache
+
+        path = try_to_load_from_cache(model, "config.json", revision=revision)
+    except Exception:  # a local directory, or not a hub id
         return None
-    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    if not isinstance(path, str):  # nothing cached for that revision
+        return None
+    return path.replace("\\", "/").rsplit("/", 2)[-2]  # .../snapshots/<commit>/config.json
 
 
 def load_base_model(model: str, revision: str | None = None, dtype: str = "bfloat16"):

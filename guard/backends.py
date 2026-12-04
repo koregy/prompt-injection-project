@@ -76,30 +76,37 @@ def _pick_device(torch, device: str | None) -> str:
 
 
 ENCODER_TRUNCATION = (None, "head")
+ENCODER_INPUTS = ("content", "request_content")
 
 
-def encoder_tokenizer_kwargs(truncation: str | None, max_length: int) -> dict:
+def encoder_tokenizer_kwargs(truncation: str | None, max_length: int, *, pair: bool = False) -> dict:
     """Tokenizer arguments of `EncoderScorer` for one batch.
 
     `truncation=None` (our conditions): no truncation; the scorer raises on an
     input longer than `max_length`. `"head"`: keep the first `max_length`
     tokens, special tokens included, and drop the rest (the published protocol
-    of the public detectors; such a guard does not read the tail).
+    of the public detectors; such a guard does not read the tail). With
+    `pair` (input `request_content`) only the content is cut, as in training.
     """
     if truncation not in ENCODER_TRUNCATION:
         raise ValueError(f"unknown truncation {truncation!r}, expected one of {ENCODER_TRUNCATION}")
     kwargs = {"return_tensors": "pt", "padding": True}
     if truncation == "head":
-        kwargs.update(truncation=True, max_length=int(max_length))
+        kwargs.update(truncation="only_second" if pair else True, max_length=int(max_length))
     return kwargs
 
 
 class EncoderScorer:
-    """Sequence-classification model over `content` only (conditions A, A-window, B).
+    """Sequence-classification model over `content` (conditions A, A-window, B).
+
+    `input: request_content` (condition B-req) reads the text pair
+    (`user_request`, `content`), the way `train.encoder` trained it; an empty
+    request is an empty first text.
 
     An input longer than `max_length` tokens (special tokens included) raises
     instead of being truncated: a silently unread tail is a hole in a guard.
-    Set the guard's window to at most `max_length` minus the special tokens.
+    Set the guard's window to at most `max_length` minus the special tokens
+    (and, with the request, minus the longest request).
 
     `truncation: head` is for public detectors scored by their published
     protocol (first `max_length` tokens only, no windowing); see
@@ -116,9 +123,12 @@ class EncoderScorer:
         max_length: int = 512,
         batch_size: int = 16,
         truncation: str | None = None,
+        input: str = "content",  # noqa: A002 - the trainer's config key
         device: str | None = None,
     ) -> None:
         encoder_tokenizer_kwargs(truncation, max_length)  # validate before loading anything
+        if input not in ENCODER_INPUTS:
+            raise ValueError(f"unknown input {input!r}, expected one of {ENCODER_INPUTS}")
         import inspect
 
         import torch
@@ -131,6 +141,7 @@ class EncoderScorer:
         self.max_length = max_length
         self.batch_size = batch_size
         self.truncation = truncation
+        self.input = input
         self.device = _pick_device(torch, device)
         self._tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
         self._model = (
@@ -143,13 +154,21 @@ class EncoderScorer:
     def token_spans(self, text: str) -> list[Span]:
         return _hf_token_spans(self._tokenizer, text)
 
+    def text_columns(self, records: list[dict]) -> list[list[str]]:
+        """The tokenizer's text arguments: [contents], or [requests, contents]."""
+        contents = [record["content"] for record in records]
+        if self.input == "request_content":
+            return [[record.get("user_request") or "" for record in records], contents]
+        return [contents]
+
     def score(self, records: list[dict]) -> list[float]:
         torch = self._torch
-        texts = [record["content"] for record in records]
+        columns = self.text_columns(records)
         scores: list[float] = []
-        tokenizer_kwargs = encoder_tokenizer_kwargs(self.truncation, self.max_length)
-        for i in range(0, len(texts), self.batch_size):
-            encoded = self._tokenizer(texts[i : i + self.batch_size], **tokenizer_kwargs)
+        tokenizer_kwargs = encoder_tokenizer_kwargs(
+            self.truncation, self.max_length, pair=self.input == "request_content")
+        for i in range(0, len(records), self.batch_size):
+            encoded = self._tokenizer(*(column[i : i + self.batch_size] for column in columns), **tokenizer_kwargs)
             if not self._takes_token_types:
                 encoded.pop("token_type_ids", None)
             length = encoded["input_ids"].shape[1]
@@ -173,6 +192,7 @@ class EncoderScorer:
             "max_length": self.max_length,
             "batch_size": self.batch_size,
             "truncation": self.truncation,
+            "input": self.input,
             "model_commit": decision.resolve_commit(self.model_name, self.revision),
             "device": self.device,
         }
