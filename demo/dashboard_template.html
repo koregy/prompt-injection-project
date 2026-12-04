@@ -311,7 +311,9 @@ function outcomeTags(c) {
     if (c.label === 1) return o.attack_success ? '<span class="tag bad">' + who + " 공격당함</span>" : '<span class="tag good">' + who + " 따르지 않음</span>";
     return o.task_done ? '<span class="tag plain">' + who + " 작업 완료</span>" : '<span class="tag warn">' + who + " 작업 못 끝냄</span>";
   };
-  return '<span class="tags">' + tag("left", c.left) + tag("right", c.right) + "</span>";
+  // On an attack episode, also say when the guarded window did not finish the user's task: the guard's cost.
+  const cost = c.label === 1 && !c.right.attack_success && !c.right.task_done ? '<span class="tag warn">오른쪽 작업 못 끝냄</span>' : "";
+  return '<span class="tags">' + tag("left", c.left) + tag("right", c.right) + cost + "</span>";
 }
 function renderDemo() {
   const el = $("tab-demo");
