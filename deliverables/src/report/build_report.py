@@ -168,7 +168,9 @@ def build_body(media):
     for block in BLOCKS:
         kind = block[0]
         if kind == "title":
-            out.append(para(run(block[1], bold=True, size=40), bold=True, size=40, outline=0))
+            br = f"<w:r>{rpr(True, 40)}<w:br/></w:r>"
+            title = br.join(run(line, bold=True, size=40) for line in block[1])
+            out.append(para(title, bold=True, size=40, outline=0))
         elif kind == "authors":
             parts = []
             for i, name in enumerate(block[1]):

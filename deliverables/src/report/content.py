@@ -1,12 +1,14 @@
 # Report text. Numbers are copied from README.md and docs/progress.md (items 60-62).
 # 【 】 marks a value the team has to fill in.
 
-TITLE = "LLM Agent 도구 출력의 프롬프트 인젝션 판별을 위한 사용자 요청 인식 Decision Model 및 적대적 재학습 연구"
+# The title page breaks the title between these lines; TITLE (document properties) joins them.
+TITLE_LINES = ["LLM 에이전트 환경에서", "간접 프롬프트 인젝션 탐지"]
+TITLE = " ".join(TITLE_LINES)
 
 L, C = "left", "center"
 
 BLOCKS = [
-    ("title", TITLE),
+    ("title", TITLE_LINES),
     ("authors", ["김성현(【학번】)", "김정하(【학번】)", "김건호(【학번】)"]),
     ("affil", "고려대학교 【학과】"),
     ("team", "팀 문지기 (팀장 김성현)"),
