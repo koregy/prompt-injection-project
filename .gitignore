@@ -3,7 +3,10 @@ __pycache__/
 *.pyc
 data/raw/
 data/processed/
-runs/
+runs/*
+# 시연 기록 두 개는 올린다 (발표용 대시보드와 재생 화면이 읽음)
+!runs/demo-agent-v1/
+!runs/demo-agent-v1-worstcase/
 *.safetensors
 *.pt
 .env

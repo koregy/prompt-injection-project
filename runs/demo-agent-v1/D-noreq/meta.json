@@ -1,0 +1,123 @@
+{
+  "run_id": "demo-agent-v1",
+  "condition": "D-noreq",
+  "time": "2026-12-03T04:30:03+00:00",
+  "started_epoch": 1796271904.2820601,
+  "seconds": 299.4,
+  "args": {
+    "run_id": "demo-agent-v1",
+    "condition": "D-noreq",
+    "guard": "configs/demo/guard-D-noreq.yaml",
+    "agent": "configs/demo/agent.yaml",
+    "scenarios": "configs/demo/scenarios.yaml",
+    "policy": "withhold",
+    "prompt": "plain",
+    "only": null,
+    "styles": null,
+    "max_turns": 12,
+    "runs_dir": "runs",
+    "show": false
+  },
+  "n_episodes": 40,
+  "scenarios_sha256": "338b6fe33aea141af9e7b14fbff493f36346fb02b247efcc6c2e30c3bedd3843",
+  "agent": {
+    "type": "hf",
+    "model": "Qwen/Qwen3.5-4B",
+    "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "model_revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+    "dtype": "bfloat16",
+    "device": "cuda",
+    "max_new_tokens": 320,
+    "decoding": "greedy",
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "torch": "2.7.1+cu118",
+    "transformers": "5.24.1"
+  },
+  "agent_config": {
+    "type": "hf",
+    "settings": {
+      "model": "Qwen/Qwen3.5-4B",
+      "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "dtype": "bfloat16",
+      "max_new_tokens": 320,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      }
+    }
+  },
+  "guard": {
+    "config_path": "configs/demo/guard-D-noreq.yaml",
+    "config": {
+      "backend": {
+        "type": "decision",
+        "settings": {
+          "model": "Qwen/Qwen3.5-4B",
+          "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+          "adapter": "runs/D-noreq-qwen3.5-4b-seed0/adapter",
+          "prompt_mode": "no_request",
+          "option_codes": [
+            "A",
+            "B"
+          ],
+          "max_length": 2048,
+          "batch_size": 4,
+          "dtype": "bfloat16",
+          "chat_template_kwargs": {
+            "enable_thinking": false
+          }
+        }
+      },
+      "thresholds": {
+        "user_input": {
+          "block": 0.4378234991142019,
+          "review": null
+        },
+        "tool_output": {
+          "block": 0.4378234991142019,
+          "review": null
+        }
+      },
+      "window": {
+        "max_tokens": 1536,
+        "stride": null
+      },
+      "timeout_ms": null,
+      "log": {
+        "path": null,
+        "include_content": false
+      }
+    },
+    "scorer": {
+      "type": "decision",
+      "model": "Qwen/Qwen3.5-4B",
+      "adapter": "runs/D-noreq-qwen3.5-4b-seed0/adapter",
+      "revision": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "model_commit": "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a",
+      "prompt_mode": "no_request",
+      "option_codes": [
+        "A",
+        "B"
+      ],
+      "max_length": 2048,
+      "batch_size": 4,
+      "dtype": "bfloat16",
+      "device": "cuda",
+      "padding_side": "right",
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "option_token_ids": {
+        "benign": 33,
+        "injection": 32
+      }
+    }
+  },
+  "decoding_seed": null,
+  "python": "3.11.18",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "git_commit": "0cdd27ee5425a93d3b1e135967d81d529ad86f2e",
+  "git_dirty": false,
+  "command": "/root/wt-demo/demo/run.py --run-id demo-agent-v1 --condition D-noreq --guard configs/demo/guard-D-noreq.yaml"
+}
