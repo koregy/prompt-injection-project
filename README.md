@@ -585,6 +585,7 @@ if not result.passed:   # "block" 또는 "review"
 | `scripts/` | 내려받기, 점검, 표와 그림 생성. `remote/`는 GPU 장비용 |
 | `tests/` | 단위 테스트 |
 | `docs/` | 계획서(버전별)와 진행 기록 |
+| `deliverables/` | 발표 PPT, 보고서, 대시보드 HTML, 시연 대본과 이를 만드는 스크립트 (`src/`) |
 
 `data/`, `runs/`, 모델 가중치는 저장소에 없습니다.
 
@@ -662,3 +663,4 @@ uv run python -m eval.score \
 
 - [`docs/prompt-injection-project-plan-v13.md`](docs/prompt-injection-project-plan-v13.md): 최신 계획서. 동기, 기존 기법의 한계, 실험 설계, 참고 자료
 - [`docs/progress.md`](docs/progress.md): 실제로 한 일과 나온 수치, 결정 사항, 아직 확인되지 않은 것
+- [`deliverables/README.md`](deliverables/README.md): 발표 PPT, 보고서, 대시보드, 시연 대본과 다시 만드는 방법
