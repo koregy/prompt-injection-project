@@ -10,4 +10,4 @@ closes the tunnel. Run it in PowerShell: only Windows OpenSSH can use the key ag
 #>
 param([int]$Port = 8770)
 "tunnel open: http://127.0.0.1:$Port/  (Ctrl+C to close)"
-ssh -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -N -L "${Port}:127.0.0.1:${Port}" gpu-pc
+ssh -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -N -L "${Port}:127.0.0.1:${Port}" gpu-agent

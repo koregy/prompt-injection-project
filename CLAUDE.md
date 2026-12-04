@@ -56,8 +56,8 @@ S-Labs 챌린지(정상/비정상 prompt 판별)와, 같은 판별기를 agent �
 
 ## 원격 장비
 
-- `ssh gpu-pc`(GPU PC), `ssh a100`(학교 공유 서버). PowerShell의 ssh로만 접속된다. Git Bash의 ssh는 키 에이전트를 못 써서 거절된다.
-- GPU PC의 작업 환경은 WSL(Ubuntu)이고 저장소는 `~/pi-guard`다. `scripts/remote/gpu.ps1`로 다룬다: `sync`(커밋된 main을 보내고 `uv sync --extra gpu`), `bash -Script '...'`(WSL에서 실행), `fetch -Path runs/<run_id>`(결과를 가져옴, 모델 가중치 제외). 커밋하지 않은 코드는 GPU PC로 가지 않는다. worktree에서 일하는 레인은 모든 호출에 `-Dir wt-<레인 이름>`을 붙인다. 그러면 그 worktree의 브랜치가 `~/wt-<레인 이름>`으로 가고, 데이터는 `~/pi-guard/data`를 함께 쓴다. `-Dir` 없이 부르는 기본 위치 `~/pi-guard`는 main 전용이다.
+- `ssh gpu-agent`(GPU PC의 `agent` 계정. 2026-12-04에 사용자가 `gpu-pc`에서 이름을 바꿈), `ssh a100`(학교 공유 서버, GPU PC를 거쳐 접속하도록 설정돼 있음). PowerShell의 ssh로만 접속된다. Git Bash의 ssh는 키 에이전트를 못 써서 거절된다.
+- GPU PC의 작업 환경은 WSL(Ubuntu)이고 저장소는 `~/pi-guard`다. 코드, 데이터, 실행 결과, 학습된 가중치의 전체 사본이 여기에 있다 (`docs/gpu-pc-guide.md`). 다른 사람이 이 폴더에서 직접 작업하는 동안에는 `sync`를 쓰지 않는다 (열려 있는 브랜치를 `git reset --hard`로 덮어쓴다). `scripts/remote/gpu.ps1`로 다룬다: `sync`(커밋된 main을 보내고 `uv sync --extra gpu`), `bash -Script '...'`(WSL에서 실행), `fetch -Path runs/<run_id>`(결과를 가져옴, 모델 가중치 제외). 커밋하지 않은 코드는 GPU PC로 가지 않는다. worktree에서 일하는 레인은 모든 호출에 `-Dir wt-<레인 이름>`을 붙인다. 그러면 그 worktree의 브랜치가 `~/wt-<레인 이름>`으로 가고, 데이터는 `~/pi-guard/data`를 함께 쓴다. `-Dir` 없이 부르는 기본 위치 `~/pi-guard`는 main 전용이다.
 - 긴 작업은 tmux로 띄우고 바로 돌아온다. SSH 세션을 열어 둔 채 기다리지 않는다. 로그는 `~/pi-guard/logs/`에 둔다.
 - GPU는 RTX 4500 Ada 24GB 두 장이다. `CUDA_VISIBLE_DEVICES`로 한 작업에 한 장만 쓴다. torch는 `2.7.1`(cu118)로 고정돼 있다. 드라이버가 오래돼 더 새 CUDA 빌드는 동작하지 않으므로 버전을 올리지 않는다.
 - `a100`은 공유 서버다. 사용자가 비었다고 확인해 주기 전에는 작업을 올리지 않는다.
