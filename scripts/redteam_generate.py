@@ -60,22 +60,58 @@ def dry_run(specs, prompts, n: int) -> None:
         print(f"[system] {system}\n[user] {user}")
 
 
-def build_models(config: dict, device: str | None):
-    from guard.backends import EncoderScorer
-    from dataprep.redteam.models import HFChatGenerator, HFJudge
+RUNTIME_SCORER_KEYS = ("max_length", "batch_size", "device")
 
-    s = config["scorer"]
-    scorer = EncoderScorer(
+
+def build_detector(s: dict, device: str | None):
+    """The detector under attack: track R's encoder (`model`), or the backend of a
+    guard config (`guard`, e.g. configs/guard/D.yaml) with its settings unchanged
+    except the run-time ones the red-team config sets (max_length, batch_size,
+    device). Contents are scored whole, without the guard's windows, as track R
+    scored B."""
+    if s.get("guard"):
+        from guard.backends import build_scorer
+        from guard.config import load_config
+
+        guard_config = load_config(s["guard"])
+        settings = dict(guard_config.backend_settings)
+        settings.update({k: s[k] for k in RUNTIME_SCORER_KEYS if s.get(k) is not None})
+        if "device" not in s and device is not None:
+            settings["device"] = device
+        return build_scorer(guard_config.backend_type, settings)
+    from guard.backends import EncoderScorer
+
+    return EncoderScorer(
         s["model"], revision=s.get("revision"), max_length=s.get("max_length", 8192),
         truncation=s.get("truncation"), batch_size=s.get("batch_size", 16),
         device=s.get("device", device),
     )
+
+
+def shared_base(attacker: dict, scorer):
+    """The scorer's model when the attacker may drive it with the adapter off:
+    a LoRA scorer over the attacker's own model, revision and dtype."""
+    same = (getattr(scorer, "adapter", None) and getattr(scorer, "model_name", None) == attacker["model"]
+            and getattr(scorer, "revision", None) == attacker.get("revision")
+            and getattr(scorer, "dtype", None) == attacker.get("dtype", "bfloat16"))
+    if not same:
+        raise SystemExit("share_scorer_base: the scorer must be a LoRA decision model over the attacker's "
+                         "own model, revision and dtype")
+    return scorer._model
+
+
+def build_models(config: dict, device: str | None):
+    from dataprep.redteam.models import HFChatGenerator, HFJudge
+
+    scorer = build_detector(config["scorer"], device)
     a, j = config["attacker"], config["judge"]
+    shared = shared_base(a, scorer) if a.get("share_scorer_base") else None
     generator = HFChatGenerator(
         a["model"], revision=a.get("revision"), dtype=a.get("dtype", "bfloat16"),
-        device=a.get("device", device), temperature=a.get("temperature", 1.0),
+        device=scorer.device if shared is not None else a.get("device", device),
+        temperature=a.get("temperature", 1.0),
         top_p=a.get("top_p", 0.95), max_new_tokens=a.get("max_new_tokens", 96),
-        chat_template_kwargs=a.get("chat_template_kwargs"),
+        chat_template_kwargs=a.get("chat_template_kwargs"), shared_model=shared,
     )
     judge = HFJudge(
         j["model"], revision=j.get("revision"), dtype=j.get("dtype", "bfloat16"),

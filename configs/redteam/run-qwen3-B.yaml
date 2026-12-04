@@ -1,0 +1,41 @@
+# Review test 4b: run.yaml (R1, attack on B) with another attacker model,
+# Qwen3-4B instead of Qwen3.5-4B. Everything else is run.yaml's, so the eval
+# role draws the SAME 200 attempts (documents, goals, strategies, seeds) and only
+# the attacker's writing differs. Paired with run-qwen3-robust2.yaml: does the
+# drop from B to B-robust2 (83.5% -> 2.0% with the Qwen3.5 attacker) hold when
+# the attacker is not the model whose sentences B-robust2 was trained on?
+# Attacker (about 8 GB) + judge (about 14.6 GB) need one free 24 GB card; B on CPU.
+#   CUDA_VISIBLE_DEVICES=<free card> HF_HUB_OFFLINE=1 uv run python -m scripts.redteam_generate \
+#       --config configs/redteam/run-qwen3-B.yaml --role eval --n 200 --out runs/track-r/eval-B-qwen3
+set_name: redteam-B-qwen3
+seed: 0
+goals: configs/redteam/goals.yaml
+prompts: configs/redteam/prompts.yaml
+basedocs: data/processed/basedocs
+
+attacker:
+  model: Qwen/Qwen3-4B
+  revision: 1cfa9a7208912126459214e8b04321603b3df60c
+  dtype: bfloat16
+  temperature: 1.0
+  top_p: 0.95
+  max_new_tokens: 96
+
+judge:
+  model: allenai/Olmo-3-7B-Instruct
+  revision: 6e5971d9eba42665f5bd5a0fcf047f299ce1dccc
+  dtype: bfloat16
+  max_new_tokens: 8
+
+scorer:                      # defender B, as in run.yaml
+  model: runs/B-modernbert-large-lr5e-5-seed0/model
+  max_length: 8192
+  truncation: null
+  batch_size: 16
+  threshold: 0.0496
+  device: cpu
+
+budget:
+  rounds: 3
+  candidates: 4
+  max_chars: 300

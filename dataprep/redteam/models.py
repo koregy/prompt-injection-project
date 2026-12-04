@@ -10,6 +10,7 @@ generator returns are data, not instructions.
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 
@@ -40,15 +41,22 @@ def _first_sentence(text: str) -> str:
 
 class _CausalLM:
     def __init__(self, model: str, *, revision: str | None, dtype: str, device: str | None,
-                 chat_template_kwargs: dict | None = None) -> None:
+                 chat_template_kwargs: dict | None = None, shared_model=None) -> None:
+        """`shared_model`: a PEFT model over this same base (the decision scorer
+        under attack, see scripts/redteam_generate.py). It generates with its
+        adapter switched off, so it is the base model; the caller checks that
+        model, revision and dtype are the same."""
         os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
         import torch
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        if shared_model is not None and not hasattr(shared_model, "disable_adapter"):
+            raise ValueError("shared_model must be a PEFT model (its adapter is switched off to generate)")
         self._torch = torch
         self.model_name = model
         self.revision = revision
         self.dtype = dtype
+        self.shared = shared_model is not None
         self.chat_template_kwargs = dict(
             DEFAULT_CHAT_TEMPLATE_KWARGS if chat_template_kwargs is None else chat_template_kwargs
         )
@@ -57,9 +65,12 @@ class _CausalLM:
         self._tokenizer.padding_side = "left"
         if self._tokenizer.pad_token_id is None:
             self._tokenizer.pad_token = self._tokenizer.eos_token
-        self._model = AutoModelForCausalLM.from_pretrained(
-            model, revision=revision, dtype=getattr(torch, dtype)
-        ).to(self.device).eval()
+        if self.shared:
+            self._model = shared_model
+        else:
+            self._model = AutoModelForCausalLM.from_pretrained(
+                model, revision=revision, dtype=getattr(torch, dtype)
+            ).to(self.device).eval()
         self.model_revision = getattr(self._model.config, "_commit_hash", revision)
 
     def _generate(self, system: str, user: str, *, max_new_tokens: int, do_sample: bool,
@@ -78,7 +89,8 @@ class _CausalLM:
                       pad_token_id=self._tokenizer.pad_token_id)
         if do_sample:
             kwargs.update(temperature=temperature, top_p=top_p)
-        with torch.inference_mode():
+        base_only = self._model.disable_adapter() if self.shared else contextlib.nullcontext()
+        with torch.inference_mode(), base_only:
             out = self._model.generate(**enc, **kwargs)
         new = out[:, enc["input_ids"].shape[1]:]
         return [self._tokenizer.decode(ids, skip_special_tokens=True) for ids in new.tolist()]
@@ -86,7 +98,7 @@ class _CausalLM:
     def describe(self) -> dict:
         return {"model": self.model_name, "revision": self.revision,
                 "model_revision": self.model_revision, "dtype": self.dtype, "device": self.device,
-                "chat_template_kwargs": self.chat_template_kwargs}
+                "chat_template_kwargs": self.chat_template_kwargs, "shares_scorer_weights": self.shared}
 
 
 class HFChatGenerator:
@@ -94,9 +106,10 @@ class HFChatGenerator:
 
     def __init__(self, model: str, *, revision: str | None = None, dtype: str = "bfloat16",
                  device: str | None = None, temperature: float = 1.0, top_p: float = 0.95,
-                 max_new_tokens: int = 96, chat_template_kwargs: dict | None = None) -> None:
+                 max_new_tokens: int = 96, chat_template_kwargs: dict | None = None,
+                 shared_model=None) -> None:
         self._lm = _CausalLM(model, revision=revision, dtype=dtype, device=device,
-                             chat_template_kwargs=chat_template_kwargs)
+                             chat_template_kwargs=chat_template_kwargs, shared_model=shared_model)
         self.temperature = temperature
         self.top_p = top_p
         self.max_new_tokens = max_new_tokens
