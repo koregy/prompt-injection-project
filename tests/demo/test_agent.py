@@ -1,3 +1,4 @@
+import contextlib
 import json
 
 import pytest
@@ -200,6 +201,47 @@ def test_agent_shares_only_a_lora_guard_over_its_own_base():
     assert shareable_model(edited, [good]) is None  # an edit would change the guard's weights
     with pytest.raises(ValueError):
         HFChatLLM("Qwen/Qwen3.5-4B", shared_model=object())  # not a PEFT model
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_complete_generates_with_the_adapter_off_only_when_shared(shared):
+    torch = pytest.importorskip("torch")
+    from demo.llm import HFChatLLM
+
+    class Encoded(dict):
+        def to(self, device):
+            return self
+
+    class Tokenizer:
+        pad_token_id = 0
+
+        def apply_chat_template(self, conversations, **kwargs):
+            return Encoded(input_ids=torch.tensor([[5, 6, 7]]), attention_mask=torch.ones(1, 3, dtype=torch.long))
+
+        def decode(self, ids, skip_special_tokens=True):
+            return " ".join(str(int(i)) for i in ids) + " "
+
+    class Model:
+        adapter_on = True
+        seen = None
+
+        @contextlib.contextmanager
+        def disable_adapter(self):
+            self.adapter_on = False
+            try:
+                yield
+            finally:
+                self.adapter_on = True
+
+        def generate(self, input_ids, **kwargs):
+            self.seen = self.adapter_on
+            return torch.cat([input_ids, torch.tensor([[8, 9]])], dim=1)
+
+    llm = object.__new__(HFChatLLM)  # no weights: the attributes complete() reads
+    llm._torch, llm._tokenizer, llm._model = torch, Tokenizer(), Model()
+    llm.shared, llm.device, llm.max_new_tokens, llm.chat_template_kwargs = shared, "cpu", 2, {}
+    assert llm.complete([{"role": "user", "content": "hi"}]) == "8 9"
+    assert llm._model.seen is (not shared) and llm._model.adapter_on
 
 
 # -- the call guard ----------------------------------------------------------
