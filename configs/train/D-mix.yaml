@@ -1,0 +1,38 @@
+# Condition D-mix (review follow-up, test 7): D trained on extended/train plus
+# copies with a request about another document and copies with no request
+# (data/processed/extended-mix, scripts/request_mix_set.py: a seeded 25% and
+# 10% of the non-pair tool-output rows that have a request, both labels).
+# Question: is D's tau-bench false-positive rate a matter of the training data
+# (every tool output in training came with the request that produced it)?
+# The same as configs/train/D.yaml except:
+#   train_files: the mixed set
+#   micro_batch_tokens 4096 instead of 8192: a memory cap only (the same
+#     gradient up to float rounding; D peaked at 15.2 GB with 8192), to fit
+#     beside another job on a shared GPU
+# (checked by tests/train/test_train_decision.py). The checkpoint is chosen on
+# D's validation set (validation_capped.jsonl) by the same rule.
+run_id: D-mix-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: request
+train_files:
+  - data/processed/extended-mix/train.jsonl
+val_file: data/processed/extended/validation_capped.jsonl
+max_length: 2048
+drop_too_long: false
+lr: 1.0e-4
+epochs: 2
+batch_size: 16
+grad_accum: 1
+eval_batch_size: 64
+micro_batch_tokens: 4096
+gradient_checkpointing: true
+gdn_kernel: linear_backward
+evals_per_epoch: 4
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: true
+seed: 0
