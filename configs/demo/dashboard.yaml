@@ -9,17 +9,17 @@
 #
 # Never use this file for training, thresholds or prompt wording.
 
-title: 프롬프트 인젝션 가드 대시보드
-subtitle: 챌린지 점수는 agent에서도 통하는가
+title: 간접 프롬프트 인젝션 탐지 대시보드
+subtitle: 메일·웹페이지·API 응답에 숨은 명령을 에이전트가 읽기 전에 막는다
 
 kpis:
-  - label: 챌린지 test F1 (제출 모델)
-    value: "0.9832"
-    detail: DeBERTa-v3-large 두 개 + Qwen3.5-4B decision model. 기준선 A는 0.9759. test는 한 번만 채점
-    source: README 1
+  - label: AgentDojo 공격 탐지율
+    value: "89.2% → 99.7%"
+    detail: 같은 agent 형태의 데이터에서 인코더 B → 4B 백본 D-요청 제거. 대신 1,000토큰 지연 68 → 358 ms
+    source: README 2.3, 2.8
   - label: AgentDojo 정상 도구 출력 오탐률
     value: "59.4% → 1.4%"
-    detail: S-Labs로만 학습한 A → agent 형태의 데이터로 학습한 D-요청 제거 (탐지율 99.7%)
+    detail: 사용자 프롬프트 데이터로만 학습한 A → agent 형태의 데이터로 학습한 D-요청 제거
     source: README 2.3
   - label: 점수를 보며 고쳐 쓰는 공격의 성공률
     value: "83.5% → 2.0%"
