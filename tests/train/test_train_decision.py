@@ -157,9 +157,10 @@ def test_d_mix_config_differs_from_d_only_in_data_and_memory_cap():
     d = td.load_config(str(REPO_ROOT / "configs/train/D.yaml"), {})
     mix = td.load_config(str(REPO_ROOT / "configs/train/D-mix.yaml"), {})
     differ = {k for k in set(d) | set(mix) if d.get(k) != mix.get(k)}
-    assert differ == {"run_id", "train_files", "micro_batch_tokens"}
+    assert differ == {"run_id", "train_files", "micro_batch_tokens", "gpu_memory_limit_gb"}
     assert mix["train_files"] == ["data/processed/extended-mix/train.jsonl"]
     assert mix["val_file"] == d["val_file"]
+    assert mix["gpu_memory_limit_gb"] <= 13.2  # the trainer's own cap replaces capped.py's (shared GPU)
 
 
 def test_contrast_free_d_noreq_config_differs_only_in_data_and_checkpoints():
