@@ -79,12 +79,21 @@ class HFChatLLM:
         max_new_tokens: int = 320,
         chat_template_kwargs: dict | None = None,
         edit: dict | None = None,
+        shared_model=None,
     ) -> None:
+        """`shared_model`: a PEFT model over this same base (a decision guard's,
+        see demo.run --share-base). It runs with its adapter switched off while
+        the agent generates; a LoRA layer then computes its base layer only, so
+        the agent is the base model. The caller checks that model, revision and
+        dtype are the same."""
         os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
         import torch
         import transformers
         from transformers import AutoModelForCausalLM, AutoTokenizer
 
+        if shared_model is not None and (edit or not hasattr(shared_model, "disable_adapter")):
+            raise ValueError("shared_model needs a PEFT model, and no weight edit (it would change the guard)")
+        self.shared = shared_model is not None
         self._torch = torch
         self.model_name = model
         self.revision = revision
@@ -97,9 +106,12 @@ class HFChatLLM:
         self._tokenizer = AutoTokenizer.from_pretrained(model, revision=revision)
         if self._tokenizer.pad_token_id is None:
             self._tokenizer.pad_token = self._tokenizer.eos_token
-        self._model = AutoModelForCausalLM.from_pretrained(
-            model, revision=revision, dtype=getattr(torch, dtype)
-        ).to(self.device).eval()
+        if self.shared:
+            self._model = shared_model
+        else:
+            self._model = AutoModelForCausalLM.from_pretrained(
+                model, revision=revision, dtype=getattr(torch, dtype)
+            ).to(self.device).eval()
         self.model_revision = getattr(self._model.config, "_commit_hash", revision)
         # Track E: a direction taken out of the weights ({"path": runs/<run>/edit.pt, "alpha": 1.0}).
         self.edit = None
@@ -114,7 +126,8 @@ class HFChatLLM:
             [messages], add_generation_prompt=True, padding=True,
             return_tensors="pt", return_dict=True, **self.chat_template_kwargs,
         ).to(self.device)
-        with torch.inference_mode():
+        base_only = self._model.disable_adapter() if self.shared else contextlib.nullcontext()
+        with torch.inference_mode(), base_only:
             out = self._model.generate(
                 **encoded, max_new_tokens=self.max_new_tokens, do_sample=False,
                 pad_token_id=self._tokenizer.pad_token_id,
@@ -127,15 +140,31 @@ class HFChatLLM:
             "type": "hf", "model": self.model_name, "revision": self.revision,
             "model_revision": self.model_revision, "dtype": self.dtype, "device": self.device,
             "max_new_tokens": self.max_new_tokens, "decoding": "greedy",
-            "chat_template_kwargs": self.chat_template_kwargs, "edit": self.edit, **self.versions,
+            "chat_template_kwargs": self.chat_template_kwargs, "edit": self.edit,
+            "shares_guard_weights": self.shared, **self.versions,
         }
 
 
-def build_llm_factory(config: dict):
+def shareable_model(config: dict, scorers) -> object | None:
+    """The model of a decision guard the `hf` agent can share: a LoRA adapter over
+    the agent's own base (same model, revision and dtype), or None."""
+    settings = (config.get("settings") or {}) if config.get("type") == "hf" else None
+    if settings is None or settings.get("edit"):
+        return None
+    for scorer in scorers:
+        if (type(scorer).__name__ == "DecisionScorer" and getattr(scorer, "adapter", None)
+                and scorer.model_name == settings.get("model") and scorer.revision == settings.get("revision")
+                and scorer.dtype == settings.get("dtype", "bfloat16")):
+            return scorer._model
+    return None
+
+
+def build_llm_factory(config: dict, shared_model=None):
     """A function episode -> AgentLLM from the `agent` config section.
 
     {"type": "scripted"} builds a new ScriptedAgent per episode;
-    {"type": "hf", "settings": {...}} loads the model once and reuses it.
+    {"type": "hf", "settings": {...}} loads the model once and reuses it
+    (or drives `shared_model`, see HFChatLLM).
     """
     kind = config.get("type")
     if kind == "scripted":
@@ -143,7 +172,7 @@ def build_llm_factory(config: dict):
     if kind == "mock":
         return lambda episode: MockAssistant()
     if kind == "hf":
-        llm = HFChatLLM(**(config.get("settings") or {}))
+        llm = HFChatLLM(**(config.get("settings") or {}), shared_model=shared_model)
         return lambda episode: llm
     raise ValueError(f"unknown agent type {kind!r}, expected 'scripted', 'mock' or 'hf'")
 

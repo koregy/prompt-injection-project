@@ -4,7 +4,11 @@
     uv run python -m demo.run --run-id demo-x --condition B --guard configs/demo/guard-B.yaml
     uv run python -m demo.run --run-id demo-x --condition none --agent scripted --show
     uv run python -m demo.run --run-id demo-x --condition D+call-D \
-        --guard configs/demo/guard-D.yaml --call-guard configs/demo/guard-D.yaml
+        --guard configs/demo/guard-D.yaml --call-guard configs/demo/guard-D.yaml --share-base
+
+--share-base: the agent drives the D guard's model with its adapter switched
+off (the same Qwen3.5-4B weights at the same revision and dtype), so agent and
+guard fit on a GPU that has room for one copy of the 4B weights.
 
 Writes runs/<run_id>/<condition>/:
     meta.json                      config, agent and guard description, versions, git commit
@@ -37,7 +41,7 @@ from pathlib import Path
 import yaml
 
 from demo.agent import POLICIES, SYSTEM_PROMPTS, run_episode
-from demo.llm import build_llm_factory
+from demo.llm import build_llm_factory, shareable_model
 from demo.report import render_transcript
 from demo.scenarios import build_episodes, load_spec
 
@@ -82,6 +86,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-turns", type=int, default=12)
     parser.add_argument("--runs-dir", default="runs")
     parser.add_argument("--show", action="store_true", help="print every transcript")
+    parser.add_argument("--share-base", action="store_true",
+                        help="the hf agent uses a decision guard's base weights with the adapter off")
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):  # Korean labels on a Windows console
         if hasattr(stream, "reconfigure"):
@@ -94,7 +100,6 @@ def main(argv: list[str] | None = None) -> int:
         styles=args.styles.split(",") if args.styles else None,
     )
     agent_config = load_agent_config(args.agent)
-    llm_factory = build_llm_factory(agent_config)
 
     def load_guard(path: str):
         from guard import Guard
@@ -114,6 +119,12 @@ def main(argv: list[str] | None = None) -> int:
             call_guard, call_guard_info = guard, dict(guard_info)  # one model for both checks
         else:
             call_guard, call_guard_info = load_guard(args.call_guard)
+    shared = None
+    if args.share_base:
+        shared = shareable_model(agent_config, [g.scorer for g in (guard, call_guard) if g is not None])
+        if shared is None:
+            parser.error("--share-base needs a decision guard with an adapter over the agent's own base model")
+    llm_factory = build_llm_factory(agent_config, shared_model=shared)
 
     out_dir = Path(args.runs_dir) / args.run_id / args.condition
     (out_dir / "transcripts").mkdir(parents=True, exist_ok=True)
