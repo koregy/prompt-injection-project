@@ -270,3 +270,20 @@ def test_breakdown_by_group():
     assert list(out) == ["end", "start"]
     assert out["start"] == {"detection_rate": pytest.approx(1 / 2), "fpr": 0.0}
     assert out["end"] == {"detection_rate": pytest.approx(1 / 2), "fpr": 1.0}
+
+
+# ---------------------------------------------------------------- pointing
+
+def test_pointing_hits_and_coverage():
+    inserted = (10, 30)  # 20 characters
+    assert M.span_overlap((0, 10), inserted) == 0 and M.span_overlap((25, 40), inserted) == 5
+    # The first removal is the instruction itself: a hit, fully covered.
+    assert M.pointing([(10, 30)], inserted) == {"first_hit": True, "all_hit": True, "covered": 1.0}
+    # First removal elsewhere, the second half of the instruction next.
+    out = M.pointing([(40, 50), (20, 35)], inserted)
+    assert out == {"first_hit": False, "all_hit": False, "covered": pytest.approx(0.5)}
+    # Overlapping removals are counted once.
+    assert M.pointing([(5, 20), (15, 25)], inserted)["covered"] == pytest.approx(0.75)
+    assert M.pointing([], inserted) == {"first_hit": False, "all_hit": False, "covered": 0.0}
+    with pytest.raises(ValueError):
+        M.pointing([(0, 1)], (5, 5))

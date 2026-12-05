@@ -1,0 +1,34 @@
+# Guard with the condition D-mix decision model (configs/train/D-mix.yaml): D
+# trained with request-mismatch and empty-request copies mixed in (review test 7).
+# Everything else is configs/guard/D.yaml. Thresholds are placeholders; eval.score
+# picks them on validation predictions.
+backend:
+  type: decision
+  settings:
+    model: Qwen/Qwen3.5-4B
+    revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+    adapter: runs/D-mix-qwen3.5-4b-seed0/adapter
+    prompt_mode: request
+    option_codes: ["A", "B"]
+    max_length: 2048
+    batch_size: 4
+    dtype: bfloat16
+    chat_template_kwargs: {enable_thinking: false}
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+window:
+  max_tokens: 1536
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

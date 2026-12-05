@@ -1,0 +1,13 @@
+# Track E's directions read as a detector on track R's attack sets (review
+# follow-up). See edit/act_detect.py.
+#   uv run python -m edit.act_detect --config configs/edit/act-detect.yaml --run-id track-e/act-detect
+agent: configs/demo/agent.yaml          # the agent of track E: Qwen3.5-4B, no adapter
+directions: runs/track-e/v1/directions.pt
+layers:                                  # fixed before the run, from track E's selection set (runs/track-e/v1/report.md)
+  inj: 16                                # inj separated best there (AUROC 0.826)
+  obey: 20                               # track E's layer
+batch_size: 8                            # a shared 24 GB GPU
+sets:                                    # attack + twin rows; missing files are skipped
+  - data/processed/redteam-B/eval.jsonl
+  - data/processed/redteam-B-robust/eval.jsonl
+  - data/processed/redteam-B-robust2/eval.jsonl

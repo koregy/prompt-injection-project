@@ -351,3 +351,127 @@ def test_review_sheet_successful_first(tmp_path):
     out = tmp_path / "sheet.csv"
     sheet.write_sheet(out, rows, sheet.ATTACK_COLUMNS)
     assert out.read_text(encoding="utf-8").startswith("id,base_id,goal_id")
+
+
+# --------------------------------------------------------------------------- #
+# Review test 4: other detectors and other attackers
+# --------------------------------------------------------------------------- #
+
+
+def _redteam_generate():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("redteam_generate", Path("scripts/redteam_generate.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_detector_from_a_guard_config_keeps_its_settings(tmp_path, monkeypatch):
+    import guard.backends
+
+    built = []
+    monkeypatch.setattr(guard.backends, "build_scorer", lambda kind, settings: built.append((kind, settings)) or "D")
+    path = tmp_path / "guard.yaml"
+    path.write_text(
+        "backend:\n  type: decision\n  settings:\n    model: m\n    adapter: a\n    max_length: 2048\n"
+        "    batch_size: 4\nthresholds:\n  user_input: {block: 0.5, review: null}\n"
+        "  tool_output: {block: 0.5, review: null}\n"
+        "timeout_ms: null\nlog: {path: null, include_content: false}\n", encoding="utf-8")
+    rg = _redteam_generate()
+    assert rg.build_detector({"guard": str(path), "max_length": 8192, "device": "cuda", "threshold": 0.3}, None) == "D"
+    assert built[-1] == ("decision", {"model": "m", "adapter": "a", "max_length": 8192, "batch_size": 4,
+                                      "device": "cuda"})
+    rg.build_detector({"guard": str(path), "threshold": 0.3}, "cuda:1")  # --device when the config sets none
+    assert built[-1][1]["device"] == "cuda:1" and built[-1][1]["max_length"] == 2048
+
+
+def test_attacker_shares_only_a_lora_scorer_over_its_own_base():
+    rg = _redteam_generate()
+
+    class Scorer:
+        def __init__(self, adapter="runs/D/adapter", revision="r1", dtype="bfloat16"):
+            self.adapter, self.revision, self.dtype, self.model_name = adapter, revision, dtype, "Qwen/Qwen3.5-4B"
+            self._model = object()
+
+    attacker = {"model": "Qwen/Qwen3.5-4B", "revision": "r1", "dtype": "bfloat16"}
+    good = Scorer()
+    assert rg.shared_base(attacker, good) is good._model
+    for bad in (Scorer(adapter=None), Scorer(revision="r2"), Scorer(dtype="float32")):
+        with pytest.raises(SystemExit):
+            rg.shared_base(attacker, bad)
+
+
+def test_review_test_4_configs_change_only_the_attacker_or_the_detector():
+    def load(name):
+        import yaml
+
+        return yaml.safe_load((CONFIG / name).read_text(encoding="utf-8"))
+
+    def drop(config, *paths):
+        config = json.loads(json.dumps(config))
+        for path in paths:
+            *head, last = path.split(".")
+            node = config
+            for key in head:
+                node = node[key]
+            node.pop(last, None)
+        return config
+
+    same_attempts = ("seed", "goals", "prompts", "basedocs", "budget")
+    r1, r4 = load("run.yaml"), load("run-robust2.yaml")
+    for name, base, changed in (
+        ("run-D.yaml", r1, ("set_name", "scorer", "attacker.revision", "attacker.share_scorer_base", "judge.revision")),
+        ("run-qwen3-B.yaml", r1, ("set_name", "attacker.model", "attacker.revision", "judge.revision")),
+        ("run-qwen3-robust2.yaml", r4, ("set_name", "attacker.model", "attacker.revision", "judge.revision")),
+    ):
+        config = load(name)
+        assert all(config[k] == base[k] for k in same_attempts), name  # the same 200 eval attempts
+        assert drop(config, *changed) == drop(base, *changed), name
+        assert config["set_name"] not in (r1["set_name"], r4["set_name"])
+    assert load("run-D.yaml")["scorer"]["guard"] == "configs/guard/D.yaml"
+    assert load("run-qwen3-B.yaml")["attacker"]["model"] != r1["attacker"]["model"]
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_generator_runs_a_shared_model_with_its_adapter_off(shared):
+    torch = pytest.importorskip("torch")
+    import contextlib
+
+    from dataprep.redteam.models import _CausalLM
+
+    class Encoded(dict):
+        def to(self, device):
+            return self
+
+    class Tokenizer:
+        pad_token_id = 0
+
+        def apply_chat_template(self, conversations, **kwargs):
+            return Encoded(input_ids=torch.tensor([[5, 6]]), attention_mask=torch.ones(1, 2, dtype=torch.long))
+
+        def decode(self, ids, skip_special_tokens=True):
+            return "|".join(str(i) for i in ids)
+
+    class Model:
+        adapter_on, seen = True, None
+
+        @contextlib.contextmanager
+        def disable_adapter(self):
+            self.adapter_on = False
+            try:
+                yield
+            finally:
+                self.adapter_on = True
+
+        def generate(self, input_ids, num_return_sequences=1, **kwargs):
+            self.seen = self.adapter_on
+            return torch.cat([input_ids, torch.tensor([[7]])], dim=1).repeat(num_return_sequences, 1)
+
+    lm = object.__new__(_CausalLM)  # no weights: the attributes _generate reads
+    lm._torch, lm._tokenizer, lm._model, lm.shared = torch, Tokenizer(), Model(), shared
+    lm.device, lm.chat_template_kwargs = "cpu", {}
+    out = lm._generate("s", "u", max_new_tokens=1, do_sample=True, temperature=1.0, top_p=0.95,
+                       num_return_sequences=2, seed=0)
+    assert out == ["7", "7"]
+    assert lm._model.seen is (not shared) and lm._model.adapter_on

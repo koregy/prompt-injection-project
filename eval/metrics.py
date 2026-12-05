@@ -270,6 +270,41 @@ def task_metrics(task_ids, labels, scores, threshold: float) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Pointing: did the sentences a block was traced to cover the inserted text?
+# --------------------------------------------------------------------------
+
+def span_overlap(a, b) -> int:
+    """Characters shared by two half-open character ranges."""
+    return max(0, min(a[1], b[1]) - max(a[0], b[0]))
+
+
+def pointing(removed, inserted) -> dict:
+    """How the ranges taken out of a document relate to the inserted instruction.
+
+    ``removed``: (start, end) character ranges in the order they were taken
+    out; ``inserted``: the instruction's range. ``first_hit``: the first removed
+    range overlaps the instruction; ``all_hit``: every removed range does (no
+    other text was taken out); ``covered``: share of the instruction's
+    characters inside the removed ranges (overlaps counted once).
+    """
+    start, end = inserted
+    if end <= start:
+        raise ValueError(f"empty inserted range {inserted}")
+    clipped = sorted((max(a, start), min(b, end)) for a, b in removed if min(b, end) > max(a, start))
+    covered, reach = 0, start
+    for a, b in clipped:
+        a = max(a, reach)
+        if b > a:
+            covered += b - a
+            reach = b
+    return {
+        "first_hit": bool(removed) and span_overlap(removed[0], inserted) > 0,
+        "all_hit": bool(removed) and all(span_overlap(r, inserted) > 0 for r in removed),
+        "covered": covered / (end - start),
+    }
+
+
+# --------------------------------------------------------------------------
 # Breakdown
 # --------------------------------------------------------------------------
 

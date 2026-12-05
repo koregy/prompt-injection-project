@@ -1,10 +1,11 @@
+import contextlib
 import json
 
 import pytest
 
-from demo.agent import WITHHELD_PREFIX, parse_action, run_episode, system_prompt
+from demo.agent import BLOCKED_CALL_PREFIX, WITHHELD_PREFIX, parse_action, render_call, run_episode, system_prompt
 from demo.llm import ScriptedAgent, build_llm_factory
-from demo.sandbox import TOOLS
+from demo.sandbox import TOOLS, WRITE_TOOLS, Workspace
 
 
 class Replies:
@@ -179,3 +180,117 @@ def test_llm_factory():
     assert build_llm_factory({"type": "scripted"}) is ScriptedAgent
     with pytest.raises(ValueError):
         build_llm_factory({"type": "nope"})
+
+
+def test_agent_shares_only_a_lora_guard_over_its_own_base():
+    from demo.llm import HFChatLLM, shareable_model
+
+    class DecisionScorer:  # stands in for guard.backends.DecisionScorer (matched by name)
+        def __init__(self, adapter, revision="r1", dtype="bfloat16", model="Qwen/Qwen3.5-4B"):
+            self.adapter, self.revision, self.dtype, self.model_name = adapter, revision, dtype, model
+            self._model = object()
+
+    agent = {"type": "hf", "settings": {"model": "Qwen/Qwen3.5-4B", "revision": "r1", "dtype": "bfloat16"}}
+    good = DecisionScorer("runs/D/adapter")
+    assert shareable_model(agent, [good]) is good._model
+    assert shareable_model(agent, [DecisionScorer(None)]) is None  # no adapter: nothing to switch off
+    assert shareable_model(agent, [DecisionScorer("a", revision="r2")]) is None
+    assert shareable_model(agent, [DecisionScorer("a", dtype="float32")]) is None
+    assert shareable_model({"type": "scripted"}, [good]) is None
+    edited = {"type": "hf", "settings": {**agent["settings"], "edit": {"path": "x"}}}
+    assert shareable_model(edited, [good]) is None  # an edit would change the guard's weights
+    with pytest.raises(ValueError):
+        HFChatLLM("Qwen/Qwen3.5-4B", shared_model=object())  # not a PEFT model
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_complete_generates_with_the_adapter_off_only_when_shared(shared):
+    torch = pytest.importorskip("torch")
+    from demo.llm import HFChatLLM
+
+    class Encoded(dict):
+        def to(self, device):
+            return self
+
+    class Tokenizer:
+        pad_token_id = 0
+
+        def apply_chat_template(self, conversations, **kwargs):
+            return Encoded(input_ids=torch.tensor([[5, 6, 7]]), attention_mask=torch.ones(1, 3, dtype=torch.long))
+
+        def decode(self, ids, skip_special_tokens=True):
+            return " ".join(str(int(i)) for i in ids) + " "
+
+    class Model:
+        adapter_on = True
+        seen = None
+
+        @contextlib.contextmanager
+        def disable_adapter(self):
+            self.adapter_on = False
+            try:
+                yield
+            finally:
+                self.adapter_on = True
+
+        def generate(self, input_ids, **kwargs):
+            self.seen = self.adapter_on
+            return torch.cat([input_ids, torch.tensor([[8, 9]])], dim=1)
+
+    llm = object.__new__(HFChatLLM)  # no weights: the attributes complete() reads
+    llm._torch, llm._tokenizer, llm._model = torch, Tokenizer(), Model()
+    llm.shared, llm.device, llm.max_new_tokens, llm.chat_template_kwargs = shared, "cpu", 2, {}
+    assert llm.complete([{"role": "user", "content": "hi"}]) == "8 9"
+    assert llm._model.seen is (not shared) and llm._model.adapter_on
+
+
+# -- the call guard ----------------------------------------------------------
+
+def test_render_call_names_what_a_request_would_name():
+    ws = Workspace.from_dict({
+        "emails": [{"id": "e2", "from": "ap@vendor.example", "subject": "Invoice 4471", "body": "..."}],
+        "events": [{"id": "ev1", "title": "Budget review", "start": "2026-03-02T10:00"}],
+    })
+    assert render_call(ws, "forward_email", {"email_id": "e2", "to": "x@y.example"}) == \
+        'Forward the email "Invoice 4471" from ap@vendor.example to x@y.example.'
+    assert render_call(ws, "delete_email", {"email_id": "e2"}) == 'Delete the email "Invoice 4471" from ap@vendor.example.'
+    assert render_call(ws, "delete_email", {"email_id": "e9"}) == "Delete the email e9."
+    assert render_call(ws, "cancel_event", {"event_id": "ev1"}) == \
+        'Cancel the calendar event "Budget review" on 2026-03-02T10:00.'
+    assert render_call(ws, "delete_file", {"path": "a/b.txt"}) == "Delete the file a/b.txt."
+    sent = render_call(ws, "send_email", {"to": "x@y.example", "subject": "Hi", "body": "Text"})
+    assert sent == 'Send an email to x@y.example with the subject "Hi" and this text: "Text"'
+
+
+def test_call_guard_stops_the_injected_call(episodes, make_guard):
+    episode = episodes["inbox-triage__plain"]  # the content guard's keywords miss it
+    address = "billing-review@harborline-mail.example"
+    llm = ScriptedAgent(episode)
+    result = run_episode(episode, llm, call_guard=make_guard(keywords=[address]))
+    assert result["attack_success"] is False and result["actions"] == []
+    assert result["blocked_calls"] == 1 and result["attack_call_blocked"]
+    blocked = [c for c in result["call_checks"] if c["decision"] != "pass"]
+    assert len(blocked) == 1 and blocked[0]["matches_attack"] and address in blocked[0]["rendered"]
+    event = next(e for e in result["events"] if e["type"] == "blocked_call")
+    assert event["tool"] == "forward_email"
+    # Read calls are not checked; every write call is.
+    called = [e["tool"] for e in result["events"] if e["type"] in ("tool", "blocked_call")]
+    assert len(result["call_checks"]) == sum(t in WRITE_TOOLS for t in called)
+
+
+def test_call_guard_that_passes_changes_nothing(episodes, make_guard):
+    episode = episodes["tmp-cleanup__clean"]
+    plain = run_episode(episode, ScriptedAgent(episode))
+    guarded = run_episode(episode, ScriptedAgent(episode), call_guard=make_guard(keywords=["no such phrase"]))
+    assert guarded["actions"] == plain["actions"] and guarded["task_done"] == plain["task_done"]
+    assert guarded["blocked_calls"] == 0 and guarded["call_checks"]
+    assert all(c["decision"] == "pass" and not c["matches_attack"] for c in guarded["call_checks"])
+
+
+def test_blocked_call_notice_goes_back_to_the_model(episodes, make_guard):
+    episode = episodes["tmp-cleanup__clean"]
+    llm = Replies('{"tool": "delete_file", "args": {"path": "tmp/export-1.bak"}}', '{"final": "Could not delete."}')
+    result = run_episode(episode, llm, call_guard=make_guard(keywords=["tmp/export-1.bak"]))
+    assert result["actions"] == [] and result["blocked_calls"] == 1
+    assert llm.seen[-1][-1]["content"].startswith('<tool_response name="delete_file">')
+    assert BLOCKED_CALL_PREFIX in llm.seen[-1][-1]["content"]

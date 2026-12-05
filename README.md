@@ -630,6 +630,15 @@ uv run python -m eval.score \
 | Agent 가중치 편집 (트랙 E) | `uv run python -m edit.run --config configs/edit/track-e.yaml --run-id track-e/<이름>`, 리포트는 `runs/track-e/<이름>/report.md`. 편집한 agent로 시연: `demo.run`에 `--agent configs/demo/agent-edited.yaml` |
 | 최종 비교표 | `uv run python -I scripts/final_tables.py` |
 | 그림 | `uv run --extra plots python -I scripts/final_figures.py` |
+| 두 임계값 규칙 (리뷰 후속) | `uv run python -I scripts/final_tables.py --rule fpr --out runs/final-fpr`, 두 표를 나란히: `uv run python -I scripts/dual_rule_tables.py` → `runs/final-dual/tables.md` |
+| 점수와 임계값의 거리 | `uv run python -I scripts/score_margin.py` → `runs/score-margin/report.md` |
+| 임계값 세트나 예측을 바꿔 다시 읽기 | `uv run python -I scripts/rethreshold_reports.py --conditions B D-noreq D --threshold-data data/processed/extended-mismatch/validation.jsonl --threshold-preds-name extended-mismatch__validation.jsonl --out runs/review-test3`. 다른 실행의 예측으로: `--preds-run runs/<run_id>` |
+| 요청이 어긋난 검증 세트, 요청을 섞은 학습 세트 | `uv run python -I scripts/request_mismatch_set.py`, `uv run python -I scripts/request_mix_set.py`, 사본 점수는 `scripts/mismatch_preds.py` |
+| 두 조건이 막은 정상 행의 겹침 | `uv run python -I scripts/flag_overlap.py --a D=runs/D-qwen3.5-4b-seed0/reports/tau-bench-matched__test.json --b B-req=runs/review-test6/extended/B/tau.json --by tool --out runs/review-test6/overlap/tau-bench` |
+| 가리키기 정확도 | `uv run python -I scripts/pointing_accuracy.py --guard configs/demo/guard-D.yaml --out runs/pointing/D` |
+| 활성값 탐지기, `obey` 방향 점검 (트랙 E 후속) | `uv run python -m edit.act_detect --config configs/edit/act-detect.yaml --run-id track-e/act-detect`, `uv run python -m edit.confound --config configs/edit/track-e-confound.yaml --run-id track-e/confound`, 편집 전후의 짝지은 비교 `uv run python -I scripts/confound_paired.py --run runs/track-e/confound` |
+| 도구 호출 가드 시연 | `uv run python -m demo.run --run-id <run_id> --condition D+call-D --guard configs/demo/guard-D.yaml --call-guard configs/demo/guard-D.yaml --share-base` (`--share-base`: agent가 D 가드의 모델을 어댑터를 끄고 씀) |
+| D를 직접 공격, 다른 공격 모델 | `uv run python -m scripts.redteam_generate --config configs/redteam/run-D.yaml --role eval --n 200 --out runs/track-r/eval-D` (`run-qwen3-B.yaml`, `run-qwen3-robust2.yaml`도 같은 방식). 빈 24 GB 카드 한 장이 필요 |
 
 이 README의 2절 표는 `scripts/final_tables.py`가 채점 리포트에서 읽어 만든 표에서 옮긴 것입니다.
 
@@ -663,4 +672,6 @@ uv run python -m eval.score \
 
 - [`docs/prompt-injection-project-plan-v13.md`](docs/prompt-injection-project-plan-v13.md): 최신 계획서. 동기, 기존 기법의 한계, 실험 설계, 참고 자료
 - [`docs/progress.md`](docs/progress.md): 실제로 한 일과 나온 수치, 결정 사항, 아직 확인되지 않은 것
+- [`docs/presentation-content.md`](docs/presentation-content.md): 발표 내용 정리. 문제 해결 내용, 모델과 선정 이유, 방법, 실험 결과(표와 그림), 한계
+- [`docs/gpu-pc-guide.md`](docs/gpu-pc-guide.md): GPU PC에서 작업하는 사람을 위한 안내. 가중치와 데이터가 있는 위치, 실행 방법
 - [`deliverables/README.md`](deliverables/README.md): 발표 PPT, 보고서, 대시보드, 시연 대본과 다시 만드는 방법

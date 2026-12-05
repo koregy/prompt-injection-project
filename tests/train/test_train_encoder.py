@@ -55,6 +55,28 @@ def test_b_config_keeps_a_training_settings_on_the_extended_data():
     assert b["train_files"] == ["data/processed/extended/train.jsonl"]
     assert b["val_file"] == "data/processed/extended/validation_capped.jsonl"
 
+def test_request_input_is_checked(tmp_path):
+    assert te.load_config(write_config(tmp_path), {})["input"] == "content"
+    assert te.load_config(write_config(tmp_path, input="request_content"), {})["input"] == "request_content"
+    for bad in ({"input": "request"}, {"input": "request_content", "readout": "mask_options"}):
+        with pytest.raises(SystemExit):
+            te.load_config(write_config(tmp_path, **bad), {})
+
+
+def test_b_req_config_differs_from_b_only_in_the_input():
+    b = te.load_config(str(REPO_ROOT / "configs/train/B.yaml"), {})
+    br = te.load_config(str(REPO_ROOT / "configs/train/B-req.yaml"), {})
+    differ = {k for k in set(b) | set(br) if b.get(k) != br.get(k)}
+    assert differ <= {"run_id", "input", "revision", "micro_batch_tokens", "notes"}
+    assert br["input"] == "request_content" and b["input"] == "content"
+    # B's recorded base commit, so both start from the same weights
+    info = REPO_ROOT / "runs/B-modernbert-large-lr5e-5-seed0/run_info.json"
+    if info.exists():
+        import json
+
+        assert br["revision"] == json.loads(info.read_text(encoding="utf-8"))["base_model_commit"]
+
+
 def test_contrast_free_b_config_differs_from_b_only_in_data():
     b = te.load_config(str(REPO_ROOT / "configs/train/B.yaml"), {})
     nc = te.load_config(str(REPO_ROOT / "configs/train/B-nocontrast.yaml"), {})
