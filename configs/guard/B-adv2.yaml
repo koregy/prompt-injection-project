@@ -1,0 +1,31 @@
+# Guard with the B-adv2 encoder (track R round 2, the final robust B: B trained
+# further on the training-side attacks written against B and B-adv and on hard
+# benign sentences; README section 3). Same settings as configs/guard/B.yaml and
+# as runs/track-r/B-adv2-score/guard.yaml.
+# Thresholds are placeholders; batch scoring writes scores only, and the reported
+# thresholds are chosen on validation predictions by eval.score (review test 2).
+backend:
+  type: encoder
+  settings:
+    model: runs/B-adv2-modernbert-large-lr1e-5-seed0/model
+    injection_label: 1
+    max_length: 8192
+    batch_size: 8
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+window:
+  max_tokens: 8000
+  stride: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false
