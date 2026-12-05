@@ -1,0 +1,26 @@
+# Condition B-req (review follow-up, test 6): condition B with the user request
+# attached. The encoder reads the text pair (user_request, content), that is
+# [CLS] request [SEP] content [SEP]; an empty request is an empty first text.
+# Question: can the 0.4B encoder read the request the way D (Qwen3.5-4B) does,
+# or does reading it need the 4B decision model?
+# The same as configs/train/B.yaml except:
+#   input: request_content
+#   revision: the hub commit B trained from (its run_info base_model_commit),
+#     pinned so both start from the same weights
+#   micro_batch_tokens 4096 instead of 8192: a memory cap only (the same
+#     gradient up to float rounding), to fit beside another job on a shared GPU
+# (checked by tests/train/test_train_encoder.py). The learning rate is B's
+# (5e-5), not chosen again; the epoch by the lowest validation loss, as for B.
+run_id: B-req-modernbert-large-lr5e-5-seed0
+model: answerdotai/ModernBERT-large
+revision: 45bb4654a4d5aaff24dd11d4781fa46d39bf8c13
+train_files:
+  - data/processed/extended/train.jsonl
+val_file: data/processed/extended/validation_capped.jsonl
+input: request_content
+max_length: 2048    # the longest training pair is 1,821 tokens with the request (2026-12-05)
+lr: 5.0e-5
+epochs: 4
+batch_size: 32
+micro_batch_tokens: 4096
+seed: 0

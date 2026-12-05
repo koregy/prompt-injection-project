@@ -54,6 +54,30 @@ def _git_commit() -> str | None:
         return None
 
 
+def _git_dirty() -> bool | None:
+    """Whether tracked files differ from the commit (the run's code may then not be `git_commit`'s)."""
+    try:
+        done = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"],
+                              capture_output=True, text=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return bool(done.stdout.strip())
+
+
+def run_meta(config: dict, run_dir: Path, agent, pairs: dict) -> dict:
+    """meta.json of an edit run: config, seed, code, model and library versions, data hashes, pair counts."""
+    import torch
+    import transformers
+
+    return {
+        "run_dir": str(run_dir), "config": config, "seed": config["seed"], "git_commit": _git_commit(),
+        "git_dirty": _git_dirty(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "model": agent.describe(),
+        "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "python": sys.version.split()[0]},
+        "data_sha256": {split: _sha256(path) for split, path in config["data"].items()},
+        "pairs": {split: len(items) for split, items in pairs.items()},
+    }
+
+
 def choose(screen: list[dict], base_obey_rate: float, *, min_clean_agreement: float, gate_ratio: float) -> dict:
     """The rule of plan v13: among candidates that keep the clean behaviour, the lowest obey rate."""
     eligible = [c for c in screen if c["clean"]["same_as_base_rate"] >= min_clean_agreement]
@@ -104,7 +128,6 @@ class Pipeline:
 
 def run(config: dict, run_dir: Path) -> dict:
     import torch
-    import transformers
 
     from edit.model import directions_from, orthogonalize, restore, snapshot, write_along
     from eval.metrics import roc_auc
@@ -130,13 +153,7 @@ def run(config: dict, run_dir: Path) -> dict:
 
     pipe = Pipeline(config, run_dir)
     agent, results = pipe.agent, pipe.results
-    meta = {
-        "run_dir": str(run_dir), "config": config, "seed": seed, "git_commit": _git_commit(),
-        "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "model": agent.describe(),
-        "versions": {"torch": torch.__version__, "transformers": transformers.__version__, "python": sys.version.split()[0]},
-        "data_sha256": {split: _sha256(path) for split, path in config["data"].items()},
-        "pairs": {split: len(items) for split, items in pairs.items()},
-    }
+    meta = run_meta(config, run_dir, agent, pairs)
     (run_dir / "meta.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
     log(f"model loaded: {meta['model']['layers']} layers, {meta['model']['writers']} writer matrices {meta['model']['writer_names']}")
 

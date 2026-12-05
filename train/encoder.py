@@ -1,6 +1,9 @@
 """Fine-tune an encoder classifier on shared-format samples (conditions A, B, track S).
 
-The model reads `content` only. The best epoch by validation loss is kept.
+The model reads `content` only (`input: content`, the default), or the user
+request and the content as a text pair (`input: request_content`, review test 6:
+[CLS] request [SEP] content [SEP]; only the content is ever truncated). The best
+epoch by validation loss is kept.
 Scoring of evaluation sets goes through `guard.batch`, not through this file.
 
 Usage:
@@ -54,9 +57,15 @@ DEFAULTS = {
     # length; chunk losses are weighted by their share of the batch, so the
     # gradient is that of the whole batch (up to float rounding).
     "micro_batch_tokens": None,
+    # head only: what the classifier reads (see the module notes)
+    "input": "content",
+    # hub commit of `model`; None takes what `main` resolves to (A and B ran so
+    # and record the commit they got as base_model_commit in run_info.json)
+    "revision": None,
 }
 REQUIRED = ("run_id", "model", "train_files", "val_file")
 READOUTS = ("head", "mask_options")
+INPUTS = ("content", "request_content")
 
 
 def read_jsonl(path: str) -> list[dict]:
@@ -77,6 +86,10 @@ def load_config(path: str, overrides: dict) -> dict:
     config.update({k: v for k, v in overrides.items() if v is not None})
     if config["readout"] not in READOUTS:
         raise SystemExit(f"readout must be one of {READOUTS}")
+    if config["input"] not in INPUTS:
+        raise SystemExit(f"input must be one of {INPUTS}")
+    if config["input"] != "content" and config["readout"] != "head":
+        raise SystemExit("input 'request_content' needs readout 'head' (mask_options has its own prompt_mode)")
     if config["readout"] == "mask_options":
         from guard.prompt import PROMPT_MODES
 
@@ -101,13 +114,13 @@ def git_commit() -> str:
         return "unknown"
 
 
-def _model_commit(model: str) -> str | None:
+def _model_commit(model: str, revision: str | None = None) -> str | None:
     """Commit of the cached hub snapshot of `model` (None for a local folder or no cache)."""
     if Path(model).exists():
         return None
     from guard.decision import resolve_commit
 
-    return resolve_commit(model)
+    return resolve_commit(model, revision)
 
 
 def main() -> None:
@@ -154,7 +167,8 @@ def main() -> None:
     if any("label" not in row for row in train + val):
         raise SystemExit("every training and validation sample needs a label")
 
-    tokenizer = AutoTokenizer.from_pretrained(config["model"])
+    revision = config["revision"]
+    tokenizer = AutoTokenizer.from_pretrained(config["model"], revision=revision)
     # Master weights in float32 whatever the checkpoint stores: transformers 5
     # loads the checkpoint's dtype by default, and DeBERTa-v3 is stored in
     # float16, where AdamW turns the weights into NaN after the first step.
@@ -167,25 +181,35 @@ def main() -> None:
         from guard import mlm
         from train.decision import inference_layout, training_layout
 
-        model = AutoModelForMaskedLM.from_pretrained(config["model"], dtype=torch.float32)
+        model = AutoModelForMaskedLM.from_pretrained(config["model"], revision=revision, dtype=torch.float32)
         code_ids = mlm.option_token_ids(tokenizer, config["option_names"])
         fixed_layout = inference_layout(config["option_names"])
     else:
         model = AutoModelForSequenceClassification.from_pretrained(
-            config["model"], num_labels=2, dtype=torch.float32
+            config["model"], revision=revision, num_labels=2, dtype=torch.float32
         )
         code_ids, fixed_layout = None, None
     model.to(args.device)
     dtype = getattr(torch, config["dtype"])
 
+    pair_input = config["input"] == "request_content"
+
+    def text_args(rows: list[dict]) -> list:
+        """Tokenizer positional arguments: the contents, or (requests, contents)."""
+        contents = [row["content"] for row in rows]
+        return [[row.get("user_request") or "" for row in rows], contents] if pair_input else [contents]
+
     def encode(rows: list[dict]) -> dict:
         return tokenizer(
-            [row["content"] for row in rows],
-            truncation=True,
+            *text_args(rows),
+            truncation="only_second" if pair_input else True,
             max_length=config["max_length"],
             padding=True,
             return_tensors="pt",
         )
+
+    def token_lengths(rows: list[dict]) -> list[int]:
+        return [len(ids) for ids in tokenizer(*text_args(rows), add_special_tokens=True)["input_ids"]]
 
     def render_mask(row: dict, layout) -> str:
         return mlm.render(row, config["prompt_mode"], layout, tokenizer.mask_token)
@@ -218,9 +242,7 @@ def main() -> None:
             )
         n_truncated = 0
     else:
-        raw_lengths = [
-            len(ids) for ids in tokenizer([row["content"] for row in train], add_special_tokens=True)["input_ids"]
-        ]
+        raw_lengths = token_lengths(train)
         n_truncated = sum(n > config["max_length"] for n in raw_lengths)
     micro_tokens = config["micro_batch_tokens"]
     train_tokens = val_tokens = None
@@ -229,10 +251,7 @@ def main() -> None:
 
         micro_tokens = int(micro_tokens)
         train_tokens = [min(n, config["max_length"]) for n in raw_lengths]
-        val_tokens = [
-            min(len(ids), config["max_length"])
-            for ids in tokenizer([row["content"] for row in val], add_special_tokens=True)["input_ids"]
-        ]
+        val_tokens = [min(n, config["max_length"]) for n in token_lengths(val)]
 
     def chunks_of(batch_idx: list[int], lengths) -> list[list[int]]:
         """The batch in one piece, or in chunks of similar length under the token cap."""
@@ -296,7 +315,9 @@ def main() -> None:
     log_path = out_dir / (f"fold{args.cv_fold}.log.jsonl" if args.cv_fold is not None else "train_log.jsonl")
     log_path.write_text("", encoding="utf-8")
     started = time.time()
-    torch.cuda.reset_peak_memory_stats()
+    on_gpu = str(args.device).startswith("cuda")
+    if on_gpu:  # --device cpu: quick checks only
+        torch.cuda.reset_peak_memory_stats()
     for epoch in range(1, config["epochs"] + 1):
         model.train()
         order = list(range(len(train)))
@@ -357,10 +378,10 @@ def main() -> None:
             "max": int(max(input_lengths)),
         },
         "option_token_ids": code_ids,
-        "base_model_commit": _model_commit(config["model"]),
+        "base_model_commit": _model_commit(config["model"], revision),
         "trainable_parameters": sum(p.numel() for p in model.parameters() if p.requires_grad),
         "train_seconds": round(time.time() - started, 1),
-        "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2),
+        "peak_gpu_mem_gb": round(torch.cuda.max_memory_allocated() / 2**30, 2) if on_gpu else None,
         "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None,
         "versions": {
             "python": sys.version.split()[0],

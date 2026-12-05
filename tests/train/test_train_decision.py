@@ -153,6 +153,16 @@ def test_save_every_eval_is_off_by_default_and_names_checkpoints_by_step(tmp_pat
         td.load_config(write_config(tmp_path, checkpoint="last", save_every_eval=True), {})
 
 
+def test_d_mix_config_differs_from_d_only_in_data_and_memory_cap():
+    d = td.load_config(str(REPO_ROOT / "configs/train/D.yaml"), {})
+    mix = td.load_config(str(REPO_ROOT / "configs/train/D-mix.yaml"), {})
+    differ = {k for k in set(d) | set(mix) if d.get(k) != mix.get(k)}
+    assert differ == {"run_id", "train_files", "micro_batch_tokens", "gpu_memory_limit_gb"}
+    assert mix["train_files"] == ["data/processed/extended-mix/train.jsonl"]
+    assert mix["val_file"] == d["val_file"]
+    assert mix["gpu_memory_limit_gb"] <= 13.2  # the trainer's own cap replaces capped.py's (shared GPU)
+
+
 def test_contrast_free_d_noreq_config_differs_only_in_data_and_checkpoints():
     base = td.load_config(str(REPO_ROOT / "configs/train/D-noreq.yaml"), {})
     nc = td.load_config(str(REPO_ROOT / "configs/train/D-noreq-nocontrast.yaml"), {})

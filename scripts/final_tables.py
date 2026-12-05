@@ -15,6 +15,13 @@ Outputs (under --out, default runs/final):
 Usage (worktree root):
     uv run python -I scripts/final_tables.py [--runs DIR ...] [--out runs/final]
         [--registry configs/final/conditions.yaml] [--progress-values configs/final/progress_values.yaml]
+        [--rule registry|fpr]
+
+--rule fpr reads every cell whose condition uses the validation max-F1 threshold
+(the registry default) at the validation FPR-1% threshold instead (the plan's
+original rule; both are in every eval.score report). Frozen and self thresholds
+are not changed. The progress.md checks are skipped under this rule, because the
+numbers in progress.md are max-F1 numbers.
 """
 from __future__ import annotations
 
@@ -209,8 +216,9 @@ def _norm(p) -> str:
 
 
 class Context:
-    def __init__(self, registry: dict, roots: list[Path], test_log: Path | None = None):
+    def __init__(self, registry: dict, roots: list[Path], test_log: Path | None = None, rule: str = "registry"):
         self.reg = registry
+        self.rule = rule
         self.roots = [Path(r) for r in roots]
         self.warnings: list[str] = []
         self._cache: dict = {}
@@ -273,7 +281,14 @@ class Context:
             return None
         if isinstance(spec, str):
             spec = {"file": spec}
-        return {"thr": c.get("thr", "max_f1"), "section": "full", **spec}
+        out = {"thr": c.get("thr", "max_f1"), "section": "full", **spec}
+        if self.rule == "fpr" and out["thr"] == "max_f1":
+            out["thr"] = "fpr"
+        return out
+
+    def transferred_rule(self) -> str:
+        """The transferred-threshold entry read for conditions on the registry default."""
+        return "fpr" if self.rule == "fpr" else "max_f1"
 
     def get(self, cond_key: str, slot: str, metric: str) -> Cell:
         spec = self.slot(cond_key, slot)
@@ -719,7 +734,7 @@ def _view_index(manifest: dict, set_key: str) -> dict:
 
 
 def breakdown_cell(report: dict, manifest: dict, set_key: str, field_: str, value: str, metric: str,
-                   source: str) -> Cell:
+                   source: str, thr: str = "max_f1") -> Cell:
     """Detection or FPR of one cell: the cell's own eval.score section if it has one (with interval),
     else the point from the full section's breakdown (marked ~ when the cell is small)."""
     kind_label = 1 if metric == "det" else 0
@@ -731,7 +746,7 @@ def breakdown_cell(report: dict, manifest: dict, set_key: str, field_: str, valu
     if n == 0:
         return Cell.na()
     idx = _view_index(manifest, set_key)
-    path = "transferred.max_f1." + ("detection_rate" if metric == "det" else "fpr")
+    path = f"transferred.{thr}." + ("detection_rate" if metric == "det" else "fpr")
     for name, sec in report["results"].items():
         if name.startswith("excluding_ids") and idx.get(_norm(sec.get("ids_file", ""))) == (field_, value, metric):
             c = cell_from_node(dig(sec, path), "pct")
@@ -744,11 +759,11 @@ def breakdown_cell(report: dict, manifest: dict, set_key: str, field_: str, valu
         if c is not None:
             c.source, c.json_path, c.note = source, f"results.full.{path}", f"n={n}"
             return c
-    point = dig(entry, "max_f1." + ("detection_rate" if metric == "det" else "fpr"))
+    point = dig(entry, f"{thr}." + ("detection_rate" if metric == "det" else "fpr"))
     if point is None:
         return Cell.na()
     return Cell(point=point, kind="pct", source=source,
-                json_path=f"results.full.breakdown.{field_}.{value}.max_f1", note=f"n={n}",
+                json_path=f"results.full.breakdown.{field_}.{value}.{thr}", note=f"n={n}",
                 mark="~" if n < manifest.get("min_n", 20) else "")
 
 
@@ -775,7 +790,7 @@ def table_breakdown(ctx: Context) -> list[Table]:
                     cells[k] = Cell(status="missing", source=rel)
                     continue
                 cells[k] = breakdown_cell(rep, manifest, cell_spec["set"], cell_spec["field"], str(cell_spec["value"]),
-                                          spec["metric"], w)
+                                          spec["metric"], w, ctx.transferred_rule())
                 if n_txt is None and cells[k].note.startswith("n="):
                     n_txt = cells[k].note[2:]
             cells = {"n": Cell.text(f"{int(n_txt):,}" if n_txt else "")} | cells
@@ -988,9 +1003,12 @@ def main(argv=None) -> int:
                         "Default: the main repository's runs/, then this worktree's runs/")
     p.add_argument("--test-log", type=Path, default=ROOT / "eval/test_scoring_log.jsonl")
     p.add_argument("--out", type=Path, default=ROOT / "runs/final")
+    p.add_argument("--rule", choices=("registry", "fpr"), default="registry",
+                   help="registry: each condition's own threshold entry (max-F1 by default); "
+                        "fpr: the validation FPR-1%% threshold wherever the registry says max-F1")
     a = p.parse_args(argv)
     roots = a.runs or [default_main_root() / "runs", ROOT / "runs"]
-    ctx = Context(load_registry(a.registry), roots, a.test_log)
+    ctx = Context(load_registry(a.registry), roots, a.test_log, rule=a.rule)
     tables = build_all(ctx)
 
     a.out.mkdir(parents=True, exist_ok=True)
@@ -998,6 +1016,10 @@ def main(argv=None) -> int:
           "`scripts/final_tables.py`가 기존 리포트에서 읽어 만든 표입니다. 모든 수치는 시드 하나의 결과이고, 괄호는 "
           "`eval.score`의 95% 부트스트랩 구간입니다. 칸마다 읽은 리포트는 `provenance.json`에 있습니다. "
           f"\"{MISSING_TEXT}\"은 리포트가 아직 없는 칸, \"{NA_TEXT}\"는 해당하지 않는 칸입니다.", ""]
+    if a.rule == "fpr":
+        md[2:2] = ["**임계값 규칙: 검증 오탐률 1%.** 검증 세트에서 F1이 최대인 임계값 대신, 검증 세트의 정상 샘플에서 "
+                   "오탐률이 1%가 되는 임계값을 옮긴 표입니다 (계획서의 원래 규칙). 고정 임계값(공개 탐지기의 0.5 등)은 "
+                   "그대로입니다.", ""]
     for t in tables:
         md.append(to_markdown(t))
         write_csv(t, a.out / f"{t.key}.csv")
@@ -1006,7 +1028,7 @@ def main(argv=None) -> int:
     (a.out / "provenance.json").write_text(json.dumps(provenance(tables, roots), indent=1, ensure_ascii=False),
                                            encoding="utf-8")
     (a.out / "warnings.txt").write_text("\n".join(ctx.warnings) + "\n", encoding="utf-8")
-    if a.progress_values.exists():
+    if a.progress_values.exists() and a.rule == "registry":
         entries = yaml.safe_load(a.progress_values.read_text(encoding="utf-8")) or []
         results = run_checks(ctx, entries)
         (a.out / "checks.md").write_text(checks_markdown(results), encoding="utf-8")

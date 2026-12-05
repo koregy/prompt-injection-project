@@ -63,11 +63,27 @@ def test_encoder_tokenizer_kwargs_truncation():
     }
     with pytest.raises(ValueError):
         encoder_tokenizer_kwargs("tail", 512)
+    # With the request as the first text, head truncation cuts the content only.
+    assert encoder_tokenizer_kwargs("head", 2048, pair=True)["truncation"] == "only_second"
+    assert encoder_tokenizer_kwargs(None, 512, pair=True) == {"return_tensors": "pt", "padding": True}
 
 
 def test_encoder_scorer_rejects_unknown_truncation_before_loading_anything():
     with pytest.raises(ValueError):
         build_scorer("encoder", {"model": "unused", "truncation": "middle"})
+    with pytest.raises(ValueError):
+        build_scorer("encoder", {"model": "unused", "input": "request"})
+
+
+def test_encoder_text_columns_follow_the_input():
+    from guard.backends import EncoderScorer
+
+    scorer = object.__new__(EncoderScorer)  # no model needed for the text layout
+    records = [rec("doc one") | {"user_request": "Summarize it."}, rec("doc two") | {"user_request": None}]
+    scorer.input = "content"
+    assert scorer.text_columns(records) == [["doc one", "doc two"]]
+    scorer.input = "request_content"
+    assert scorer.text_columns(records) == [["Summarize it.", ""], ["doc one", "doc two"]]
 
 
 def test_public_horizon_config_is_head_only_and_unwindowed():
