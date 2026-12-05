@@ -61,6 +61,28 @@ def summarize(pairs_idx: list[tuple[int, int]], proj, layers: list[int]) -> dict
     return out
 
 
+def run_record(config: dict, run_dir: Path) -> dict:
+    """meta.json of a run: config, code commit, library versions and input hashes.
+
+    Nothing is sampled (one forward pass per row, projections onto fixed
+    directions), so there is no seed to record.
+    """
+    import torch
+    import transformers
+
+    from edit.run import _git_commit, _git_dirty, _sha256
+
+    inputs = [config["directions"], *[path for path in config["sets"] if Path(path).exists()]]
+    return {
+        "run_dir": str(run_dir), "config": config, "seed": None,
+        "sampling": "none: one forward pass per row (max_new_tokens 1), projections onto fixed directions",
+        "git_commit": _git_commit(), "git_dirty": _git_dirty(), "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+        "versions": {"torch": torch.__version__, "transformers": transformers.__version__,
+                     "python": sys.version.split()[0]},
+        "data_sha256": {path: _sha256(path) for path in inputs},
+    }
+
+
 def run(config: dict, run_dir: Path) -> dict:
     import torch
 
@@ -78,6 +100,9 @@ def run(config: dict, run_dir: Path) -> dict:
     with open(config["agent"], encoding="utf-8") as handle:
         agent_config = yaml.safe_load(handle)
     agent = OpenAgent({**agent_config["settings"], "max_new_tokens": 1})
+    meta = {**run_record(config, run_dir), "model": agent.describe()}
+    (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2, default=str) + "\n",
+                                       encoding="utf-8")
     results: dict = {"config": config, "agent": agent.describe(), "sets": {}}
     for path in config["sets"]:
         if not Path(path).exists():
