@@ -4,6 +4,18 @@
 
 작업을 시작하기 전에 저장소 맨 위의 `CLAUDE.md`를 읽어 주세요. 특히 "반드시 지킬 데이터 규칙"(S-Labs test의 라벨과 예측을 보지 않는다, 평가 전용 데이터를 학습이나 임계값에 쓰지 않는다)은 이 프로젝트의 결과가 유효하기 위한 조건입니다.
 
+## 접속
+
+GPU PC의 Windows 계정 `agent`로 SSH 접속한 뒤 WSL로 들어갑니다. Ubuntu는 `agent` 계정에만 등록돼 있어서 다른 계정(`lab`)에서는 이 폴더가 보이지 않습니다.
+
+```
+ssh agent@<GPU PC의 Tailscale 주소>     # Tailscale 주소. 같은 Tailscale 네트워크에 들어와 있어야 함
+wsl                         # Ubuntu로 들어감 (사용자는 root, 홈은 /root)
+cd ~/pi-guard
+```
+
+접속하려면 두 가지가 필요합니다: GPU PC가 있는 Tailscale 네트워크의 접근 권한, 그리고 본인 공개 키가 `C:\Users\agent\.ssh\authorized_keys`에 등록돼 있을 것. 둘 다 장비 관리자에게 요청합니다.
+
 ## 폴더
 
 | 위치 | 내용 |
