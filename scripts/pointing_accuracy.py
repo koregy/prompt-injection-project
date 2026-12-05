@@ -84,6 +84,8 @@ def checkers(guard: Guard, request: str):
         return limit is None or len(guard._token_spans(text)) <= limit
 
     def check_many(texts: list[str]) -> list[GuardResult]:
+        if not texts:
+            return []
         if not all(fits(t) and t.strip() for t in texts):
             return [check(t) for t in texts]
         start = time.perf_counter()

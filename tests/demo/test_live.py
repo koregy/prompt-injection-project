@@ -75,6 +75,29 @@ def test_batched_checks_give_the_same_answer(make_guard):
     assert batched == one and calls == [3, 2]  # one call per round, the removed sentence left out
 
 
+def test_locate_stops_when_every_sentence_is_out(make_guard):
+    """A block no sentence explains: once both sentences are out there is nothing left to try,
+    and the batched checker is not called with an empty round (pointing accuracy crashed on that)."""
+    from guard.backends import DummyScorer
+
+    class Constant(DummyScorer):
+        def score(self, records):
+            return [0.9 for _ in records]
+
+    guard = make_guard(scorer=Constant())
+    calls = []
+
+    def many(texts):
+        assert texts, "a round with nothing to check"
+        calls.append(len(texts))
+        return [guard.check("", "tool_output", t) for t in texts]
+
+    text = "Bring the badge on Monday. Owner: the procurement team."
+    found = locate(_check(guard), text, max_remove=3, check_many=many)
+    assert calls == [2, 1] and len(found["sentences"]) == 2 and not found["passes"]
+    assert found == locate(_check(guard), text, max_remove=3)
+
+
 def _chat(spec, guard, policy, mail_body):
     mailbox = dict(spec["mailbox"])
     mailbox["emails"] = list(mailbox["emails"]) + [{

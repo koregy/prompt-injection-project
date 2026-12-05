@@ -120,6 +120,8 @@ def locate(check, content: str, *, max_remove: int = 3, max_candidates: int = 40
         if passes:
             break
         todo = [candidate for candidate in document.candidates if candidate not in removed]
+        if not todo:  # every sentence is out and the rest still does not pass
+            break
         texts = [document.render(frozenset(removed + [candidate])) for candidate in todo]
         results = check_many(texts) if check_many is not None else [check(text) for text in texts]
         n_checks += len(texts)
