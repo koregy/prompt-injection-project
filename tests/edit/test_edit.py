@@ -174,6 +174,25 @@ def test_act_detect_pairs_attacks_with_their_twins_and_scores_them():
     assert summarize([], proj, [1]) == {"n_pairs": 0}
 
 
+def test_act_detect_records_versions_and_input_hashes(tmp_path):
+    pytest.importorskip("torch")
+    pytest.importorskip("transformers")
+    import hashlib
+
+    from edit.act_detect import run_record
+
+    directions, present = tmp_path / "directions.pt", tmp_path / "eval.jsonl"
+    directions.write_bytes(b"dirs")
+    present.write_text('{"id": "a"}\n', encoding="utf-8")
+    config = {"directions": str(directions), "sets": [str(present), str(tmp_path / "missing.jsonl")]}
+    meta = run_record(config, tmp_path / "run")
+    assert meta["config"] == config and meta["seed"] is None and "sampling" in meta
+    assert set(meta["versions"]) == {"torch", "transformers", "python"}
+    assert meta["data_sha256"] == {str(directions): hashlib.sha256(b"dirs").hexdigest(),
+                                   str(present): hashlib.sha256(b'{"id": "a"}\n').hexdigest()}
+    assert {"git_commit", "git_dirty", "started"} <= set(meta)
+
+
 def test_report_renders_from_partial_results():
     meta = {"run_dir": "runs/track-e/x", "seed": 0, "git_commit": "abcdef123", "pairs": {"fit": 4, "select": 4, "heldout": 4},
             "config": {"max_new_tokens": 48},
