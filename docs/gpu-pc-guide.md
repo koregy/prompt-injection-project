@@ -6,7 +6,7 @@
 
 ## 접속
 
-GPU PC의 Windows 계정 `agent`로 SSH 접속한 뒤 WSL로 들어갑니다. Ubuntu는 `agent` 계정에만 등록돼 있어서 다른 계정(`lab`)에서는 이 폴더가 보이지 않습니다.
+GPU PC의 Windows 계정 `agent`로 SSH 접속한 뒤 WSL로 들어갑니다. 이 Ubuntu는 `agent` 계정에만 등록돼 있어서 다른 계정(`lab`)에서는 이 폴더가 보이지 않습니다. `lab` 계정에는 따로 Ubuntu와 프로젝트 사본이 있고, 12월 5일 이후의 결과(리뷰 후속, `docs/progress.md` 68번)는 그쪽에 있습니다. `lab` 계정에서는 등록된 키로 이 계정에 SSH 접속해 필요한 경로를 가져갑니다.
 
 ```
 ssh agent@<GPU PC의 Tailscale 주소>     # Tailscale 주소. 같은 Tailscale 네트워크에 들어와 있어야 함
