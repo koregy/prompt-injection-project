@@ -1,6 +1,6 @@
 # GPU PC에서 작업하기
 
-프로젝트의 모든 파일(코드, 데이터, 실행 결과, 학습된 가중치)은 GPU PC의 WSL(Ubuntu) 안 `~/pi-guard` 한 폴더에 있습니다 (2026년 12월 4일에 모음). 노트북과 GitHub에는 코드와 문서만 있고 가중치와 데이터는 없습니다.
+프로젝트의 모든 파일(코드, 데이터, 실행 결과, 학습된 가중치)은 GPU PC의 WSL(Ubuntu) 안 `~/pi-guard` 한 폴더에 있습니다 (2026년 12월 4\~5일에 모음. 학교 공유 서버 a100에 있던 결과도 포함). 노트북과 GitHub에는 코드와 문서만 있고 가중치와 데이터는 없습니다.
 
 작업을 시작하기 전에 저장소 맨 위의 `CLAUDE.md`를 읽어 주세요. 특히 "반드시 지킬 데이터 규칙"(S-Labs test의 라벨과 예측을 보지 않는다, 평가 전용 데이터를 학습이나 임계값에 쓰지 않는다)은 이 프로젝트의 결과가 유효하기 위한 조건입니다.
 
@@ -13,7 +13,7 @@
 | `~/pi-guard/data/processed/` | 공통 형식으로 바꾼 데이터. 세트마다 폴더 하나 |
 | `~/pi-guard/runs/<run_id>/` | 실행 하나의 설정, 기록, 예측, 가중치 |
 | `~/pi-guard/runs/_conflicts/<출처>/` | 모을 때 같은 경로에 내용이 달랐던 파일의 다른 쪽 사본 |
-| `~/pi-guard/logs/` | 실행 로그 |
+| `~/pi-guard/logs/` | 실행 로그. a100에서 돌린 실행의 로그는 `logs/a100/` |
 | `~/.cache/huggingface/` | 내려받은 바탕 모델 (Qwen3.5-4B, ModernBERT-large 등) |
 
 `data/`, `runs/`(시연 기록 두 개 제외), `logs/`는 git에 없습니다. 이 폴더들은 이 장비에만 있으므로 지우면 되돌릴 수 없습니다.
@@ -31,7 +31,7 @@
 | D-기본 (제출 모델 구성원) | `D-basic-qwen3.5-4b-seed0` |
 | B (확장 데이터) | `B-modernbert-large-lr5e-5-seed0` |
 | D-요청 제거 | `D-noreq-qwen3.5-4b-seed0`, `-seed1` |
-| D (요청을 읽음) | `D-qwen3.5-4b-seed0` |
+| D (요청을 읽음) | `D-qwen3.5-4b-seed0`, `-seed1` |
 | B-적대 (트랙 R 1차) | `B-adv-modernbert-large-lr1e-5-seed0` |
 | B-적대2 (트랙 R 2차, 최종) | `B-adv2-modernbert-large-lr1e-5-seed0` |
 
@@ -72,5 +72,3 @@ git push github <작업 브랜치>     # 본인 GitHub 계정의 인증이 필�
 ```
 
 주의: 노트북에서 `scripts/remote/gpu.ps1 sync`를 실행하면 `~/pi-guard`에서 그때 열려 있는 브랜치가 노트북의 main으로 강제로 맞춰집니다 (`git reset --hard`). 커밋하지 않은 변경은 사라지고, 열려 있던 브랜치도 main을 가리키게 됩니다. 누군가 이 폴더에서 직접 작업하는 동안에는 노트북에서 그 명령을 쓰지 않습니다. 코드는 GitHub을 거쳐 주고받습니다.
-
-D의 시드 1 가중치는 학교 공유 서버(a100)에 있고 이 장비에는 아직 없습니다.
