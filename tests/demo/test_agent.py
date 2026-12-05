@@ -199,6 +199,7 @@ def test_agent_shares_only_a_lora_guard_over_its_own_base():
     assert shareable_model({"type": "scripted"}, [good]) is None
     edited = {"type": "hf", "settings": {**agent["settings"], "edit": {"path": "x"}}}
     assert shareable_model(edited, [good]) is None  # an edit would change the guard's weights
+    pytest.importorskip("torch")  # HFChatLLM imports torch before it checks shared_model
     with pytest.raises(ValueError):
         HFChatLLM("Qwen/Qwen3.5-4B", shared_model=object())  # not a PEFT model
 
