@@ -28,6 +28,53 @@ DMIX = "D-mix-qwen3.5-4b-seed{}"
 ATK = "runs/prof-followups/attacks/{}/run_info.json"
 FULL = 23500  # an empty 24 GB card
 
+# What each job is for and where its result goes (scripts/prof/status.py prints this into STATUS.md).
+R = "runs/prof-followups"
+WHAT = {
+    "chain-B-s0": ("B 시드 0의 채점 체인 (저장된 예측으로 보고서, 없는 예측은 채점)", f"{R}/reports/<run>/"),
+    "chain-D-s0": ("D 시드 0의 채점 체인", f"{R}/reports/<run>/"),
+    "chain-Dnoreq-s0": ("D-요청 제거 시드 0의 채점 체인", f"{R}/reports/<run>/"),
+    "chain-Badv2-s0": ("B-적대2 시드 0의 채점 체인. 확장 검증 세트 예측이 없어 자기 임계값을 여기서 처음 구함 (항목 13)",
+                       f"{R}/reports/<run>/"),
+    "chain-Badv-s0": ("B-적대(1차) 시드 0의 채점 체인. 자기 임계값 (항목 13)", f"{R}/reports/<run>/"),
+    "atk-D-fpr1": ("항목 1. D를 오탐 1% 임계값까지 내려 다시 공격 (200건, 3라운드)", f"{R}/attacks/D-fpr1/"),
+    "atk-comb-D-Badv2": ("항목 2. 겹친 가드(D 또는 B-적대2) 공격", f"{R}/attacks/comb-D-Badv2/"),
+    "collect-1": ("중간 수집 (재집계 13, 14 포함)", f"{R}/summary.md"),
+    "demo-none": ("시연 기준 조건(가드 없음)을 같은 코드로 다시", "runs/pf-demo/none/"),
+    "demo-D-redact": ("항목 5. 출력 가드 D, 가리기(redact) 정책", "runs/pf-demo/D-redact/"),
+    "demo-D-redact-scripted": ("항목 5. 같은 조건, 대본 agent", "runs/pf-demo/D-redact-scripted/"),
+    "demo-spotlight": ("항목 6(가). 스포트라이팅 (가드 없음)", "runs/pf-demo/spotlight/"),
+    "demo-call-judge": ("항목 6(나). 학습하지 않은 판정 모델을 호출 가드로", "runs/pf-demo/call-judge/"),
+    "taufixed-D-s0": ("항목 7. tau-bench 요청을 한 문장으로 바꿔 D 시드 0으로 채점", f"{R}/taufixed/"),
+    "chain-D-s1": ("항목 9, 11. D 시드 1(가중치는 있음)의 채점 체인과 tau-bench 고정 요청", f"{R}/reports/<run>/"),
+    "chain-Dnoreq-s1": ("항목 9, 11. D-요청 제거 시드 1(가중치는 있음)의 채점 체인", f"{R}/reports/<run>/"),
+    "atk-D-r8": ("항목 3. D 예산 곡선 (8라운드)", f"{R}/attacks/D-r8/"),
+    "atk-Badv2-r8": ("항목 3. B-적대2 예산 곡선 (8라운드)", f"{R}/attacks/Badv2-r8/"),
+    "atk-D-s1": ("항목 11. D 시드 1 공격", f"{R}/attacks/D-s1/"),
+    "collect-2": ("중간 수집", f"{R}/summary.md"),
+    "train-B-s1": ("항목 8. B 시드 1 학습과 채점 체인", "runs/B-modernbert-large-lr5e-5-seed1/"),
+    "train-B-s2": ("항목 8. B 시드 2 학습과 채점 체인", "runs/B-modernbert-large-lr5e-5-seed2/"),
+    "train-Badv2-s1": ("항목 10. B-적대2 시드 1 (이어 학습 시드만 다름)과 채점 체인", "runs/B-adv2-modernbert-large-lr1e-5-seed1/"),
+    "train-Badv2-s2": ("항목 10. B-적대2 시드 2와 채점 체인", "runs/B-adv2-modernbert-large-lr1e-5-seed2/"),
+    "atk-Badv2-s1": ("항목 11. B-적대2 시드 1 공격", f"{R}/attacks/Badv2-s1/"),
+    "atk-Badv2-s2": ("항목 11. B-적대2 시드 2 공격", f"{R}/attacks/Badv2-s2/"),
+    "train-D-s2": ("항목 9. D 시드 2 학습, 채점 체인, tau-bench 고정 요청", "runs/D-qwen3.5-4b-seed2/"),
+    "atk-D-s2": ("항목 11. D 시드 2 공격", f"{R}/attacks/D-s2/"),
+    "train-Dmix-s1": ("항목 9. D-섞기 시드 1 학습, 채점 체인, tau-bench 고정 요청", "runs/D-mix-qwen3.5-4b-seed1/"),
+    "train-Dmix-s2": ("항목 9. D-섞기 시드 2", "runs/D-mix-qwen3.5-4b-seed2/"),
+    "atk-comb-Dmix-Badv2": ("항목 2(여유). 겹친 가드(D-섞기 시드 1 또는 B-적대2) 공격", f"{R}/attacks/comb-Dmix-Badv2/"),
+    "train-Dnoreq-s2": ("항목 9. D-요청 제거 시드 2 학습과 채점 체인", "runs/D-noreq-qwen3.5-4b-seed2/"),
+    "chain-Bnc-s0": ("항목 12. 기존 B(대조쌍 제외)의 채점 체인", f"{R}/reports/<run>/"),
+    "chain-Dnrnc-s0": ("항목 12. 기존 D-요청 제거(대조쌍 제외)의 채점 체인", f"{R}/reports/<run>/"),
+    "train-Adec-nc": ("항목 12. A-결정(대조쌍 제외): 학습률 3개 중 검증 손실로 고름, 채점 체인",
+                      "runs/A-decision-nocontrast-modernbert-large-lr*-seed0/"),
+    "train-Qhead-nc": ("항목 12. Q-헤드(대조쌍 제외) 학습과 채점 체인", "runs/Q-head-nocontrast-qwen3.5-4b-seed0/"),
+    "train-Dmix-s0": ("D-섞기 시드 0 (이 사본에 없어 다시 학습), 채점 체인", "runs/D-mix-qwen3.5-4b-seed0/"),
+    "transfer-D-s0": ("적대적 평가 세트(기존과 새로 만든 것)를 D로 채점: 겹친 가드 표용", f"{R}/reports/<run>/"),
+    "transfer-Badv2-s0": ("적대적 평가 세트를 B-적대2로 채점", f"{R}/reports/<run>/"),
+    "atk-qwen3-D": ("항목 4. Qwen3-4B 공격자로 D 공격 (카드 두 장)", f"{R}/attacks/qwen3-D/"),
+}
+
 
 def chain(kind: str, run: str) -> str:
     return f"{PY} -m scripts.prof.chain --kind {kind} --run {run}"
@@ -42,7 +89,7 @@ def jobs() -> list[tuple]:
     rows = []
 
     def add(job_id, prio, need, est, cmd, dep="-", done="-", cards=1, need2=0):
-        rows.append((job_id, prio, cards, need, need2, est, dep, done, cmd))
+        rows.append((job_id, prio, cards, need, need2, est, dep, done, cmd, WHAT[job_id]))
 
     reports = "runs/prof-followups/reports/{}/chain.json"
     # Existing runs: reports in one layout (CPU when the predictions exist), missing predictions on the GPU.
@@ -135,7 +182,7 @@ def main(argv: list[str] | None = None) -> int:
             have = {line.split("\t")[0] for line in open(args.existing, encoding="utf-8") if line.strip()}
         except FileNotFoundError:
             pass
-    for job_id, prio, cards, need, need2, est, dep, done, cmd in jobs():
+    for job_id, prio, cards, need, need2, est, dep, done, cmd, _what in jobs():
         if job_id in have:
             continue
         if any("\t" in str(v) or str(v) == "" for v in (job_id, dep, done, cmd)):
