@@ -30,7 +30,7 @@ def main(argv: list[str] | None = None) -> int:
     sets = [p.as_posix() for p in sorted(Path("data/processed").glob("redteam-*/eval.jsonl"))
             if ("pfsmoke" in p.as_posix()) == lib.SMOKE]
     config = chain.guard_config(args.kind, args.run, lib.OUT / "guards" / f"{args.run}.yaml")
-    val_data = (lib.OUT / "data" / "extended" / "validation.jsonl") if lib.SMOKE else Path(lib.EXT_VAL)
+    val_data = lib.val_data()
     failed = 0
     for data in sets:
         name = chain.set_name(data)
