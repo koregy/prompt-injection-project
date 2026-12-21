@@ -123,9 +123,10 @@ def test_job_list_is_well_formed():
     assert min(int(r[1]) for r in waiting) == int(by_id["atk-qwen3-D"][1])
     assert "train-Dmix-s0" not in by_id
     # jobs that cannot end before the deadline are in the late band (queue.sh PF_BAND)
-    for late in ("train-Qhead-nc", "train-Dmix-s1", "train-Dmix-s2", "atk-D-r8", "atk-Badv2-r8"):
+    for late in ("train-Dmix-s1", "train-Dmix-s2", "atk-D-r8", "atk-Badv2-r8"):
         assert int(by_id[late][1]) >= 50, late
-    for early in ("train-D-s2", "atk-D-s2", "train-Adec-nc", "train-Dnoreq-s2", "train-B-s1", "atk-Badv2-s2"):
+    for early in ("train-D-s2", "train-Qhead-nc", "atk-D-s2", "train-Adec-nc", "train-Dnoreq-s2", "train-B-s1",
+                  "atk-Badv2-s2"):
         assert int(by_id[early][1]) < 50, early
     again = subprocess.run([sys.executable, str(ROOT / "scripts/prof/make_jobs.py"), "--dir", "/pinned",
                             "--existing", "/nonexistent"], capture_output=True, text=True, check=True).stdout
@@ -146,7 +147,8 @@ def test_schedule_follows_the_lanes_and_the_two_card_job_goes_first():
     first_end = plan["atk-qwen3-D"][1]
     assert all(s >= first_end for j, (s, _, _) in plan.items() if j != "atk-qwen3-D")
     assert plan["train-D-s2"][2] == 1 and plan["demo-q3-none"][2] == 0
-    assert plan["train-Adec-nc"][0] < plan["train-Qhead-nc"][0]
+    assert plan["train-Qhead-nc"][0] == plan["train-D-s2"][1] and plan["train-Qhead-nc"][2] == 1
+    assert plan["train-Adec-nc"][2] == 0  # taken over by the other lane when it runs out of its own jobs
     assert plan["atk-D-s2"][0] >= plan["train-D-s2"][1]
     assert "target-all" not in plan and "import-lab" not in plan  # they wait for a file
 

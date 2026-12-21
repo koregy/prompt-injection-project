@@ -99,8 +99,10 @@ def jobs() -> list[tuple]:
     Order of 2026-12-21 evening (the report is revised with what exists on 12-22 13:00):
     the two-card attack first, then two lanes. Lane 0: the short jobs, B and B-adv2
     seeds with their attacks, D-noreq seed 2, D-mix seed 1. Lane 1: D seed 2 with chain
-    and attack, A-decision, D seed 1's attack, Q-head, D-mix seed 2, the 8-round curves.
-    Within a lane, jobs that can end before 13:00 stand before those that cannot.
+    chain, Q-head, A-decision, D seed 2's attack, D seed 1's attack, D-mix seed 2, the
+    8-round curves. Within a lane, jobs that can end before 13:00 stand before those
+    that cannot (re-ordered once more at 21:00 when the two-card attack ended in 27
+    minutes instead of 95 and Q-head came within reach of the deadline).
     """
     rows = []
 
@@ -130,7 +132,7 @@ def jobs() -> list[tuple]:
     add("chain-Dnoreq-s1", 100, 12000, 80, chain("D-noreq", DNOREQ.format(1)), done=reports.format(DNOREQ.format(1)))
 
     # --- first: Qwen3-4B against D, attacker and judge on the worker's card, D on the other ---
-    add("atk-qwen3-D", 1, FULL, 95,
+    add("atk-qwen3-D", 1, FULL, 27,
         attack("qwen3-D", [f"D:D:{D.format(0)}:cuda:1"], "qwen3", extra="--attacker-device cuda:0 --judge-device cuda:0"),
         done=ATK.format("qwen3-D"), cards=2, need2=10500)
 
@@ -145,7 +147,7 @@ def jobs() -> list[tuple]:
 
     # --- lane 0 ---
     lane = "0"
-    for n, (cond, need, est) in enumerate((("q3-none", 12000, 8), ("q3-D", 20000, 9), ("q3-call-D", 20000, 9),
+    for n, (cond, need, est) in enumerate((("q3-none", 12000, 8), ("q3-D", 20000, 15), ("q3-call-D", 20000, 9),
                                            ("protectai", 12000, 7), ("protectai-scripted", 4000, 3),
                                            ("D", 12000, 7), ("call-D", 12000, 7))):
         add(f"demo-{cond}", 10 + n, need, est, f"bash scripts/prof/job_demo.sh {cond}", done=demo.format(cond), lane=lane)
@@ -166,22 +168,22 @@ def jobs() -> list[tuple]:
         add(f"atk-Badv2-s{seed}", 23 + 2 * seed, FULL, 50,
             attack(f"Badv2-s{seed}", [f"B-adv2:B-adv2:{BADV2.format(seed)}:cpu"], "qwen35", extra="--also-stop 0.0496"),
             dep=f"train-Badv2-s{seed}", done=ATK.format(f"Badv2-s{seed}"), lane=lane)
-    add("train-Dnoreq-s2", 30, 17500, 430, "bash scripts/prof/job_train.sh D-noreq 2",
+    add("train-Dnoreq-s2", 30, 17500, 410, "bash scripts/prof/job_train.sh D-noreq 2",
         done=reports.format(DNOREQ.format(2)), lane=lane)
     add("train-Dmix-s1", 60, 14500, 600, "bash scripts/prof/job_train.sh D-mix 1",
         done=f"runs/prof-followups/taufixed/{DMIX.format(1)}.json", lane=lane)
 
     # --- lane 1 ---
     lane = "1"
-    add("train-D-s2", 10, 17500, 460, "bash scripts/prof/job_train.sh D 2",
+    add("train-D-s2", 10, 17500, 440, "bash scripts/prof/job_train.sh D 2",
         done=f"runs/prof-followups/taufixed/{D.format(2)}.json", lane=lane)
-    add("atk-D-s2", 11, FULL, 95, attack("D-s2", [f"D:D:{D.format(2)}:cuda"], "shared"), dep="train-D-s2",
+    add("train-Qhead-nc", 11, 18000, 385, "bash scripts/prof/job_train.sh Q-head-nocontrast 0",
+        done=reports.format("Q-head-nocontrast-qwen3.5-4b-seed0"), lane=lane)
+    add("train-Adec-nc", 12, 20000, 130, "bash scripts/prof/job_train.sh A-decision-nocontrast 0", lane=lane)
+    add("atk-D-s2", 13, FULL, 95, attack("D-s2", [f"D:D:{D.format(2)}:cuda"], "shared"), dep="train-D-s2",
         done=ATK.format("D-s2"), lane=lane)
-    add("train-Adec-nc", 20, 20000, 130, "bash scripts/prof/job_train.sh A-decision-nocontrast 0", lane=lane)
     add("atk-D-s1", 25, FULL, 95, attack("D-s1", [f"D:D:{D.format(1)}:cuda"], "shared"), dep="chain-D-s1",
         done=ATK.format("D-s1"), lane=lane)
-    add("train-Qhead-nc", 50, 18000, 400, "bash scripts/prof/job_train.sh Q-head-nocontrast 0",
-        done=reports.format("Q-head-nocontrast-qwen3.5-4b-seed0"), lane=lane)
     add("train-Dmix-s2", 60, 14500, 600, "bash scripts/prof/job_train.sh D-mix 2",
         done=f"runs/prof-followups/taufixed/{DMIX.format(2)}.json", lane=lane)
     add("atk-comb-Dmix-Badv2", 70, FULL, 117,
