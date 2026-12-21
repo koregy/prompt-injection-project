@@ -40,11 +40,13 @@ def test_a_decision_config_keeps_a_training_settings():
     assert {k: ad[k] for k in keys} == {k: a[k] for k in keys}
     assert ad["readout"] == "mask_options" and a["readout"] == "head"
 
-def test_micro_batch_tokens_needs_the_head_readout_without_class_weights(tmp_path):
+def test_micro_batch_tokens_needs_no_class_weights(tmp_path):
     assert te.load_config(write_config(tmp_path, micro_batch_tokens=8192), {})["micro_batch_tokens"] == 8192
-    for bad in ({"readout": "mask_options"}, {"class_weights": [1.0, 2.0]}):
-        with pytest.raises(SystemExit):
-            te.load_config(write_config(tmp_path, micro_batch_tokens=8192, **bad), {})
+    # mask_options too (A-decision on the extended data: long prompts in chunks)
+    masked = te.load_config(write_config(tmp_path, micro_batch_tokens=8192, readout="mask_options"), {})
+    assert masked["micro_batch_tokens"] == 8192
+    with pytest.raises(SystemExit):
+        te.load_config(write_config(tmp_path, micro_batch_tokens=8192, class_weights=[1.0, 2.0]), {})
 
 
 def test_b_config_keeps_a_training_settings_on_the_extended_data():
