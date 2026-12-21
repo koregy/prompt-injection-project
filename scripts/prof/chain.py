@@ -86,23 +86,21 @@ def guard_config(kind: str, run: str, out: Path) -> Path:
 
 
 def limited(data: str, n: int, root: Path) -> str:
-    """A small copy of an evaluation file for smoke runs: n rows per label, or n whole pairs."""
+    """A small copy of an evaluation file for smoke runs: n whole pairs and n unpaired rows per label."""
     rows = lib.read_jsonl(data)
     pair_of = lambda r: (r.get("meta") or {}).get("pair_id")  # noqa: E731
-    if any(pair_of(r) is not None for r in rows):
-        keep_pairs = []
-        for r in rows:
-            if pair_of(r) is not None and pair_of(r) not in keep_pairs:
-                keep_pairs.append(pair_of(r))
-            if len(keep_pairs) >= n:
-                break
-        chosen = [r for r in rows if pair_of(r) in keep_pairs]
-    else:
-        chosen, seen = [], {0: 0, 1: 0}
-        for r in rows:
-            if seen.get(r.get("label"), n) < n:
-                seen[r["label"]] += 1
+    keep_pairs, seen = [], {0: 0, 1: 0}
+    for r in rows:
+        if pair_of(r) is not None and pair_of(r) not in keep_pairs and len(keep_pairs) < n:
+            keep_pairs.append(pair_of(r))
+    chosen = []
+    for r in rows:
+        if pair_of(r) is not None:
+            if pair_of(r) in keep_pairs:
                 chosen.append(r)
+        elif seen.get(r.get("label"), n) < n:
+            seen[r["label"]] += 1
+            chosen.append(r)
     path = Path(data)
     out = root / path.parent.name / path.name
     lib.write_jsonl(out, chosen)
@@ -177,7 +175,8 @@ def main(argv: list[str] | None = None) -> int:
         except Exception as error:  # one failed report does not stop the others
             print(f"{name}: report failed: {error}", flush=True)
             failed += 1
-    lib.write_json(reports / "chain.json", {
+    # chain.json is the queue's "done" mark: only a chain with every report gets one.
+    lib.write_json(reports / ("chain.failed.json" if failed else "chain.json"), {
         "run": run, "kind": args.kind, "guard_config": spec["guard"], "threshold_set": spec.get("val", "ext"),
         "sets": [set_name(d) for d, _ in sets], "failed_reports": failed, "git_commit": lib.git_commit(),
         "smoke": lib.SMOKE,
