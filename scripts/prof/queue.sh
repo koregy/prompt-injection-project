@@ -141,68 +141,6 @@ candidates() {
       printf "%d\t%s\n", key, $0 }' "$jobs" | sort -t$'\t' -k1,1n -s | cut -f2-
 }
 
-echo $$ > "$state/workers/gpu$gpu.pid"
-rm -f "$state/worker-gpu$gpu.done"
-# Leftovers of an earlier, dead worker: claims whose owner is gone, this card's running mark.
-for d in "$state"/claim/*/; do
-  [ -d "$d" ] || continue
-  p=$(cat "$d/pid" 2>/dev/null || true)
-  if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then rm -rf "$d"; fi
-done
-if [ -e "$state/running/gpu$gpu" ] && ! other_alive; then rm -f "$state/running/gpu$gpu"; fi
-rm -f "$state"/wait/*.gpu$gpu
-if [ "${PF_RETRY_FAILED:-}" = 1 ]; then rm -f "$state"/status/*.failed "$state"/status/*.skipped; fi
-say "worker started (pid $$, wait limit ${WAIT_LIMIT}s, jobs $jobs)"
-
-run_job() {  # id cards est dir free_now command
-  local id=$1 cards=$2 est=$3 dir=$4 free_now=$5 cmd=$6 used rc start secs limit
-  export CUDA_VISIBLE_DEVICES=$gpu
-  [ "$cards" = 2 ] && export CUDA_VISIBLE_DEVICES=$gpu,$other
-  unset PF_GPU_CAP_MIB
-  used=$(used_mib "$gpu")
-  if [ "$cards" = 1 ] && [ "${used:-0}" -gt 1000 ]; then export PF_GPU_CAP_MIB=$((free_now - 1024)); fi
-  limit=$((est * 4 + 120))
-  start=$(date +%s)
-  say "$id: start (CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES, cap ${PF_GPU_CAP_MIB:-none}, limit ${limit} min, dir $dir)"
-  event start "$id" "$dir"
-  {
-    echo "===== $(date '+%F %T') gpu$gpu $id"
-    echo "+ cd $dir && $cmd"
-  } >> "$state/log/$id.log"
-  (
-    cd "$dir" || exit 97
-    # A work folder made by setup_checkout.sh: git commands report the pinned clone.
-    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
-    timeout --signal=TERM --kill-after=120 "${limit}m" bash -c "$cmd"
-  ) >> "$state/log/$id.log" 2>&1
-  rc=$?
-  secs=$(( $(date +%s) - start ))
-  if [ $rc = 0 ]; then mark "$id" ok "${secs}s"
-  elif [ $rc = 124 ] || [ $rc = 137 ]; then mark "$id" failed "stopped after ${limit} min (exit $rc), log/$id.log"
-  else mark "$id" failed "exit $rc after ${secs}s, log/$id.log"; fi
-  rm -f "$state/running/gpu$gpu"
-  [ "$cards" = 2 ] && rm -f "$state/running/gpu$other"
-  rm -rf "$state/claim/$id"
-  collect_bg
-}
-
-collect() {
-  [ -n "${PF_COLLECT_DIR:-}" ] && [ -d "$PF_COLLECT_DIR" ] || return 0
-  (
-    flock 9
-    cd "$PF_COLLECT_DIR" || exit 0
-    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
-    CUDA_VISIBLE_DEVICES= .venv/bin/python -m scripts.prof.collect || echo "collector failed $(date)"
-  ) 9> "$state/locks/collect.lock" >> "$state/log/collect.log" 2>&1
-}
-collect_bg() { collect & }
-
-# The job list in the order this worker looks at it: own lane and no lane first, then the other lane.
-candidates() {
-  sort -t$'\t' -k2,2n -s "$jobs" | awk -F'\t' -v g="$gpu" '$1 !~ /^#/ && NF >= 11 && ($10 == g || $10 == "-")'
-  sort -t$'\t' -k2,2n -s "$jobs" | awk -F'\t' -v g="$gpu" '$1 !~ /^#/ && NF >= 11 && !($10 == g || $10 == "-")'
-}
-
 while :; do
   if [ -e "$state/STOP" ]; then say "STOP file found, leaving"; break; fi
   # The other worker runs a two-card job on this card: wait.
