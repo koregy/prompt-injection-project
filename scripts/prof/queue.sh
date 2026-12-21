@@ -147,6 +147,9 @@ while :; do
   if [ -e "$state/running/gpu$gpu" ]; then sleep "$POLL"; continue; fi
   pending=0; gated=""; picked=""; barrier=0
   lock
+  # Checked again under the lock: the other worker may have taken this card for
+  # a two-card job between the check above and here.
+  if [ -e "$state/running/gpu$gpu" ]; then unlock; sleep "$POLL"; continue; fi
   now=$(date +%s); f=$(free_mib "$gpu"); fo=$(free_mib "$other"); f=${f:-0}; fo=${fo:-0}
   while IFS=$'\t' read -r id prio cards need need2 est dep donef dir lane cmd; do
     [ -n "$id" ] || continue
