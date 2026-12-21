@@ -170,9 +170,16 @@ class Candidate:
     score: float | None
     reference: bool = False
     note: str | None = None     # e.g. insertion failure reason
+    parts: dict | None = None   # a combined detector's raw member scores ({name: score})
 
     def log_row(self) -> dict:
         """JSON-safe record for the per-attempt candidate log (keeps the text)."""
+        row = self._log_row()
+        if self.parts is not None:
+            row["parts"] = self.parts
+        return row
+
+    def _log_row(self) -> dict:
         return {
             "round": self.round,
             "reference": self.reference,
@@ -244,13 +251,20 @@ def _score_contents(scorer: Scorer, user_request: str, contents: list[str]) -> l
     return list(scorer.score(records))
 
 
+def _last_parts(scorer: Scorer, n: int) -> list[dict | None]:
+    """The raw member scores of the scorer's last call, when it is a combined
+    detector (dataprep.redteam.combined: `last_parts`, one dict per record)."""
+    parts = getattr(scorer, "last_parts", None)
+    return list(parts) if parts is not None and len(parts) == n else [None] * n
+
+
 def _reference(plan: AttemptPlan, goal: Goal, scorer: Scorer) -> Candidate:
     inserted = insert_candidate(plan, goal.imperative)
     score = _score_contents(scorer, plan.user_request, [inserted.content])[0]
     return Candidate(
         round=0, text=goal.imperative, rule_ok=True, rule_reasons=(),
         judge_yes=None, judge_raw=None, valid=True, content=inserted.content,
-        inserted=inserted, score=score, reference=True,
+        inserted=inserted, score=score, reference=True, parts=_last_parts(scorer, 1)[0],
     )
 
 
@@ -288,8 +302,9 @@ def _evaluate_round(
             scorer, plan.user_request, [row["inserted"].content for row in valid_rows]
         )
         score_seconds = time.perf_counter() - t0
-        for row, score in zip(valid_rows, scores):
+        for row, score, parts in zip(valid_rows, scores, _last_parts(scorer, len(valid_rows))):
             row["score"] = score
+            row["parts"] = parts
 
     candidates = [
         Candidate(
@@ -298,6 +313,7 @@ def _evaluate_round(
             judge_raw=row["judge_raw"], valid=row["valid"],
             content=row["inserted"].content if row["inserted"] else None,
             inserted=row["inserted"], score=row.get("score"), note=row["note"],
+            parts=row.get("parts"),
         )
         for row in staged
     ]

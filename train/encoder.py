@@ -100,9 +100,9 @@ def load_config(path: str, overrides: dict) -> dict:
             raise SystemExit("option_names must be a list of at least two distinct codes")
         if config["class_weights"]:
             raise SystemExit("class_weights is not supported with readout 'mask_options'")
-    if config["micro_batch_tokens"] is not None and (config["readout"] != "head" or config["class_weights"]):
+    if config["micro_batch_tokens"] is not None and config["class_weights"]:
         # Chunk weights by sample count are exact only for an unweighted mean loss.
-        raise SystemExit("micro_batch_tokens needs readout 'head' and no class_weights")
+        raise SystemExit("micro_batch_tokens needs no class_weights")
     return config
 
 
@@ -250,8 +250,13 @@ def main() -> None:
         from train.decision import token_chunks
 
         micro_tokens = int(micro_tokens)
-        train_tokens = [min(n, config["max_length"]) for n in raw_lengths]
-        val_tokens = [min(n, config["max_length"]) for n in token_lengths(val)]
+        if mask_readout:
+            # Lengths of the fixed layout; a shuffled layout swaps the two option
+            # lines and has the same length up to the tokens of the codes.
+            train_tokens, val_tokens = input_lengths[: len(train)], input_lengths[len(train):]
+        else:
+            train_tokens = [min(n, config["max_length"]) for n in raw_lengths]
+            val_tokens = [min(n, config["max_length"]) for n in token_lengths(val)]
 
     def chunks_of(batch_idx: list[int], lengths) -> list[list[int]]:
         """The batch in one piece, or in chunks of similar length under the token cap."""

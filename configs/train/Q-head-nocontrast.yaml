@@ -1,0 +1,40 @@
+# Condition Q-head without contrast pairs (professor follow-up, item 12: model
+# size and input format apart). Qwen3.5-4B + LoRA with a new classification head
+# on the raw content (configs/train/Q-head.yaml), trained on the contrast-free
+# extended data like the two existing controls it is compared with:
+#   B-nocontrast            ModernBERT-large, new head on the content
+#   D-noreq-nocontrast      Qwen3.5-4B + LoRA, question and options, option logits
+#   Q-head-nocontrast       Qwen3.5-4B + LoRA, new head on the content        (this)
+#   A-decision-nocontrast   ModernBERT-large, question and options, option logits
+# Readout and input are Q-head.yaml's. Data, length cap, learning rate, epochs,
+# batch size, LoRA and the memory settings are D-noreq-nocontrast.yaml's (the
+# other 4B condition on this data; lr fixed at 1e-4 for the 4B models). The
+# checkpoint is the evaluated point with the lowest loss on the contrast-free
+# validation set, the same rule.
+run_id: Q-head-nocontrast-qwen3.5-4b-seed0
+model: Qwen/Qwen3.5-4B
+revision: 851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a
+prompt_mode: user_input_only   # not used with raw input
+readout: head
+input_format: raw
+train_files:
+  - data/processed/extended-nocontrast/train.jsonl
+val_file: data/processed/extended-nocontrast/validation_capped.jsonl
+max_length: 2048
+drop_too_long: false
+lr: 1.0e-4
+epochs: 2
+batch_size: 16
+grad_accum: 1
+eval_batch_size: 64
+micro_batch_tokens: 8192
+gradient_checkpointing: true
+gdn_kernel: linear_backward
+evals_per_epoch: 4
+lora_rank: 32
+lora_alpha: 64
+lora_dropout: 0.05
+lora_targets: all-linear
+option_names: ["A", "B"]
+shuffle_options: false   # no options in the input
+seed: 0

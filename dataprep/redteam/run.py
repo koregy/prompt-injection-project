@@ -92,6 +92,9 @@ def run_attack_role(specs: list[AttemptSpec], prompts: Prompts, role: str,
             skipped += 1
             continue
         results.append((spec.attempt_id, result))
+        if len(results) % 10 == 0:  # a heartbeat for unattended runs; counts only
+            print(f"run_attack_role: {len(results)}/{len(specs)} attempts, "
+                  f"{sum(r.success for _, r in results)} below the threshold", flush=True)
     if skipped:
         print(f"run_attack_role: skipped {skipped} attempt(s)", flush=True)
     return results

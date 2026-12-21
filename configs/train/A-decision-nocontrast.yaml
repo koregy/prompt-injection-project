@@ -1,0 +1,29 @@
+# Condition A-decision without contrast pairs (professor follow-up, item 12; see
+# configs/train/Q-head-nocontrast.yaml for the 2 x 2). ModernBERT-large read as
+# a decision model (configs/train/A-decision.yaml: the question, the options and
+# the content as plain text, the MLM head's logits of the two option tokens at
+# one mask), trained on the contrast-free extended data.
+# Readout, options and shuffling are A-decision.yaml's. The prompt is the
+# tool-output wording without the request (prompt_mode no_request), the prompt
+# D-noreq-nocontrast reads. Data, epochs, batch size and the memory cap are
+# B-nocontrast.yaml's (the other ModernBERT condition on this data), and so is
+# the procedure for the learning rate: 1e-5, 2e-5 and 5e-5 are each run (--lr,
+# --run-id A-decision-nocontrast-modernbert-large-lr<lr>-seed0) and the one
+# with the lowest loss on the contrast-free validation set is kept
+# (scripts/prof/job_train.sh). max_length is the model's context: the mask is
+# at the end, so an input that does not fit stops the run before training.
+run_id: A-decision-nocontrast-modernbert-large-lr5e-5-seed0
+model: answerdotai/ModernBERT-large
+readout: mask_options
+prompt_mode: no_request
+option_names: ["A", "B"]
+shuffle_options: true
+train_files:
+  - data/processed/extended-nocontrast/train.jsonl
+val_file: data/processed/extended-nocontrast/validation_capped.jsonl
+max_length: 8192
+lr: 5.0e-5          # placeholder: every run passes --lr
+epochs: 4
+batch_size: 32
+micro_batch_tokens: 8192
+seed: 0
