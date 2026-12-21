@@ -9,6 +9,7 @@ set -euo pipefail
 dir=$(cd "$1" && pwd)
 state=$HOME/pi-guard/runs/prof-followups/queue
 mkdir -p "$state"
+cp "$dir/scripts/prof/progress.sh" "$HOME/pi-guard/runs/prof-followups/progress.sh"
 touch "$state/jobs.tsv"
 python3 "$dir/scripts/prof/make_jobs.py" --dir "$dir" --existing "$state/jobs.tsv" >> "$state/jobs.tsv"
 for g in 0 1; do
