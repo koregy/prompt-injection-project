@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start (or start again) the professor follow-up queue on the GPU PC.
-#   bash scripts/prof/launch.sh <pinned checkout>
+#   bash scripts/prof/launch.sh <work folder of the pinned commit>
 # Appends the jobs that are not yet in the state's jobs.tsv, then starts one
 # worker per GPU in tmux (pf-q0, pf-q1). Safe to run again after the workers
 # have ended: finished jobs are skipped. PF_RETRY_FAILED=1 retries failed and
