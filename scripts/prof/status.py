@@ -70,7 +70,8 @@ JUDGEMENTS = """\
 9. **`extended-mix` 학습 세트.** 이 사본에 없어서 `scripts/request_mix_set.py`(시드 0)로 다시 만들고 sha256을 작업 로그에 남깁니다 (`queue/log/train-Dmix-s1.log`). `lab` 사본의 것과 같은지는 그 해시로 확인해야 합니다.
 10. **GPU 메모리.** 작업은 카드에 필요한 만큼 비어 있을 때만 시작합니다. 공격은 빈 카드(23.5 GiB)가 있어야 시작합니다. 카드에 이미 남의 메모리가 있으면 그때 비어 있던 양에서 1 GiB를 뺀 만큼만 쓰도록 상한을 겁니다 (`PF_GPU_CAP_MIB`, `scripts/prof/capped.py`). 6시간 동안 어느 작업자도 시작하지 못한 작업은 건너뛰고 `status/<id>.skipped`에 이유를 적습니다. 작업마다 예상 시간의 4배 + 2시간이 지나면 멈춥니다.
 11. **새 공격으로 생긴 적대적 평가 세트.** 공격 실행은 살아남은 문장을 `data/processed/redteam-pf-<이름>/eval.jsonl`로 남깁니다. 평가 전용입니다 (`redteam-*/eval` 규칙). 학습에 쓰는 것은 기존 `redteam-B`, `redteam-robust`의 학습 쪽 파일뿐입니다.
-12. **S-Labs test는 쓰지 않습니다.** 체인의 세트 목록에 없고, `scripts/prof/lib.py`의 `forbid_test`가 경로를 막습니다. test 채점 기록(`eval/test_scoring_log.jsonl`)은 그대로입니다.
+12. **Qwen3-4B를 내려받음.** 항목 4의 공격자 `Qwen/Qwen3-4B`(리비전 `1cfa9a72`, 기존 설정 `configs/redteam/run-qwen3-robust2.yaml`이 고정한 것)가 이 계정의 Hugging Face 캐시에 없어서 그 리비전을 내려받았습니다 (공개 모델, 7.6 GB). 큐의 작업은 모두 `HF_HUB_OFFLINE=1`로 캐시만 읽습니다.
+13. **S-Labs test는 쓰지 않습니다.** 체인의 세트 목록에 없고, `scripts/prof/lib.py`의 `forbid_test`가 경로를 막습니다. test 채점 기록(`eval/test_scoring_log.jsonl`)은 그대로입니다.
 """
 
 
@@ -174,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         "1. 위의 진행 확인 명령으로 상태를 보고, `failed`와 `skipped`의 이유를 `queue/log/<id>.log`에서 읽습니다.",
         "2. `summary.md`를 읽고 수치를 `docs/progress.md`와 보고서로 옮깁니다 (지금 progress에는 \"무엇을 올렸는지\"만 있음).",
         "3. 결과를 노트북으로 가져오려면 `scripts/remote/gpu.ps1 fetch -Path runs/prof-followups` (가중치는 제외됨).",
-        "4. 시험 실행이 남긴 것: `runs/pfsmoke-*`, `runs/prof-followups/_smoke/`, `data/processed/redteam-pfsmoke-*`, `~/pf-dev`, `~/pf-smoke`. "
+        "4. 시험 실행이 남긴 것: `runs/pfsmoke-*`, `runs/prof-followups/_smoke/`, `data/processed/redteam-pfsmoke-*`, `~/pf-dev`, `~/pf-dev2`, `~/pf-dev3`, `~/pf-smoke`, `~/wt-prof`. "
         "작은 크기의 시험 결과이고 표에 들어가지 않습니다. 지워도 되지만 이 세션은 지우지 않았습니다.",
         "",
     ]
