@@ -9,6 +9,7 @@
 set -u
 export PF_SMOKE=1 PY=.venv/bin/python HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 export PATH="$HOME/.local/bin:$PATH"
+if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
 mkdir -p logs/smoke
 step() {
   local name=$1; shift
@@ -35,7 +36,7 @@ lane_decisions() {  # GPU 1
   step train-Dmix bash scripts/prof/job_train.sh D-mix 9
   step train-Qhead-nc bash scripts/prof/job_train.sh Q-head-nocontrast 9
 }
-echo "== smoke start $(date) at $(git rev-parse --short HEAD)"
+echo "== smoke start $(date) at $(git rev-parse --short HEAD), tree changes: $(git status --porcelain | wc -l)"
 lane_encoders & lane_decisions & wait
 echo "== attacks $(date)"
 export CUDA_VISIBLE_DEVICES=1

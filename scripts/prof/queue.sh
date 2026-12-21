@@ -12,7 +12,8 @@
 #            skipped when its dependency failed or was skipped
 #   done     a result file (relative to dir, "-": none): the job counts as done
 #            when it exists, so the queue can be started again safely
-#   dir      the checkout the command runs in (a pinned commit; never ~/pi-guard)
+#   dir      the folder the command runs in: the work/ folder of a pinned commit
+#            (scripts/prof/setup_checkout.sh), never ~/pi-guard
 # The list is read again on every pass, so lines can be appended while it runs.
 #
 # Rules (the machine is shared):
@@ -89,7 +90,12 @@ run_job() {  # id cards est dir free_now command
     echo "===== $(date '+%F %T') gpu$gpu $id"
     echo "+ cd $dir && $cmd"
   } >> "$state/log/$id.log"
-  ( cd "$dir" && timeout --signal=TERM --kill-after=120 "${limit}m" bash -c "$cmd" ) >> "$state/log/$id.log" 2>&1
+  (
+    cd "$dir" || exit 97
+    # A work folder made by setup_checkout.sh: git commands report the pinned clone.
+    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
+    timeout --signal=TERM --kill-after=120 "${limit}m" bash -c "$cmd"
+  ) >> "$state/log/$id.log" 2>&1
   rc=$?
   secs=$(( $(date +%s) - start ))
   if [ $rc = 0 ]; then mark "$id" ok "${secs}s"
@@ -163,7 +169,8 @@ done
 
 say "no job left for this worker; running the collector"
 if [ -n "${PF_COLLECT_DIR:-}" ] && [ -d "$PF_COLLECT_DIR" ]; then
-  ( cd "$PF_COLLECT_DIR" && .venv/bin/python -m scripts.prof.collect ) >> "$state/log/collect.log" 2>&1 \
+  ( cd "$PF_COLLECT_DIR" && { [ ! -f .pf-pinned ] || export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; } \
+    && .venv/bin/python -m scripts.prof.collect ) >> "$state/log/collect.log" 2>&1 \
     || say "collector failed, see log/collect.log"
 fi
 rm -f "$state/workers/gpu$gpu.pid"
