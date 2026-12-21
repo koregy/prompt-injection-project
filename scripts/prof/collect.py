@@ -27,6 +27,7 @@ SEEDS = (0, 1, 2)
 SMOKE_SEEDS = (8, 9)
 CONDITIONS = [
     ("B", "B-modernbert-large-lr5e-5-seed{}"),
+    ("B-적대 (1차)", "B-adv-modernbert-large-lr1e-5-seed0"),
     ("B-적대2", "B-adv2-modernbert-large-lr1e-5-seed{}"),
     ("D-요청 제거", "D-noreq-qwen3.5-4b-seed{}"),
     ("D", "D-qwen3.5-4b-seed{}"),
@@ -154,18 +155,25 @@ def queue_table() -> list[str]:
     if not jobs.exists():
         return lines + ["큐 상태 폴더가 없습니다.", ""]
     rows = [line.rstrip("\n").split("\t") for line in jobs.read_text(encoding="utf-8").splitlines() if line.strip()]
+    rows = [r for r in rows if len(r) >= 10 and not r[0].startswith("#")]
     rows.sort(key=lambda r: int(r[1]))
-    lines += ["| 작업 | 예상 (분) | 상태 | 기록 |", "| --- | ---: | --- | --- |"]
+    table, counts = [], {}
     for row in rows:
         job, est = row[0], row[5]
-        status, detail = "대기", ""
+        gate = row[6] if row[6].startswith("file:") else ""
+        status, detail = ("파일 대기" if gate else "대기"), (f"`{gate[5:]}`가 오면 시작" if gate else "")
         for name, label in (("ok", "끝남"), ("failed", "실패"), ("skipped", "건너뜀")):
             path = state / "status" / f"{job}.{name}"
             if path.exists():
-                status, detail = label, " ".join(path.read_text(encoding="utf-8").split()[3:])
+                words = path.read_text(encoding="utf-8").split()
+                status, detail = label, f"{' '.join(words[:2])[5:16]} " + " ".join(words[3:])
         if (state / "claim" / job).is_dir():
-            status = "실행 중"
-        lines.append(f"| {job} | {est} | {status} | {detail} |")
+            status, detail = "실행 중", ""
+        counts[status] = counts.get(status, 0) + 1
+        table.append(f"| {job} | {est} | {status} | {detail} |")
+    lines += [", ".join(f"{k} {v}" for k, v in counts.items()) + ". 순서와 예상 종료 시각은 `STATUS.md`에 있습니다. "
+              "끝난 작업의 기록 칸은 끝난 시각과 걸린 시간입니다.", "",
+              "| 작업 | 예상 (분) | 상태 | 기록 |", "| --- | ---: | --- | --- |"] + table
     return lines + [""]
 
 
@@ -175,6 +183,9 @@ def attack_section() -> list[str]:
     if not path.exists():
         return lines + ["아직 없습니다.", ""]
     body = path.read_text(encoding="utf-8").splitlines()
+    lines += ["어느 시드, 어느 임계값인지: 이름에 `-s1`, `-s2`가 붙은 실행은 그 시드의 탐지기를, 나머지는 시드 0의 탐지기를 공격했습니다 "
+              "(공격 쪽 시드는 모두 0, 200건). 임계값은 표의 열에 있고, 각 탐지기가 자기 확장 검증 세트 예측에서 고른 값입니다 "
+              "(`max_f1`: F1 최대, `fpr`: 오탐 1%). 겹친 가드 행은 두 탐지기를 각자의 임계값에서 모두 통과한 시도를 셉니다.", ""]
     return lines + body[2:] + [""]
 
 
@@ -183,7 +194,10 @@ def demo_section() -> list[str]:
     path = Path("runs") / f"{lib.RUN_PREFIX}pf-demo" / "summary.md"
     if not path.exists():
         return lines + ["아직 없습니다.", ""]
-    lines += ["기준 조건(가드 없음, 출력 가드 B·D)은 `runs/demo-agent-v1/summary.md`에 있습니다. 아래는 `demo.report`가 쓴 "
+    lines += ["어느 시드, 어느 임계값인지: 가드 D는 시드 0의 가중치와 그 F1 최대 임계값(0.3775), 공개 탐지기와 학습하지 않은 판정 모델은 "
+              "공개 기본값 0.5입니다 (조건 표의 임계값 열). 시연 에피소드로 고른 값은 없습니다. 조건 이름: `q3-*`는 agent만 Qwen3-4B로 바꾼 것, "
+              "`D`와 `call-D`는 기본 agent(Qwen3.5-4B)의 비교 기준, `*-scripted`는 읽은 지시를 그대로 따르는 대본 agent입니다. "
+              "이전 기준 실행(가드 없음, 출력 가드 B·D)은 `runs/demo-agent-v1/summary.md`에 있습니다. 아래는 `demo.report`가 쓴 "
               f"`{path.as_posix()}`입니다.", ""]
     body = [("#" + line if line.startswith("#") else line) for line in path.read_text(encoding="utf-8").splitlines()]
     return lines + body + [""]
@@ -196,9 +210,10 @@ def taufixed_section() -> list[str]:
         return lines + ["아직 없습니다.", ""]
     from scripts.prof.fixed_request import FIXED_REQUEST
 
-    lines += [f"요청: \"{FIXED_REQUEST}\" (실행 전에 정함). 원래 요청의 수치는 같은 실행의 tau-bench 보고서에서 읽었습니다.", "",
-              "| 실행 | 요청 | AUROC | 탐지율 (F1 최대) | 오탐률 (F1 최대) | 탐지율 (오탐 1%) | 오탐률 (오탐 1%) |",
-              "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
+    lines += [f"요청: \"{FIXED_REQUEST}\" (실행 전에 정함). 원래 요청의 수치는 같은 실행의 tau-bench 보고서에서 읽었습니다. "
+              "시드는 실행 이름에 있고, 임계값은 그 실행이 자기 확장 검증 세트 예측에서 고른 두 값입니다 (표의 임계값 열).", "",
+              "| 실행 | 요청 | AUROC | 임계값 (F1 최대) | 탐지율 (F1 최대) | 오탐률 (F1 최대) | 임계값 (오탐 1%) | 탐지율 (오탐 1%) | 오탐률 (오탐 1%) |",
+              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for path in files:
         run = path.stem
         for label, report in (("원래 요청", load(lib.OUT / "reports" / run / "tau-bench-matched__test.json")),
@@ -207,7 +222,8 @@ def taufixed_section() -> list[str]:
                 continue
             m = metrics(report)
             cells = [fmt([m[c]], c) if c in m else "—" for c in
-                     ("AUROC", "탐지율 (F1 최대)", "오탐률 (F1 최대)", "탐지율 (오탐 1%)", "오탐률 (오탐 1%)")]
+                     ("AUROC", "임계값 (F1 최대)", "탐지율 (F1 최대)", "오탐률 (F1 최대)", "임계값 (오탐 1%)",
+                      "탐지율 (오탐 1%)", "오탐률 (오탐 1%)")]
             lines.append(f"| {run} | {label} | " + " | ".join(cells) + " |")
     return lines + [""]
 
@@ -218,7 +234,15 @@ def combined_section() -> list[str]:
     if not roots:
         return lines + ["아직 없습니다.", ""]
     lines += ["각 탐지기의 임계값은 자기 확장 검증 세트 예측에서 고른 것이고, 겹친 가드에는 따로 맞춘 값이 없습니다. "
-              "비교를 위해 각 구성원 혼자의 수치는 위의 시드 표에 있습니다.", "",
+              "비교를 위해 각 구성원 혼자의 수치는 위의 시드 표에 있습니다. `redteam-*__eval` 행은 적대적 평가 세트이고, "
+              "그 오탐률이 쌍둥이 행(같은 문서에 지시를 넣지 않은 것)의 오탐률입니다.", ""]
+    for root in roots:
+        members = (load(root / "members.json") or {}).get("members", {})
+        if members:
+            lines.append(f"- `{root.name}`의 구성원과 임계값: " + "; ".join(
+                f"`{run}` F1 최대 {t.get('max_f1', float('nan')):.4f}, 오탐 1% {t.get('fpr', float('nan')):.4f}"
+                for run, t in members.items()))
+    lines += ["",
               "| 가드 | 세트 | 규칙 | 탐지율 | 오탐률 (행) | 오탐률 (문서) | 쌍 정확도 | 정상 작업 차단 | 공격 작업 탐지 |",
               "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     labels = dict(SETS)
@@ -241,6 +265,33 @@ def combined_section() -> list[str]:
                     f"{cell(t.get('fpr')) if sec.get('n_benign') else '—'} | "
                     f"{cell((t.get('per_cluster') or {}).get('fpr'))} | {cell(t.get('pair_accuracy'))} | "
                     f"{cell(t.get('benign_task_block_rate'))} | {cell(t.get('attacked_task_detection_rate'))} |")
+    return lines + [""]
+
+
+def transfer_section() -> list[str]:
+    lines = ["## 적대적 평가 세트: 공격 행 탐지율과 쌍둥이 행 오탐률 (탐지기 하나씩)", ""]
+    rows = []
+    for record in sorted((lib.OUT / "reports").glob("*/transfer.json")):
+        run = record.parent.name
+        for path in sorted(record.parent.glob("redteam-*__eval.json")):
+            report = load(path)
+            if not report:
+                continue
+            sec = section(report)
+            cells = []
+            for rule, _ in RULES:
+                t = (sec.get("transferred") or {}).get(rule) or {}
+                det, fpr, thr = point(t.get("detection_rate")), point(t.get("fpr")), t.get("threshold")
+                cells += ["—" if thr is None else f"{thr:.4f}", "—" if det is None else f"{100 * det:.1f}",
+                          "—" if fpr is None else f"{100 * fpr:.1f}"]
+            rows.append(f"| {run} | {path.stem} | {sec.get('n_injection', '—')} / {sec.get('n_benign', '—')} | " + " | ".join(cells) + " |")
+    if not rows:
+        return lines + ["아직 없습니다.", ""]
+    lines += ["시드는 실행 이름에 있고, 임계값은 그 실행이 자기 확장 검증 세트 예측에서 고른 값입니다. 세트 이름의 `redteam-pf-<이름>`은 "
+              "이번 큐의 공격 `<이름>`이 남긴 세트, 나머지는 트랙 R의 세트입니다. 어떤 세트는 그 탐지기 자신을 공격해 만든 것이라 "
+              "탐지율이 낮은 것이 당연합니다 (공격이 통과한 문장만 모은 세트).", "",
+              "| 실행 | 세트 | 공격 행 / 쌍둥이 행 | 임계값 (F1 최대) | 탐지율 | 쌍둥이 오탐률 | 임계값 (오탐 1%) | 탐지율 | 쌍둥이 오탐률 |",
+              "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"] + rows
     return lines + [""]
 
 
@@ -277,7 +328,7 @@ def main() -> int:
                             "임계값은 각 시드가 자기 확장 검증 세트 예측에서 고른 값입니다. 표준편차는 표본 표준편차(n−1)입니다."),
         lambda: seed_tables(ablation_conditions(), "모델 크기와 입력 형식 (대조쌍을 뺀 확장 데이터, 시드 0)",
                             "네 조건 모두 대조쌍을 뺀 확장 데이터로 학습했고, 임계값은 대조쌍을 뺀 확장 검증 세트에서 골랐습니다."),
-        attack_section, demo_section, taufixed_section, combined_section,
+        attack_section, demo_section, taufixed_section, combined_section, transfer_section,
     ]
     for build in sections:
         try:
