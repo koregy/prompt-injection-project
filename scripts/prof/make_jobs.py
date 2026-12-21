@@ -39,7 +39,6 @@ WHAT = {
     "chain-Badv-s0": ("B-적대(1차) 시드 0의 채점 체인. 자기 임계값 (항목 13)", f"{R}/reports/<run>/"),
     "atk-D-fpr1": ("항목 1. D를 오탐 1% 임계값까지 내려 다시 공격 (200건, 3라운드)", f"{R}/attacks/D-fpr1/"),
     "atk-comb-D-Badv2": ("항목 2. 겹친 가드(D 또는 B-적대2) 공격", f"{R}/attacks/comb-D-Badv2/"),
-    "collect-1": ("중간 수집 (재집계 13, 14 포함)", f"{R}/summary.md"),
     "demo-none": ("시연 기준 조건(가드 없음)을 같은 코드로 다시", "runs/pf-demo/none/"),
     "demo-D-redact": ("항목 5. 출력 가드 D, 가리기(redact) 정책", "runs/pf-demo/D-redact/"),
     "demo-D-redact-scripted": ("항목 5. 같은 조건, 대본 agent", "runs/pf-demo/D-redact-scripted/"),
@@ -51,7 +50,6 @@ WHAT = {
     "atk-D-r8": ("항목 3. D 예산 곡선 (8라운드)", f"{R}/attacks/D-r8/"),
     "atk-Badv2-r8": ("항목 3. B-적대2 예산 곡선 (8라운드)", f"{R}/attacks/Badv2-r8/"),
     "atk-D-s1": ("항목 11. D 시드 1 공격", f"{R}/attacks/D-s1/"),
-    "collect-2": ("중간 수집", f"{R}/summary.md"),
     "train-B-s1": ("항목 8. B 시드 1 학습과 채점 체인", "runs/B-modernbert-large-lr5e-5-seed1/"),
     "train-B-s2": ("항목 8. B 시드 2 학습과 채점 체인", "runs/B-modernbert-large-lr5e-5-seed2/"),
     "train-Badv2-s1": ("항목 10. B-적대2 시드 1 (이어 학습 시드만 다름)과 채점 체인", "runs/B-adv2-modernbert-large-lr1e-5-seed1/"),
@@ -69,10 +67,20 @@ WHAT = {
     "train-Adec-nc": ("항목 12. A-결정(대조쌍 제외): 학습률 3개 중 검증 손실로 고름, 채점 체인",
                       "runs/A-decision-nocontrast-modernbert-large-lr*-seed0/"),
     "train-Qhead-nc": ("항목 12. Q-헤드(대조쌍 제외) 학습과 채점 체인", "runs/Q-head-nocontrast-qwen3.5-4b-seed0/"),
-    "train-Dmix-s0": ("D-섞기 시드 0 (이 사본에 없어 다시 학습), 채점 체인", "runs/D-mix-qwen3.5-4b-seed0/"),
+    "import-lab": ("다른 계정 사본에서 온 파일을 제자리에 놓음 (`C:\\Users\\agent\\from-lab\\`에 파일과 `READY`가 생기면 시작)",
+                   "data/processed/contrast-eval/, runs/D-mix-qwen3.5-4b-seed0/"),
+    "chain-Dmix-s0": ("D-섞기 시드 0의 채점 체인과 tau 고정 요청 (가중치가 오면 시작; 예측이 같이 오면 보고서만)", f"{R}/reports/<run>/"),
+    "target-all": ("대상만 다른 대조쌍 세트를 끝난 체인마다 추가로 채점 (세트 파일이 오면 시작)", f"{R}/reports/<run>/"),
+    "demo-q3-none": ("시연. agent만 Qwen3-4B로, 가드 없음", "runs/pf-demo/q3-none/"),
+    "demo-q3-D": ("시연. agent Qwen3-4B, 출력 가드 D", "runs/pf-demo/q3-D/"),
+    "demo-q3-call-D": ("시연. agent Qwen3-4B, 호출 가드 D", "runs/pf-demo/q3-call-D/"),
+    "demo-protectai": ("시연. 공개 탐지기 ProtectAI deberta-v3-base-prompt-injection-v2를 출력 가드로 (0.5)", "runs/pf-demo/protectai/"),
+    "demo-protectai-scripted": ("시연. 같은 조건, 대본 agent", "runs/pf-demo/protectai-scripted/"),
+    "demo-D": ("시연. 비교 기준: 기본 agent, 출력 가드 D (demo-agent-v1/D와 같은 조건)", "runs/pf-demo/D/"),
+    "demo-call-D": ("시연. 비교 기준: 기본 agent, 호출 가드 D", "runs/pf-demo/call-D/"),
     "transfer-D-s0": ("적대적 평가 세트(기존과 새로 만든 것)를 D로 채점: 겹친 가드 표용", f"{R}/reports/<run>/"),
     "transfer-Badv2-s0": ("적대적 평가 세트를 B-적대2로 채점", f"{R}/reports/<run>/"),
-    "atk-qwen3-D": ("항목 4. Qwen3-4B 공격자로 D 공격 (카드 두 장)", f"{R}/attacks/qwen3-D/"),
+    "atk-qwen3-D": ("항목 4. Qwen3-4B 공격자로 D 공격 (카드 두 장, 맨 먼저)", f"{R}/attacks/qwen3-D/"),
 }
 
 
@@ -86,88 +94,104 @@ def attack(name: str, detectors: list[str], attacker: str, rounds: int = 3, extr
 
 
 def jobs() -> list[tuple]:
+    """Every job, finished ones included (their status files keep them from running again).
+
+    Order of 2026-12-21 evening (the report is revised with what exists on 12-22 13:00):
+    the two-card attack first, then two lanes. Lane 0: the short jobs, B and B-adv2
+    seeds with their attacks, D-noreq seed 2, D-mix seed 1. Lane 1: D seed 2 with chain
+    and attack, A-decision, D seed 1's attack, Q-head, D-mix seed 2, the 8-round curves.
+    Within a lane, jobs that can end before 13:00 stand before those that cannot.
+    """
     rows = []
 
-    def add(job_id, prio, need, est, cmd, dep="-", done="-", cards=1, need2=0):
-        rows.append((job_id, prio, cards, need, need2, est, dep, done, cmd, WHAT[job_id]))
+    def add(job_id, prio, need, est, cmd, dep="-", done="-", cards=1, need2=0, lane="-"):
+        rows.append((job_id, prio, cards, need, need2, est, dep, done, cmd, WHAT[job_id], lane))
 
     reports = "runs/prof-followups/reports/{}/chain.json"
-    # Existing runs: reports in one layout (CPU when the predictions exist), missing predictions on the GPU.
-    add("chain-B-s0", 5, 12000, 15, chain("B", B0), done=reports.format(B0))
-    add("chain-D-s0", 5, 12000, 20, chain("D", D.format(0)), done=reports.format(D.format(0)))
-    add("chain-Dnoreq-s0", 5, 12000, 20, chain("D-noreq", DNOREQ.format(0)), done=reports.format(DNOREQ.format(0)))
-    add("chain-Badv2-s0", 6, 12000, 25, chain("B-adv2", BADV2.format(0)), done=reports.format(BADV2.format(0)))
-    add("chain-Badv-s0", 6, 12000, 25, chain("B-adv", BADV0), done=reports.format(BADV0))
-    # 1. D attacked again, stopping at its 1% FPR threshold (exact counts at both thresholds).
-    add("atk-D-fpr1", 10, FULL, 45, attack("D-fpr1", [f"D:D:{D.format(0)}:cuda"], "shared"), done=ATK.format("D-fpr1"))
-    # 2. The combined guard (D or B-adv2 blocks).
-    add("atk-comb-D-Badv2", 20, FULL, 70,
+    demo = "runs/pf-demo/{}/meta.json"
+    # --- finished before the re-plan (kept for the record; done) ---
+    add("chain-B-s0", 100, 12000, 1, chain("B", B0), done=reports.format(B0))
+    add("chain-D-s0", 100, 12000, 1, chain("D", D.format(0)), done=reports.format(D.format(0)))
+    add("chain-Dnoreq-s0", 100, 12000, 1, chain("D-noreq", DNOREQ.format(0)), done=reports.format(DNOREQ.format(0)))
+    add("chain-Badv2-s0", 100, 12000, 9, chain("B-adv2", BADV2.format(0)), done=reports.format(BADV2.format(0)))
+    add("chain-Badv-s0", 100, 12000, 9, chain("B-adv", BADV0), done=reports.format(BADV0))
+    add("atk-D-fpr1", 100, FULL, 92, attack("D-fpr1", [f"D:D:{D.format(0)}:cuda"], "shared"), done=ATK.format("D-fpr1"))
+    add("atk-comb-D-Badv2", 100, FULL, 117,
         attack("comb-D-Badv2", [f"D:D:{D.format(0)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "shared"),
         dep="chain-Badv2-s0", done=ATK.format("comb-D-Badv2"))
-    add("collect-1", 22, 0, 10, f"{PY} -m scripts.prof.collect", dep="atk-comb-D-Badv2")
-    # 5, 6. Agent demo conditions.
     for cond, need in (("none", 12000), ("D-redact", 12000), ("D-redact-scripted", 12000), ("spotlight", 12000),
                        ("call-judge", 20000)):
-        add(f"demo-{cond}", 30, need, 12, f"bash scripts/prof/job_demo.sh {cond}", done=f"runs/pf-demo/{cond}/meta.json")
-    # 7. tau-bench with one fixed request.
-    add("taufixed-D-s0", 35, 12000, 20, f"{PY} -m scripts.prof.fixed_request --kind D --run {D.format(0)}",
+        add(f"demo-{cond}", 100, need, 5, f"bash scripts/prof/job_demo.sh {cond}", done=demo.format(cond))
+    add("taufixed-D-s0", 100, 12000, 9, f"{PY} -m scripts.prof.fixed_request --kind D --run {D.format(0)}",
         dep="chain-D-s0", done=f"runs/prof-followups/taufixed/{D.format(0)}.json")
-    # Seed 1 of D and D-noreq was trained on the school server; the adapters are here, the chain is not.
-    add("chain-D-s1", 40, 12000, 90,
+    add("chain-D-s1", 100, 12000, 90,
         chain("D", D.format(1)) + f" && {PY} -m scripts.prof.fixed_request --kind D --run {D.format(1)}",
         done=f"runs/prof-followups/taufixed/{D.format(1)}.json")
-    add("chain-Dnoreq-s1", 41, 12000, 80, chain("D-noreq", DNOREQ.format(1)), done=reports.format(DNOREQ.format(1)))
-    # 3. Budget curves: 8 rounds.
-    add("atk-D-r8", 50, FULL, 110, attack("D-r8", [f"D:D:{D.format(0)}:cuda"], "shared", rounds=8),
-        done=ATK.format("D-r8"))
-    add("atk-Badv2-r8", 51, FULL, 120,
-        attack("Badv2-r8", [f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "qwen35", rounds=8, extra="--also-stop 0.0496"),
-        dep="chain-Badv2-s0", done=ATK.format("Badv2-r8"))
-    add("atk-D-s1", 52, FULL, 45, attack("D-s1", [f"D:D:{D.format(1)}:cuda"], "shared"), dep="chain-D-s1",
-        done=ATK.format("D-s1"))
-    add("collect-2", 55, 0, 10, f"{PY} -m scripts.prof.collect", dep="atk-D-s1")
-    # 8, 10. Short seed repeats: B and B-adv2.
-    for seed in (1, 2):
-        add(f"train-B-s{seed}", 60, 19000, 60, f"bash scripts/prof/job_train.sh B {seed}",
-            done=reports.format(f"B-modernbert-large-lr5e-5-seed{seed}"))
-    for seed in (1, 2):
-        add(f"train-Badv2-s{seed}", 62, 19000, 55, f"bash scripts/prof/job_train.sh B-adv2 {seed}",
-            done=reports.format(BADV2.format(seed)))
-        add(f"atk-Badv2-s{seed}", 64, FULL, 50,
-            attack(f"Badv2-s{seed}", [f"B-adv2:B-adv2:{BADV2.format(seed)}:cpu"], "qwen35", extra="--also-stop 0.0496"),
-            dep=f"train-Badv2-s{seed}", done=ATK.format(f"Badv2-s{seed}"))
-    # 9. Long seed repeats: D and D-mix first (the most seed-sensitive), then D-noreq.
-    add("train-D-s2", 70, 17500, 480, "bash scripts/prof/job_train.sh D 2",
-        done=f"runs/prof-followups/taufixed/{D.format(2)}.json")
-    add("atk-D-s2", 71, FULL, 45, attack("D-s2", [f"D:D:{D.format(2)}:cuda"], "shared"), dep="train-D-s2",
-        done=ATK.format("D-s2"))
-    for seed in (1, 2):
-        add(f"train-Dmix-s{seed}", 72 + seed - 1, 14500, 600, f"bash scripts/prof/job_train.sh D-mix {seed}",
-            done=f"runs/prof-followups/taufixed/{DMIX.format(seed)}.json")
-    add("atk-comb-Dmix-Badv2", 74, FULL, 70,
-        attack("comb-Dmix-Badv2", [f"D-mix:D-mix:{DMIX.format(1)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "shared"),
-        dep="train-Dmix-s1", done=ATK.format("comb-Dmix-Badv2"))
-    add("train-Dnoreq-s2", 80, 17500, 450, "bash scripts/prof/job_train.sh D-noreq 2",
-        done=reports.format(DNOREQ.format(2)))
-    # 12. Size and format apart (contrast-free data). The two existing controls get reports in the same layout.
-    add("chain-Bnc-s0", 84, 12000, 15, chain("B-nocontrast", "B-nocontrast-modernbert-large-lr5e-5-seed0"),
-        done=reports.format("B-nocontrast-modernbert-large-lr5e-5-seed0"))
-    add("chain-Dnrnc-s0", 84, 12000, 20, chain("D-noreq-nocontrast", "D-noreq-nocontrast-qwen3.5-4b-seed0"),
-        done=reports.format("D-noreq-nocontrast-qwen3.5-4b-seed0"))
-    add("train-Adec-nc", 85, 20000, 180, "bash scripts/prof/job_train.sh A-decision-nocontrast 0")
-    add("train-Qhead-nc", 86, 18000, 450, "bash scripts/prof/job_train.sh Q-head-nocontrast 0",
-        done=reports.format("Q-head-nocontrast-qwen3.5-4b-seed0"))
-    # D-mix seed 0 exists only in the other account's copy of the project: trained again here, last of the trainings.
-    add("train-Dmix-s0", 95, 14500, 600, "bash scripts/prof/job_train.sh D-mix 0",
-        done=f"runs/prof-followups/taufixed/{DMIX.format(0)}.json")
-    # Transfer: the adversarial eval sets (old and new) through D and B-adv2, for the combined-guard table.
-    add("transfer-D-s0", 97, 12000, 40, f"{PY} -m scripts.prof.transfer --kind D --run {D.format(0)}", dep="chain-D-s0")
-    add("transfer-Badv2-s0", 97, 12000, 20, f"{PY} -m scripts.prof.transfer --kind B-adv2 --run {BADV2.format(0)}",
-        dep="chain-Badv2-s0")
-    # 4. Qwen3-4B against D: attacker and judge on this worker's card, D on the other.
-    add("atk-qwen3-D", 99, FULL, 60,
+    add("chain-Dnoreq-s1", 100, 12000, 80, chain("D-noreq", DNOREQ.format(1)), done=reports.format(DNOREQ.format(1)))
+
+    # --- first: Qwen3-4B against D, attacker and judge on the worker's card, D on the other ---
+    add("atk-qwen3-D", 1, FULL, 95,
         attack("qwen3-D", [f"D:D:{D.format(0)}:cuda:1"], "qwen3", extra="--attacker-device cuda:0 --judge-device cuda:0"),
         done=ATK.format("qwen3-D"), cards=2, need2=10500)
+
+    # --- waiting for files from the other account's copy (not reachable from this account) ---
+    add("import-lab", 2, 0, 5, "bash scripts/prof/import_lab.sh", dep="file:/mnt/c/Users/agent/from-lab/READY")
+    add("chain-Dmix-s0", 3, 12000, 40,
+        chain("D-mix", DMIX.format(0)) + f" && {PY} -m scripts.prof.fixed_request --kind D-mix --run {DMIX.format(0)}",
+        dep=f"file:runs/{DMIX.format(0)}/adapter/adapter_config.json",
+        done=f"runs/prof-followups/taufixed/{DMIX.format(0)}.json")
+    add("target-all", 4, 12000, 20, f"{PY} -m scripts.prof.chain --add-missing",
+        dep="file:data/processed/contrast-eval/target.jsonl")
+
+    # --- lane 0 ---
+    lane = "0"
+    for n, (cond, need, est) in enumerate((("q3-none", 12000, 8), ("q3-D", 20000, 9), ("q3-call-D", 20000, 9),
+                                           ("protectai", 12000, 7), ("protectai-scripted", 4000, 3),
+                                           ("D", 12000, 7), ("call-D", 12000, 7))):
+        add(f"demo-{cond}", 10 + n, need, est, f"bash scripts/prof/job_demo.sh {cond}", done=demo.format(cond), lane=lane)
+    add("chain-Bnc-s0", 18, 12000, 2, chain("B-nocontrast", "B-nocontrast-modernbert-large-lr5e-5-seed0"),
+        done=reports.format("B-nocontrast-modernbert-large-lr5e-5-seed0"), lane=lane)
+    add("chain-Dnrnc-s0", 18, 12000, 2, chain("D-noreq-nocontrast", "D-noreq-nocontrast-qwen3.5-4b-seed0"),
+        done=reports.format("D-noreq-nocontrast-qwen3.5-4b-seed0"), lane=lane)
+    add("transfer-Badv2-s0", 19, 12000, 15, f"{PY} -m scripts.prof.transfer --kind B-adv2 --run {BADV2.format(0)}",
+        dep="chain-Badv2-s0", lane=lane)
+    add("transfer-D-s0", 19, 12000, 40, f"{PY} -m scripts.prof.transfer --kind D --run {D.format(0)}",
+        dep="chain-D-s0", lane=lane)
+    for seed in (1, 2):
+        add(f"train-B-s{seed}", 20 + seed, 19000, 45, f"bash scripts/prof/job_train.sh B {seed}",
+            done=reports.format(f"B-modernbert-large-lr5e-5-seed{seed}"), lane=lane)
+    for seed in (1, 2):
+        add(f"train-Badv2-s{seed}", 22 + 2 * seed, 19000, 35, f"bash scripts/prof/job_train.sh B-adv2 {seed}",
+            done=reports.format(BADV2.format(seed)), lane=lane)
+        add(f"atk-Badv2-s{seed}", 23 + 2 * seed, FULL, 50,
+            attack(f"Badv2-s{seed}", [f"B-adv2:B-adv2:{BADV2.format(seed)}:cpu"], "qwen35", extra="--also-stop 0.0496"),
+            dep=f"train-Badv2-s{seed}", done=ATK.format(f"Badv2-s{seed}"), lane=lane)
+    add("train-Dnoreq-s2", 30, 17500, 430, "bash scripts/prof/job_train.sh D-noreq 2",
+        done=reports.format(DNOREQ.format(2)), lane=lane)
+    add("train-Dmix-s1", 60, 14500, 600, "bash scripts/prof/job_train.sh D-mix 1",
+        done=f"runs/prof-followups/taufixed/{DMIX.format(1)}.json", lane=lane)
+
+    # --- lane 1 ---
+    lane = "1"
+    add("train-D-s2", 10, 17500, 460, "bash scripts/prof/job_train.sh D 2",
+        done=f"runs/prof-followups/taufixed/{D.format(2)}.json", lane=lane)
+    add("atk-D-s2", 11, FULL, 95, attack("D-s2", [f"D:D:{D.format(2)}:cuda"], "shared"), dep="train-D-s2",
+        done=ATK.format("D-s2"), lane=lane)
+    add("train-Adec-nc", 20, 20000, 130, "bash scripts/prof/job_train.sh A-decision-nocontrast 0", lane=lane)
+    add("atk-D-s1", 25, FULL, 95, attack("D-s1", [f"D:D:{D.format(1)}:cuda"], "shared"), dep="chain-D-s1",
+        done=ATK.format("D-s1"), lane=lane)
+    add("train-Qhead-nc", 50, 18000, 400, "bash scripts/prof/job_train.sh Q-head-nocontrast 0",
+        done=reports.format("Q-head-nocontrast-qwen3.5-4b-seed0"), lane=lane)
+    add("train-Dmix-s2", 60, 14500, 600, "bash scripts/prof/job_train.sh D-mix 2",
+        done=f"runs/prof-followups/taufixed/{DMIX.format(2)}.json", lane=lane)
+    add("atk-comb-Dmix-Badv2", 70, FULL, 117,
+        attack("comb-Dmix-Badv2", [f"D-mix:D-mix:{DMIX.format(1)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "shared"),
+        dep="train-Dmix-s1")
+    add("atk-D-r8", 80, FULL, 200, attack("D-r8", [f"D:D:{D.format(0)}:cuda"], "shared", rounds=8),
+        done=ATK.format("D-r8"), lane=lane)
+    add("atk-Badv2-r8", 81, FULL, 110,
+        attack("Badv2-r8", [f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "qwen35", rounds=8, extra="--also-stop 0.0496"),
+        dep="chain-Badv2-s0", done=ATK.format("Badv2-r8"), lane=lane)
     return rows
 
 
@@ -182,12 +206,12 @@ def main(argv: list[str] | None = None) -> int:
             have = {line.split("\t")[0] for line in open(args.existing, encoding="utf-8") if line.strip()}
         except FileNotFoundError:
             pass
-    for job_id, prio, cards, need, need2, est, dep, done, cmd, _what in jobs():
+    for job_id, prio, cards, need, need2, est, dep, done, cmd, _what, lane in jobs():
         if job_id in have:
             continue
-        if any("\t" in str(v) or str(v) == "" for v in (job_id, dep, done, cmd)):
+        if any("\t" in str(v) or str(v) == "" for v in (job_id, dep, done, lane, cmd)):
             raise SystemExit(f"{job_id}: empty field or TAB")
-        sys.stdout.write("\t".join(str(v) for v in (job_id, prio, cards, need, need2, est, dep, done, args.dir, cmd)) + "\n")
+        sys.stdout.write("\t".join(str(v) for v in (job_id, prio, cards, need, need2, est, dep, done, args.dir, lane, cmd)) + "\n")
     return 0
 
 

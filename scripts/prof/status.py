@@ -19,29 +19,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_jobs  # noqa: E402
 
 
-def schedule(rows: list[tuple], start: datetime, workers: int = 2) -> dict[str, tuple[datetime, datetime, int]]:
-    """Start, end and worker of every job when nothing fails and both cards are free."""
-    order = sorted(range(len(rows)), key=lambda i: (rows[i][1], i))
+DEADLINE = datetime(2026, 12, 22, 13, 0)
+BAND = 50  # as PF_BAND in queue.sh
+
+
+def order_for(worker: int, rows: list[tuple]) -> list[int]:
+    """The order queue.sh's worker looks at the jobs in (see candidates() there)."""
+    def key(i):
+        prio, lane = rows[i][1], rows[i][10]
+        own = 0 if lane in (str(worker), "-") else 1
+        return (own * 10000 + prio) if prio < BAND else (100000 + prio * 10 + own)
+    return sorted(range(len(rows)), key=lambda i: (key(i), i))
+
+
+def schedule(rows: list[tuple], start: datetime, finished: set[str], workers: int = 2):
+    """Start, end and worker of every waiting job when nothing fails and both cards stay free.
+
+    Jobs that wait for a file from outside are left out (nobody knows when it comes).
+    """
+    gated = {r[0] for r in rows if str(r[6]).startswith("file:")}
+    pending = [i for i, r in enumerate(rows) if r[0] not in finished and r[0] not in gated and r[6] not in gated]
     free_at = [start] * workers
     done: dict[str, tuple[datetime, datetime, int]] = {}
-    pending = list(order)
-    while pending:
+    guard = 0
+    while pending and guard < 10000:
+        guard += 1
         w = min(range(workers), key=lambda k: free_at[k])
         now = free_at[w]
         pick = None
-        for i in pending:
-            job_id, _, cards, _, _, _, dep = rows[i][:7]
-            if dep != "-" and (dep not in done or done[dep][1] > now):
+        for i in order_for(w, rows):
+            if i not in pending:
+                continue
+            dep, cards = rows[i][6], rows[i][2]
+            if dep != "-" and dep not in finished and (dep not in done or done[dep][1] > now):
                 continue
             if cards == 2 and any(t > now for t in free_at):
-                continue
+                pick = "wait"   # holds the line until both cards are free
+                break
             pick = i
             break
-        if pick is None:  # nothing can start yet on this worker: wait for the next event
+        if pick is None or pick == "wait":
             later = [t for t in free_at if t > now] + [d[1] for d in done.values() if d[1] > now]
             free_at[w] = min(later) if later else now + timedelta(minutes=1)
             continue
-        job_id, _, cards, _, _, est = rows[pick][:6]
+        job_id, est, cards = rows[pick][0], rows[pick][5], rows[pick][2]
         end = now + timedelta(minutes=est)
         done[job_id] = (now, end, w)
         free_at[w] = end
@@ -59,7 +80,7 @@ NOT_QUEUED = """\
 """
 
 JUDGEMENTS = """\
-1. **D 시드 1, D-요청 제거 시드 1은 다시 학습하지 않음.** 가중치(어댑터와 평가 시점별 체크포인트)가 이 사본에 있고 예측과 보고서만 없었습니다. 채점 체인만 돌립니다 (`chain-D-s1`, `chain-Dnoreq-s1`). 따라서 새로 학습하는 것은 D 시드 2, D-요청 제거 시드 2, D-섞기 시드 1·2(와 0)입니다.
+1. **D 시드 1, D-요청 제거 시드 1은 다시 학습하지 않음.** 가중치(어댑터와 평가 시점별 체크포인트)가 이 사본에 있고 예측과 보고서만 없었습니다. 채점 체인만 돌립니다 (`chain-D-s1`, `chain-Dnoreq-s1`). 따라서 새로 학습하는 것은 D 시드 2, D-요청 제거 시드 2, D-섞기 시드 1·2입니다.
 2. **공격의 멈춤 임계값.** 탐지기 하나를 공격할 때는 그 탐지기의 두 검증 임계값(F1 최대, 오탐 1%) 중 낮은 값에서 멈춥니다. B-적대2는 트랙 R과 맞추려고 0.0496도 후보에 넣어 셋 중 가장 낮은 값에서 멈춥니다 (`--also-stop 0.0496`). 멈춤 값 이상인 임계값의 성공률은 시도 기록에서 정확히 셀 수 있고, 그보다 낮은 임계값은 하한입니다 (재집계 표의 "정확" 열). 임계값은 실행 때 그 실행의 확장 검증 세트 예측에서 `eval.score.pick_thresholds`로 읽고 `attacks/<이름>/thresholds.json`에 남깁니다.
 3. **겹친 가드의 숫자 하나.** 각 점수를 구간별 선형으로 옮겨 자기 F1 최대 임계값이 0.5가 되게 한 뒤 큰 쪽을 공격자에게 줍니다 (`dataprep/redteam/combined.py`). 0.5 미만이면 두 탐지기를 모두 통과한 것과 같습니다. 후보마다 두 원점수를 `parts`로 남기므로 오탐 1% 규칙의 성공률도 다시 셀 수 있지만, D의 오탐 1% 임계값은 멈춤 기준보다 엄격해서 그 수치는 하한입니다.
 4. **장치 배치.** D를 공격할 때 공격자는 D와 바탕 가중치를 함께 씁니다 (기존 `run-D.yaml`과 같음). B-적대2는 트랙 R처럼 CPU에서 채점합니다. Qwen3-4B → D는 공격자와 판정 모델을 한 카드에, D를 다른 카드에 둡니다.
@@ -75,45 +96,132 @@ JUDGEMENTS = """\
 """
 
 
+REPLAN = """\
+사용자 요청으로 12월 21일 저녁에 순서를 다시 짰습니다: 12월 22일 13:00까지 나온 결과로 보고서를 고칩니다. 그때 돌던 두 작업(`chain-D-s1`, `chain-Dnoreq-s1`)은 그대로 끝까지 갔고, 시작하지 않은 작업만 바꿨습니다.
+
+- 맨 먼저 Qwen3-4B → D 공격(`atk-qwen3-D`)을 카드 두 장으로 돌립니다. 이 작업이 기다리는 동안에는 뒤의 작업을 시작하지 않습니다.
+- 그 뒤 카드마다 한 줄입니다. **줄 0 (GPU 0)**: 시연 추가 조건 → 대조쌍을 뺀 기존 대조군의 보고서 → 적대적 평가 세트 전이 채점 → B 시드 1·2 → B-적대2 시드 1·2와 공격 → D-요청 제거 시드 2 → D-섞기 시드 1. **줄 1 (GPU 1)**: D 시드 2 학습·채점·공격 → A-결정 → D 시드 1 공격 → Q-헤드 → D-섞기 시드 2 → 8라운드 예산 곡선.
+- 13:00 전에 끝날 수 있는 작업(순위 50 미만)은 자기 줄의 것을 먼저 하고, 자기 줄에 할 것이 없으면 다른 줄에서 기다리는 것을 당겨 옵니다. 13:00을 넘기는 작업(순위 50 이상)은 순위대로 합니다.
+- 작업이 하나 끝날 때마다 `summary.md`를 다시 씁니다. 13:00에는 그 파일 하나만 가져가면 됩니다.
+- D-섞기 시드 0 재학습은 뺐습니다 (사용자 지시).
+"""
+
+NOT_DONE = """\
+- **`lab` 계정 사본에서 복사 (대상만 다른 대조쌍 세트, D-섞기 시드 0의 가중치와 예측): 하지 못했습니다.** 이 세션이 쓰는 키로는 `lab` 계정에 접속되지 않고(`ssh lab`: Permission denied), GPU PC의 `agent` 계정에서 `C:\\Users\\lab`은 권한이 없어 읽히지 않으며, `agent` 계정에는 `lab`으로 가는 키가 없습니다 (`lab` → `agent` 방향만 등록돼 있음). 접근이 막혀 있는 것이므로 돌아가는 길을 찾지 않았습니다. 그래서 다음은 **파일이 오면 시작하는 작업**으로 큐에 걸어 두었습니다.
+  - `lab` 계정에서 할 일: `data/processed/contrast-eval/target.jsonl`(있으면 `target.manifest.json`, `target.authoring.csv`도)과 `runs/D-mix-qwen3.5-4b-seed0/`(`adapter/`, `preds/`, `run_info.json`, `train_log.jsonl`)를 같은 상대 경로로 `C:\\Users\\agent\\from-lab\\` 아래에 복사하고, 끝나면 빈 파일 `C:\\Users\\agent\\from-lab\\READY`를 만듭니다. (WSL의 `~/pi-guard`에 같은 경로로 직접 넣어도 됩니다.)
+  - 그러면 `import-lab`이 파일을 `~/pi-guard`의 제자리에 놓고(있는 파일은 덮어쓰지 않음), `target-all`이 끝난 체인마다 그 세트만 추가로 채점하고, `chain-Dmix-s0`이 D-섞기 시드 0의 보고서와 tau 고정 요청을 만듭니다. 그 뒤의 수집에서 겹친 가드 "D-섞기 시드 0 또는 B-적대2"가 저장된 예측으로 계산됩니다. 파일이 온 뒤에 시작하는 체인은 대상만 다른 대조쌍 세트를 처음부터 함께 채점합니다.
+  - 이 작업들은 돌던 작업이 끝나는 때에 시작하므로, 긴 학습 중에 파일이 오면 그 학습이 끝날 때까지 기다립니다. 다른 작업이 모두 끝날 때까지 파일이 오지 않으면 건너뜀으로 기록됩니다.
+- **Llama Prompt Guard 2**: 여전히 받을 수 없습니다 (승인제). 대신 승인이 필요 없는 ProtectAI deberta-v3-base-prompt-injection-v2를 출력 가드로 넣었습니다 (캐시에 있어 PIGuard는 쓰지 않음).
+- **D-섞기 시드 0의 가중치로 하는 겹친 가드 공격**: 올리지 않았습니다. 겹친 가드 공격의 여유분(`atk-comb-Dmix-Badv2`)은 여기서 학습하는 D-섞기 시드 1로 하고, 13:00을 넘깁니다.
+- **a100**: 쓰지 않았습니다.
+"""
+
+REPLAN_JUDGEMENTS = """\
+1. **요청서의 글자 이름.** 이 문서의 작업 id와 달라서 이렇게 읽었습니다: a = CPU 재집계, b = D 재공격, c = 겹친 가드 공격, d = 시연, e = tau-bench 고정 요청, f = 시드 1 가중치의 채점, g = 8라운드 예산 곡선, h = B·B-적대2 시드 1·2와 공격, k = D-섞기 시드 0 재학습, l = Qwen3-4B → D. b, c, e와 d의 처음 다섯 조건은 다시 짤 때 이미 끝나 있었고 f는 돌고 있었습니다. 남은 짧은 작업은 시연 추가 조건, 전이 채점, D 시드 1 공격입니다.
+2. **A-결정을 Q-헤드 앞에 둠.** 요청서의 줄 2는 D 시드 2 → Q-헤드 → A-결정 순서지만, D 시드 2(학습·채점·공격 약 10.8시간) 뒤에 Q-헤드(학습과 채점 약 6.7시간)를 시작하면 13:00을 넘기고 A-결정(약 2.2시간)도 함께 밀립니다. "13:00 전에 끝날 수 있는 작업을 앞에"라는 지시에 따라 A-결정을 먼저 합니다. Q-헤드는 13:00을 넘깁니다. Q-헤드를 13:00 전에 끝내려면 새 시드의 공격들(D 시드 1·2, B-적대2 시드 1·2)을 13:00 뒤로 미뤄야 하는데, 요청서가 그 공격들을 앞에 적었으므로 그렇게 하지 않았습니다. 바꾸려면 `queue/jobs.tsv`에서 `train-Qhead-nc`의 순위(둘째 열)를 12로, 공격들의 순위를 45 이상으로 고치면 됩니다 (실행기는 목록을 매번 다시 읽음).
+3. **D 시드 1 공격과 전이 채점의 자리.** D 시드 1 공격은 줄 1의 A-결정 뒤, 전이 채점(D와 B-적대2로 적대적 평가 세트 채점: 겹친 가드의 쌍둥이 행 오탐률에 필요)은 줄 0의 시연 뒤에 두었습니다. 두 줄의 13:00 전 작업량을 비슷하게 맞추려는 것입니다.
+4. **시연 추가 조건의 고정 값 (실행 전에 정했고 시연 결과로 고치지 않음).** agent Qwen3-4B: `configs/demo/agent-qwen3.yaml` (리비전 `1cfa9a72`, 나머지는 기본 agent와 같음). 출력 가드 D와 호출 가드 D는 `configs/demo/guard-D.yaml` 그대로 (시드 0, 임계값 0.3775). ProtectAI: `configs/demo/guard-protectai.yaml` (모델 카드의 사용법대로 앞 512 토큰만, 내용만, 임계값 0.5; 이 프로젝트가 공개 탐지기를 돌리는 방식과 같음). 출력 가드 조건이라 대본 agent로도 돌립니다 (`protectai-scripted`).
+5. **비교 기준 두 조건을 더함.** `D`(기본 agent, 출력 가드 D)와 `call-D`(기본 agent, 호출 가드 D)를 같은 폴더에 한 번씩 돌립니다 (7분씩). Qwen3-4B agent의 조건과 나란히 볼 수 있게 하려는 것이고, 요청서에는 없던 것입니다.
+6. **대상만 다른 대조쌍 세트의 사람 검토 기록.** 사용자가 전한 내용(검토자 두 명이 함께 검토, 라벨 변경 0, 제외 0, 12월 21일)을 그대로 `docs/progress.md`에 적었습니다. 검토자별 판정 기록이 없어 일치도는 계산하지 않았습니다. 세트 파일과 수치는 바꾸지 않았습니다 (이 사본에는 세트 파일이 없음).
+7. **예상 시간.** 12월 21일에 실제로 걸린 시간으로 고쳤습니다: D 공격 3라운드 92분(멈춤 임계값이 낮아 예전 33분보다 김), 겹친 가드 공격 117분, 시연 조건 5분쯤, B 계열 체인 9분. D 계열 체인과 학습 시간은 시드 0의 기록입니다.
+"""
+
+
+def statuses(state: Path) -> dict[str, str]:
+    out = {}
+    for path in (state / "status").glob("*.*"):
+        out[path.stem] = path.suffix[1:]
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dir", required=True, help="the pinned work folder the queue runs in")
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--state", default=str(Path.home() / "pi-guard/runs/prof-followups/queue"))
     parser.add_argument("--out", default=str(Path.home() / "pi-guard/runs/prof-followups/STATUS.md"))
+    parser.add_argument("--start", help="when the waiting jobs can start, 'YYYY-MM-DD HH:MM' (default: now)")
+    parser.add_argument("--running", action="append", default=[], help="a job that is running now (counts as finished at --start)")
+    parser.add_argument("--first-commit", default="0ec41c7", help="the commit the jobs before the re-plan ran at")
     parser.add_argument("--note", action="append", default=[], help="a line for the 'at launch' section")
     args = parser.parse_args(argv)
     rows = make_jobs.jobs()
-    start = datetime.now().replace(second=0, microsecond=0)
-    plan = schedule(rows, start)
-    end = max(e for _, e, _ in plan.values())
-    total = sum(r[5] for r in rows)
-    order = sorted(range(len(rows)), key=lambda i: (rows[i][1], i))
+    now = datetime.now().replace(second=0, microsecond=0)
+    start = datetime.strptime(args.start, "%Y-%m-%d %H:%M") if args.start else now
+    status = statuses(Path(args.state))
+    finished = {j for j, st in status.items() if st == "ok"} | set(args.running)
+    plan = schedule(rows, start, finished)
+    by_id = {r[0]: r for r in rows}
     work = args.dir.rstrip("/")
     base = work.rsplit("/", 1)[0]
+
+    def row_line(job_id: str) -> str:
+        r = by_id[job_id]
+        what, where = r[9]
+        s0, e, w = plan[job_id]
+        return (f"| `{job_id}` | {what} | {r[5]} | {s0:%m-%d %H:%M} → **{e:%m-%d %H:%M}** | GPU {w} | "
+                f"{'' if r[6] == '-' else f'`{r[6]}`'} | `{where}` |")
+
+    head = ["| 작업 id | 무엇 | 예상 (분) | 예상 시작 → 끝 | 카드 | 앞 작업 | 결과 위치 |", "| --- | --- | ---: | --- | --- | --- | --- |"]
+    ordered = sorted(plan, key=lambda j: (plan[j][1], plan[j][0]))
+    before = [j for j in ordered if plan[j][1] <= DEADLINE]
+    after = [j for j in ordered if plan[j][1] > DEADLINE]
+    running_at_deadline = [j for j in after if plan[j][0] < DEADLINE]
+    end = max((e for _, e, _ in plan.values()), default=start)
+    gated = [r for r in rows if str(r[6]).startswith("file:")]
+    done_rows = [r for r in rows if status.get(r[0]) == "ok" or r[0] in args.running]
     lines = [
         "# 교수님 피드백 후속 실험 큐: 상태",
         "",
-        f"올린 때: {start:%Y-%m-%d %H:%M} (GPU PC 시각, KST). 이 파일은 올릴 때 한 번 쓴 것이고, 지금 상태는 아래 \"진행 확인\"의 명령으로 봅니다.",
+        f"쓴 때: {now:%Y-%m-%d %H:%M} (GPU PC 시각, KST). 처음 올린 때는 2026-12-21 17:18이고, 같은 날 저녁에 순서를 다시 짰습니다. "
+        "이 파일은 다시 짤 때 쓴 것이고, 지금 상태는 아래 \"진행 확인\"의 명령이나 `summary.md`의 \"큐 상태\" 표로 봅니다.",
         "",
         "## 한눈에",
         "",
-        f"- 고정한 커밋: `{args.commit}` (브랜치 `prof-followups`, 노트북 저장소에 있고 push하지 않음)",
-        f"- 큐가 읽는 코드: `{work}` (그 커밋을 풀어 놓은 폴더, 자체 `.venv`, `runs`와 `data`는 `~/pi-guard`의 것으로 연결). "
-        f"git 정보는 `{base}/repo`(같은 커밋의 깨끗한 clone)에서 읽습니다. `~/pi-guard`와 `~/wt-*`는 큐가 읽지 않으므로 "
-        "`sync`로 바뀌어도 큐에 영향이 없습니다. **이 두 폴더는 큐가 끝날 때까지 고치거나 지우지 마세요.**",
+        f"- **12월 22일 13:00에 가져갈 파일: `~/pi-guard/runs/prof-followups/summary.md` 하나.** 작업이 끝날 때마다 다시 써지고, 표마다 어느 시드와 어느 임계값인지 적혀 있습니다. "
+        "노트북에서: `scripts/remote/gpu.ps1 fetch -Path runs/prof-followups/summary.md` (또는 `fetch -Path runs/prof-followups`).",
+        f"- 고정한 커밋: `{args.commit}` (브랜치 `prof-followups`, 노트북 저장소에 있고 push하지 않음). 다시 짜기 전의 작업은 `{args.first_commit}`에서 돌았습니다.",
+        f"- 큐가 읽는 코드: `{work}` (git 정보는 `{base}/repo`). `~/pi-guard`와 `~/wt-*`는 큐가 읽지 않습니다. **`~/pf-pinned-*` 폴더는 큐가 끝날 때까지 고치거나 지우지 마세요.**",
         "- 큐 상태 폴더: `~/pi-guard/runs/prof-followups/queue/` (`jobs.tsv`, `status/`, `log/`, `events.tsv`)",
-        "- tmux 세션: `pf-q0`(GPU 0), `pf-q1`(GPU 1). 두 작업자가 같은 목록에서 순서대로, 자기 카드에 들어가는 다음 작업을 가져갑니다.",
-        f"- 작업 {len(rows)}개, 예상 합계 {total / 60:.0f}시간(카드 한 장 기준). 두 카드가 계속 비어 있으면 **{end:%Y-%m-%d %H:%M}쯤** 끝납니다 "
-        "(예상 시간은 시드 0 실행의 기록에서 잡은 것이고, 카드를 남과 나눠 쓰면 늦어집니다).",
-        "- 결과: `runs/prof-followups/`(보고서 `reports/`, 공격 `attacks/`, 재집계 `recount/`, 겹친 가드 `combined/`, tau 고정 요청 `taufixed/`), "
-        "학습 실행은 `runs/<실행 이름>/`, 시연은 `runs/pf-demo/`. 작업자가 끝날 때마다 `runs/prof-followups/summary.md`를 다시 씁니다.",
+        "- tmux 세션: `pf2-q0`(GPU 0), `pf2-q1`(GPU 1). 앞선 세션 `pf-q0`, `pf-q1`은 돌던 작업을 마치고 스스로 끝납니다.",
+        f"- 예상: 13:00까지 끝나는 작업 {len(before)}개, 넘기는 작업 {len(after)}개 (그중 13:00에 돌고 있을 것 {len(running_at_deadline)}개). "
+        f"두 카드가 계속 비어 있으면 전체는 **{end:%Y-%m-%d %H:%M}쯤** 끝납니다.",
         "",
-        "## 올릴 때의 상황",
+        "## 12월 21일 저녁의 재편성",
+        "",
+        REPLAN,
+        "## 쓸 때의 상황",
         "",
     ]
     lines += [f"- {note}" for note in args.note] or ["- (기록 없음)"]
     lines += [
         "",
+        "## 13:00까지 끝날 것 (예상 종료 시각 순)",
+        "",
+        "두 카드가 비어 있고 아무것도 실패하지 않을 때의 계산입니다. 끝이 12:00 이후인 작업은 예상이 조금만 어긋나도 13:00을 넘길 수 있습니다.",
+        "",
+        *head, *[row_line(j) for j in before],
+        "",
+        "## 13:00을 넘길 것",
+        "",
+        *head, *[row_line(j) for j in after],
+        "",
+        "## 파일이 오면 시작하는 작업 (시각을 알 수 없음)",
+        "",
+        "| 작업 id | 무엇 | 기다리는 파일 | 예상 (분) |", "| --- | --- | --- | ---: |",
+        *[f"| `{r[0]}` | {r[9][0]} | `{r[6][5:]}` | {r[5]} |" for r in gated],
+        "",
+        "## 이미 끝났거나 다시 짤 때 돌고 있던 작업",
+        "",
+        "| 작업 id | 무엇 | 상태 | 결과 위치 |", "| --- | --- | --- | --- |",
+        *[f"| `{r[0]}` | {r[9][0]} | {'돌고 있었음' if r[0] in args.running else '끝남'} | `{r[9][1]}` |" for r in done_rows],
+        "",
+        "CPU 재집계(각 탐지기의 자기 임계값으로 다시 센 공격 성공률, 저장된 예측으로 본 겹친 가드)는 따로 작업이 아니라 수집 스크립트가 매번 다시 계산합니다 "
+        "(`recount/attacks.md`, `combined/<이름>/<규칙>/`).",
+        "",
+        "## 하지 못한 것과 올리지 않은 것",
+        "",
+        NOT_DONE,
         "## 진행 확인",
         "",
         "```bash",
@@ -122,11 +230,10 @@ def main(argv: list[str] | None = None) -> int:
         "# GPU PC에서:",
         "bash ~/pi-guard/runs/prof-followups/progress.sh          # 작업별 상태, 작업자, GPU, 최근 사건",
         "tail -n 30 ~/pi-guard/runs/prof-followups/queue/log/<작업 id>.log   # 한 작업의 출력",
-        "cat ~/pi-guard/runs/prof-followups/queue/events.tsv      # 시작, 끝, 실패, 건너뜀의 시간순 기록",
         "cat ~/pi-guard/runs/prof-followups/summary.md            # 끝난 것까지의 표",
         "```",
         "",
-        "큐가 끝난 뒤(두 `queue/worker-gpu*.done` 파일이 생김) 결과를 다시 모으려면:",
+        "결과를 손으로 다시 모으려면:",
         "",
         "```bash",
         f"cd {work} && GIT_DIR={base}/repo/.git GIT_WORK_TREE={base}/repo .venv/bin/python -m scripts.prof.collect",
@@ -138,51 +245,31 @@ def main(argv: list[str] | None = None) -> int:
         f"PF_RETRY_FAILED=1 bash {work}/scripts/prof/launch.sh {work}",
         "```",
         "",
-        "멈추려면 `touch ~/pi-guard/runs/prof-followups/queue/STOP` (돌던 작업이 끝난 뒤 작업자가 나감). "
-        "다시 올리기 전에 `STOP` 파일을 지웁니다.",
+        "순서를 바꾸려면 `queue/jobs.tsv`의 둘째 열(순위)을 고칩니다. 실행기는 작업을 고를 때마다 목록을 다시 읽습니다. "
+        "멈추려면 `touch ~/pi-guard/runs/prof-followups/queue/STOP` (돌던 작업이 끝난 뒤 작업자가 나감).",
         "",
-        "## 작업 목록 (실행 순서)",
+        "## 다시 짤 때 내린 판단",
         "",
-        "예상 시작과 끝은 두 카드가 비어 있고 아무것도 실패하지 않을 때의 계산입니다. \"필요\"는 시작하려면 카드에 비어 있어야 하는 메모리(MiB)입니다.",
-        "",
-        "| # | 작업 id | 무엇 | 예상 (분) | 예상 시작 → 끝 | 필요 | 앞 작업 | 결과 위치 |",
-        "| ---: | --- | --- | ---: | --- | ---: | --- | --- |",
-    ]
-    for n, i in enumerate(order, 1):
-        job_id, prio, cards, need, need2, est, dep, done, cmd, (what, where) = rows[i]
-        s, e, w = plan[job_id]
-        need_text = f"{need}" + (f" + {need2} (두 장)" if cards == 2 else "")
-        lines.append(f"| {n} | `{job_id}` | {what} | {est} | {s:%m-%d %H:%M} → {e:%m-%d %H:%M} | {need_text} | "
-                     f"{'' if dep == '-' else f'`{dep}`'} | `{where}` |")
-    lines += [
-        "",
-        "명령 전체는 `queue/jobs.tsv`의 마지막 열에 있습니다. 실행 이름: B `B-modernbert-large-lr5e-5-seed<N>`, "
-        "B-적대2 `B-adv2-modernbert-large-lr1e-5-seed<N>`, D `D-qwen3.5-4b-seed<N>`, D-요청 제거 `D-noreq-qwen3.5-4b-seed<N>`, "
-        "D-섞기 `D-mix-qwen3.5-4b-seed<N>`.",
-        "",
-        "CPU 재집계(항목 13, 14)는 따로 작업이 아니라 수집 스크립트 안에서 매번 다시 계산됩니다: "
-        "`recount/attacks.md`(각 탐지기의 자기 임계값으로 센 공격 성공률, 트랙 R의 기존 실행 포함)와 "
-        "`combined/<이름>/<규칙>/`(저장된 예측으로 본 겹친 가드).",
-        "",
-        "## 올리지 않은 작업과 이유",
-        "",
-        NOT_QUEUED,
-        "## 내린 판단",
+        REPLAN_JUDGEMENTS,
+        "## 처음 올릴 때 내린 판단 (그대로 유효)",
         "",
         JUDGEMENTS,
         "## 다음 세션이 할 일",
         "",
         "1. 위의 진행 확인 명령으로 상태를 보고, `failed`와 `skipped`의 이유를 `queue/log/<id>.log`에서 읽습니다.",
-        "2. `summary.md`를 읽고 수치를 `docs/progress.md`와 보고서로 옮깁니다 (지금 progress에는 \"무엇을 올렸는지\"만 있음).",
-        "3. 결과를 노트북으로 가져오려면 `scripts/remote/gpu.ps1 fetch -Path runs/prof-followups` (가중치는 제외됨).",
-        "4. 시험 실행이 남긴 것: `runs/pfsmoke-*`, `runs/prof-followups/_smoke/`, `data/processed/redteam-pfsmoke-*`, `~/pf-dev`, `~/pf-dev2`, `~/pf-dev3`, `~/pf-smoke`, `~/wt-prof`. "
+        "2. `summary.md`의 수치를 `docs/progress.md`와 보고서로 옮깁니다 (progress에는 무엇을 올렸는지만 있음: 작업 기록 69, 70번).",
+        "3. `lab` 계정의 파일이 아직 오지 않았으면 위 \"하지 못한 것\"의 방법으로 넣습니다.",
+        "4. 시험 실행이 남긴 것: `runs/pfsmoke-*`, `runs/prof-followups/_smoke/`, `data/processed/redteam-pfsmoke-*`, `~/pf-dev*`, `~/pf-smoke`, `~/wt-prof`. "
         "작은 크기의 시험 결과이고 표에 들어가지 않습니다. 지워도 되지만 이 세션은 지우지 않았습니다.",
         "",
     ]
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")
-    print(f"wrote {out}; estimated end {end:%Y-%m-%d %H:%M}")
+    print(f"wrote {out}; before the deadline: {len(before)}, after: {len(after)}, estimated end {end:%Y-%m-%d %H:%M}")
+    for j in ordered:
+        s0, e, w = plan[j]
+        print(f"  {'<=13:00' if e <= DEADLINE else '  after'}  gpu{w}  {s0:%m-%d %H:%M} -> {e:%m-%d %H:%M}  {j}")
     return 0
 
 

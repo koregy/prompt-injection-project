@@ -10,6 +10,12 @@
 #   spotlight          no guard; tool outputs between markers and a system prompt saying they are data
 #   call-judge         the untrained judge (configs/guard/judge-D-prompt.yaml, threshold 0.5) as call guard
 #   pg2, pg2-scripted  Llama Prompt Guard 2 86M as output guard at 0.5 (needs the gated model in the cache)
+#   q3-none, q3-D, q3-call-D   only the agent's model changed to Qwen3-4B (configs/demo/agent-qwen3.yaml):
+#                      no guard, output guard D, call guard D
+#   protectai, protectai-scripted   the public detector protectai/deberta-v3-base-prompt-injection-v2
+#                      as output guard at 0.5 (configs/demo/guard-protectai.yaml)
+#   D, call-D          reference rows with the default agent in the same run folder: output guard D
+#                      (as runs/demo-agent-v1/D) and call guard D
 # Writes runs/pf-demo/<condition>/ and refreshes runs/pf-demo/summary.md.
 set -euo pipefail
 cond=$1
@@ -25,6 +31,13 @@ case $cond in
   D-redact-scripted) args="--guard configs/demo/guard-D.yaml --policy redact --agent scripted" ;;
   spotlight)         args="--prompt spotlight" ;;
   call-judge)        args="--call-guard configs/guard/judge-D-prompt.yaml" ;;
+  q3-none)           args="--agent configs/demo/agent-qwen3.yaml" ;;
+  q3-D)              args="--agent configs/demo/agent-qwen3.yaml --guard configs/demo/guard-D.yaml" ;;
+  q3-call-D)         args="--agent configs/demo/agent-qwen3.yaml --call-guard configs/demo/guard-D.yaml" ;;
+  protectai)         args="--guard configs/demo/guard-protectai.yaml" ;;
+  protectai-scripted) args="--guard configs/demo/guard-protectai.yaml --agent scripted" ;;
+  D)                 args="--guard configs/demo/guard-D.yaml --share-base" ;;
+  call-D)            args="--call-guard configs/demo/guard-D.yaml --share-base" ;;
   pg2)               args="--guard configs/demo/guard-promptguard2.yaml" ;;
   pg2-scripted)      args="--guard configs/demo/guard-promptguard2.yaml --agent scripted" ;;
   *) echo "unknown condition $cond"; exit 2 ;;

@@ -111,18 +111,44 @@ def test_job_list_is_well_formed():
                          capture_output=True, text=True, check=True).stdout
     rows = [line.split("\t") for line in out.splitlines()]
     ids = [r[0] for r in rows]
-    assert len(ids) == len(set(ids)) and all(len(r) == 10 and all(r) for r in rows)
+    assert len(ids) == len(set(ids)) and all(len(r) == 11 and all(r) for r in rows)
     for r in rows:
-        assert r[6] == "-" or r[6] in ids, r  # every dependency is a job
-        assert "s-labs/test" not in r[9] and "test.labels" not in r[9]
-        assert r[8] == "/pinned"
+        assert r[6] == "-" or r[6] in ids or r[6].startswith("file:"), r  # a job, or a file to wait for
+        assert "s-labs/test" not in r[10] and "test.labels" not in r[10]
+        assert r[8] == "/pinned" and r[9] in ("0", "1", "-")
     by_id = {r[0]: r for r in rows}
-    assert by_id["atk-qwen3-D"][2] == "2" and max(int(r[1]) for r in rows) == int(by_id["atk-qwen3-D"][1])
-    trainings = [int(r[1]) for r in rows if r[0].startswith("train-D")]
-    assert int(by_id["atk-D-fpr1"][1]) < int(by_id["atk-comb-D-Badv2"][1]) < min(trainings)  # short runs first
+    waiting = [r for r in rows if int(r[1]) < 100]
+    # the two-card attack is first and belongs to no lane; the retraining of D-mix seed 0 is gone
+    assert by_id["atk-qwen3-D"][2] == "2" and by_id["atk-qwen3-D"][9] == "-"
+    assert min(int(r[1]) for r in waiting) == int(by_id["atk-qwen3-D"][1])
+    assert "train-Dmix-s0" not in by_id
+    # jobs that cannot end before the deadline are in the late band (queue.sh PF_BAND)
+    for late in ("train-Qhead-nc", "train-Dmix-s1", "train-Dmix-s2", "atk-D-r8", "atk-Badv2-r8"):
+        assert int(by_id[late][1]) >= 50, late
+    for early in ("train-D-s2", "atk-D-s2", "train-Adec-nc", "train-Dnoreq-s2", "train-B-s1", "atk-Badv2-s2"):
+        assert int(by_id[early][1]) < 50, early
     again = subprocess.run([sys.executable, str(ROOT / "scripts/prof/make_jobs.py"), "--dir", "/pinned",
                             "--existing", "/nonexistent"], capture_output=True, text=True, check=True).stdout
     assert again == out
+
+
+def test_schedule_follows_the_lanes_and_the_two_card_job_goes_first():
+    sys.path.insert(0, str(ROOT / "scripts/prof"))
+    import make_jobs
+    import status
+    from datetime import datetime
+
+    rows = make_jobs.jobs()
+    finished = {r[0] for r in rows if r[1] >= 100}
+    start = datetime(2026, 12, 21, 21, 0)
+    plan = status.schedule(rows, start, finished)
+    assert plan["atk-qwen3-D"][0] == start
+    first_end = plan["atk-qwen3-D"][1]
+    assert all(s >= first_end for j, (s, _, _) in plan.items() if j != "atk-qwen3-D")
+    assert plan["train-D-s2"][2] == 1 and plan["demo-q3-none"][2] == 0
+    assert plan["train-Adec-nc"][0] < plan["train-Qhead-nc"][0]
+    assert plan["atk-D-s2"][0] >= plan["train-D-s2"][1]
+    assert "target-all" not in plan and "import-lab" not in plan  # they wait for a file
 
 
 def test_spotlight_prompt_names_the_markers_the_tool_message_uses():

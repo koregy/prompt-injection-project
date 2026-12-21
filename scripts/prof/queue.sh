@@ -4,12 +4,19 @@
 #   tmux new-session -d -s pf-q1 "bash scripts/prof/queue.sh 1 <state dir>"
 #
 # <state dir>/jobs.tsv, one job per line, TAB-separated, no empty fields ("-"):
-#   id  prio  cards  need_mib  need2_mib  est_min  dep  done  dir  command
+#   id  prio  cards  need_mib  need2_mib  est_min  dep  done  dir  lane  command
 #   prio     lower runs first (ties: file order)
+#   lane     0 or 1: the card this job is planned for, "-": either. Among the
+#            jobs with prio below PF_BAND (50) a worker takes those of its own
+#            lane and of no lane first, in order, and the other lane's waiting
+#            jobs when none of its own can start. From PF_BAND on the order is
+#            by prio alone (own lane first among equals).
 #   cards    1, or 2 for a job that needs both cards (CUDA device 0 = this
 #            worker's card with need_mib free, device 1 = the other with need2_mib)
 #   dep      id of a job that must have finished ok ("-": none); the job is
-#            skipped when its dependency failed or was skipped
+#            skipped when its dependency failed or was skipped. Or file:<path>
+#            (relative to dir, or absolute): the job is not there until the file
+#            exists, and is skipped when the workers run out of other jobs.
 #   done     a result file (relative to dir, "-": none): the job counts as done
 #            when it exists, so the queue can be started again safely
 #   dir      the folder the command runs in: the work/ folder of a pinned commit
@@ -24,6 +31,10 @@
 # - A job that no worker could start for PF_WAIT_LIMIT seconds (6 h) while no
 #   worker was busy is skipped and recorded. A worker that waits does not hold
 #   the job: the other worker may take it.
+# - A job that needs both cards holds the line: while it waits, no job behind
+#   it in the order is started, so that both cards come free for it.
+# - After every job the collector rewrites runs/prof-followups/summary.md (in
+#   the background, one at a time).
 # - A failed job is recorded and the queue goes on. A job gets 4 x est_min + 2 h
 #   before it is stopped.
 # State: status/<id>.ok|failed|skipped, claim/<id>/, running/gpu<g>,
@@ -104,27 +115,120 @@ run_job() {  # id cards est dir free_now command
   rm -f "$state/running/gpu$gpu"
   [ "$cards" = 2 ] && rm -f "$state/running/gpu$other"
   rm -rf "$state/claim/$id"
+  collect_bg
+}
+
+collect() {
+  [ -n "${PF_COLLECT_DIR:-}" ] && [ -d "$PF_COLLECT_DIR" ] || return 0
+  (
+    flock 9
+    cd "$PF_COLLECT_DIR" || exit 0
+    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
+    CUDA_VISIBLE_DEVICES= .venv/bin/python -m scripts.prof.collect || echo "collector failed $(date)"
+  ) 9> "$state/locks/collect.lock" >> "$state/log/collect.log" 2>&1
+}
+collect_bg() { collect & }
+
+# The job list in the order this worker looks at it. Jobs with prio below
+# PF_BAND (those planned to end before the deadline): own lane and no lane
+# first, then the other lane's waiting jobs. From PF_BAND on: by prio, own lane
+# first among equals.
+BAND=${PF_BAND:-50}
+candidates() {
+  awk -F'\t' -v g="$gpu" -v band="$BAND" '$1 !~ /^#/ && NF >= 11 {
+      own = ($10 == g || $10 == "-") ? 0 : 1
+      key = ($2 < band) ? own * 10000 + $2 : 100000 + $2 * 10 + own
+      printf "%d\t%s\n", key, $0 }' "$jobs" | sort -t$'\t' -k1,1n -s | cut -f2-
+}
+
+echo $$ > "$state/workers/gpu$gpu.pid"
+rm -f "$state/worker-gpu$gpu.done"
+# Leftovers of an earlier, dead worker: claims whose owner is gone, this card's running mark.
+for d in "$state"/claim/*/; do
+  [ -d "$d" ] || continue
+  p=$(cat "$d/pid" 2>/dev/null || true)
+  if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null; then rm -rf "$d"; fi
+done
+if [ -e "$state/running/gpu$gpu" ] && ! other_alive; then rm -f "$state/running/gpu$gpu"; fi
+rm -f "$state"/wait/*.gpu$gpu
+if [ "${PF_RETRY_FAILED:-}" = 1 ]; then rm -f "$state"/status/*.failed "$state"/status/*.skipped; fi
+say "worker started (pid $$, wait limit ${WAIT_LIMIT}s, jobs $jobs)"
+
+run_job() {  # id cards est dir free_now command
+  local id=$1 cards=$2 est=$3 dir=$4 free_now=$5 cmd=$6 used rc start secs limit
+  export CUDA_VISIBLE_DEVICES=$gpu
+  [ "$cards" = 2 ] && export CUDA_VISIBLE_DEVICES=$gpu,$other
+  unset PF_GPU_CAP_MIB
+  used=$(used_mib "$gpu")
+  if [ "$cards" = 1 ] && [ "${used:-0}" -gt 1000 ]; then export PF_GPU_CAP_MIB=$((free_now - 1024)); fi
+  limit=$((est * 4 + 120))
+  start=$(date +%s)
+  say "$id: start (CUDA_VISIBLE_DEVICES=$CUDA_VISIBLE_DEVICES, cap ${PF_GPU_CAP_MIB:-none}, limit ${limit} min, dir $dir)"
+  event start "$id" "$dir"
+  {
+    echo "===== $(date '+%F %T') gpu$gpu $id"
+    echo "+ cd $dir && $cmd"
+  } >> "$state/log/$id.log"
+  (
+    cd "$dir" || exit 97
+    # A work folder made by setup_checkout.sh: git commands report the pinned clone.
+    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
+    timeout --signal=TERM --kill-after=120 "${limit}m" bash -c "$cmd"
+  ) >> "$state/log/$id.log" 2>&1
+  rc=$?
+  secs=$(( $(date +%s) - start ))
+  if [ $rc = 0 ]; then mark "$id" ok "${secs}s"
+  elif [ $rc = 124 ] || [ $rc = 137 ]; then mark "$id" failed "stopped after ${limit} min (exit $rc), log/$id.log"
+  else mark "$id" failed "exit $rc after ${secs}s, log/$id.log"; fi
+  rm -f "$state/running/gpu$gpu"
+  [ "$cards" = 2 ] && rm -f "$state/running/gpu$other"
+  rm -rf "$state/claim/$id"
+  collect_bg
+}
+
+collect() {
+  [ -n "${PF_COLLECT_DIR:-}" ] && [ -d "$PF_COLLECT_DIR" ] || return 0
+  (
+    flock 9
+    cd "$PF_COLLECT_DIR" || exit 0
+    if [ -f .pf-pinned ]; then export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; fi
+    CUDA_VISIBLE_DEVICES= .venv/bin/python -m scripts.prof.collect || echo "collector failed $(date)"
+  ) 9> "$state/locks/collect.lock" >> "$state/log/collect.log" 2>&1
+}
+collect_bg() { collect & }
+
+# The job list in the order this worker looks at it: own lane and no lane first, then the other lane.
+candidates() {
+  sort -t$'\t' -k2,2n -s "$jobs" | awk -F'\t' -v g="$gpu" '$1 !~ /^#/ && NF >= 11 && ($10 == g || $10 == "-")'
+  sort -t$'\t' -k2,2n -s "$jobs" | awk -F'\t' -v g="$gpu" '$1 !~ /^#/ && NF >= 11 && !($10 == g || $10 == "-")'
 }
 
 while :; do
   if [ -e "$state/STOP" ]; then say "STOP file found, leaving"; break; fi
   # The other worker runs a two-card job on this card: wait.
   if [ -e "$state/running/gpu$gpu" ]; then sleep "$POLL"; continue; fi
-  pending=0; picked=""
+  pending=0; gated=""; picked=""; barrier=0
   lock
   now=$(date +%s); f=$(free_mib "$gpu"); fo=$(free_mib "$other"); f=${f:-0}; fo=${fo:-0}
-  while IFS=$'\t' read -r id prio cards need need2 est dep donef dir cmd; do
-    case "$id" in ''|'#'*) continue ;; esac
+  while IFS=$'\t' read -r id prio cards need need2 est dep donef dir lane cmd; do
+    [ -n "$id" ] || continue
     [ "$(status_of "$id")" = none ] || continue
     [ -d "$state/claim/$id" ] && continue
     if [ "$donef" != - ] && [ -e "$dir/$donef" ]; then mark "$id" ok "result already there: $donef"; continue; fi
-    if [ "$dep" != - ]; then
-      case "$(status_of "$dep")" in
-        failed|skipped) mark "$id" skipped "dependency $dep did not finish"; continue ;;
-        none) pending=$((pending + 1)); continue ;;
-      esac
-    fi
+    case "$dep" in
+      -) ;;
+      file:*)
+        need_file=${dep#file:}
+        case "$need_file" in /*) ;; *) need_file=$dir/$need_file ;; esac
+        if [ ! -e "$need_file" ]; then gated="$gated $id"; continue; fi ;;
+      *)
+        case "$(status_of "$dep")" in
+          failed|skipped) mark "$id" skipped "dependency $dep did not finish"; continue ;;
+          none) pending=$((pending + 1)); continue ;;
+        esac ;;
+    esac
     pending=$((pending + 1))
+    [ $barrier = 1 ] && continue   # a two-card job ahead of this one is waiting for both cards
     fits=0
     if [ "$cards" = 1 ]; then
       [ "$f" -ge "$need" ] && fits=1
@@ -141,6 +245,7 @@ while :; do
       fi
       continue
     fi
+    [ "$cards" = 2 ] && barrier=1
     w=$state/wait/$id.gpu$gpu
     [ -e "$w" ] || echo "$now" > "$w"
     waited=$((now - $(cat "$w")))
@@ -153,10 +258,14 @@ while :; do
       fi
       if [ $give_up = 1 ]; then
         mark "$id" skipped "no GPU memory for ${WAIT_LIMIT}s: needs $need MiB (cards $cards, second $need2), free gpu$gpu=$f gpu$other=$fo"
-        pending=$((pending - 1))
+        pending=$((pending - 1)); barrier=0
       fi
     fi
-  done < <(sort -t$'\t' -k2,2n -s "$jobs")
+  done < <(candidates)
+  # Only jobs that wait for a file are left and nobody is working: they are given up.
+  if [ -z "$picked" ] && [ "$pending" = 0 ] && [ -n "$gated" ] && ! other_busy; then
+    for id in $gated; do mark "$id" skipped "the file it waits for never arrived (see jobs.tsv, dep column)"; done
+  fi
   unlock
   if [ -n "$picked" ]; then
     rm -f "$state"/wait/*.gpu$gpu
@@ -168,11 +277,8 @@ while :; do
 done
 
 say "no job left for this worker; running the collector"
-if [ -n "${PF_COLLECT_DIR:-}" ] && [ -d "$PF_COLLECT_DIR" ]; then
-  ( cd "$PF_COLLECT_DIR" && { [ ! -f .pf-pinned ] || export GIT_DIR="$(cat .pf-pinned)/.git" GIT_WORK_TREE="$(cat .pf-pinned)"; } \
-    && .venv/bin/python -m scripts.prof.collect ) >> "$state/log/collect.log" 2>&1 \
-    || say "collector failed, see log/collect.log"
-fi
+wait
+collect
 rm -f "$state/workers/gpu$gpu.pid"
 date '+%F %T' > "$state/worker-gpu$gpu.done"
 say "worker done"

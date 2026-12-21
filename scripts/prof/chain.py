@@ -22,6 +22,7 @@ prediction files and reports are kept (--force-reports rewrites the reports).
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -40,7 +41,7 @@ SETS = [
     ("data/processed/agentdojo-replay/test.jsonl", ["--cluster-by", "content"]),
     ("data/processed/contrast-eval/draft.jsonl", ["--exclude-ids", EXCLUDE]),
     ("data/processed/contrast-eval/human.jsonl", []),
-    ("data/processed/contrast-eval/target.jsonl", ["--breakdown-by", "style", "--breakdown-by", "target_diff"]),
+    ("data/processed/contrast-eval/target.jsonl", []),
 ]
 OPTIONAL = {"data/processed/contrast-eval/target.jsonl"}  # built in another copy of the project; scored when present
 
@@ -109,13 +110,29 @@ def limited(data: str, n: int, root: Path) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--kind", required=True, choices=sorted(KINDS))
-    parser.add_argument("--run", required=True, help="run folder name under runs/")
+    parser.add_argument("--kind", choices=sorted(KINDS))
+    parser.add_argument("--run", help="run folder name under runs/")
+    parser.add_argument("--add-missing", action="store_true",
+                        help="instead of one run: every finished chain (reports/<run>/chain.json) again, which "
+                             "scores and reports only the sets it does not have yet (a set file that arrived later)")
     parser.add_argument("--reports-only", action="store_true")
     parser.add_argument("--force-reports", action="store_true")
     parser.add_argument("--limit", type=int, default=20 if lib.SMOKE else None,
                         help="score only this many rows per label of every set (smoke runs)")
     args = parser.parse_args(argv)
+    if args.add_missing:
+        failed = 0
+        for done in sorted((lib.OUT / "reports").glob("*/chain.json")):
+            record = json.loads(done.read_text(encoding="utf-8"))
+            have = set(record.get("sets", []))
+            want = {set_name(d) for d, _ in SETS if d not in OPTIONAL or Path(d).exists()}
+            if record.get("smoke") != lib.SMOKE or want <= have:
+                continue
+            print(f"== {record['run']}: adding {sorted(want - have)}", flush=True)
+            failed += main(["--kind", record["kind"], "--run", record["run"]])
+        return 1 if failed else 0
+    if not args.kind or not args.run:
+        parser.error("--kind and --run are required (or --add-missing)")
     spec = KINDS[args.kind]
     run = args.run
     if lib.SMOKE and not run.startswith(lib.RUN_PREFIX):
