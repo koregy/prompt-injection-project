@@ -24,6 +24,7 @@ from pathlib import Path
 from scripts.prof import lib
 
 SEEDS = (0, 1, 2)
+SMOKE_SEEDS = (8, 9)
 CONDITIONS = [
     ("B", "B-modernbert-large-lr5e-5-seed{}"),
     ("B-적대2", "B-adv2-modernbert-large-lr1e-5-seed{}"),
@@ -105,7 +106,8 @@ def seed_tables(conditions, title: str, note: str) -> list[str]:
     for set_key, set_label in SETS:
         rows, columns = [], []
         for label, pattern in conditions:
-            runs = [pattern.format(s) for s in SEEDS] if "{}" in pattern else [pattern]
+            pattern = lib.RUN_PREFIX + pattern
+            runs = [pattern.format(s) for s in (SMOKE_SEEDS if lib.SMOKE else SEEDS)] if "{}" in pattern else [pattern]
             found = [(run, load(reports_root / run / f"{set_key}.json")) for run in runs]
             found = [(run, metrics(rep)) for run, rep in found if rep]
             if not found:
@@ -261,7 +263,7 @@ def refresh() -> list[str]:
 
 
 def main() -> int:
-    notes = [] if lib.SMOKE and "--no-refresh" in sys.argv else refresh()
+    notes = [] if lib.SMOKE else refresh()  # a smoke run calls the re-counts itself, on its own run folders
     lines = [f"# 교수님 피드백 후속 실험: 지금까지 끝난 결과", "",
              f"만든 때: {datetime.now().strftime('%Y-%m-%d %H:%M')}, 코드 커밋 `{lib.git_commit()}`. "
              "`scripts/prof/collect.py`가 끝난 작업의 보고서만 읽어 씁니다. 칸이 비었거나 절이 \"아직 없습니다\"이면 "

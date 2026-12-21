@@ -57,7 +57,7 @@ def detector(spec: str, out: Path) -> dict:
     val_preds = Path("runs") / run / "preds" / VAL_PREDS
     if not val_preds.exists():
         raise SystemExit(f"{val_preds}: missing; run scripts.prof.chain for {run} first (thresholds come from it)")
-    picked = lib.thresholds(lib.EXT_VAL, val_preds)
+    picked = lib.thresholds(lib.val_data(), val_preds)
     guard = chain.guard_config(kind, run, out / f"guard-{name}.yaml")
     backend = yaml.safe_load(guard.read_text(encoding="utf-8"))["backend"]
     if backend["type"] == "encoder":  # as track R scored B: whole contents, no truncation

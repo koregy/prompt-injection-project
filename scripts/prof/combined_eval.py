@@ -28,8 +28,11 @@ VAL = "extended__validation.jsonl"
 
 def data_sets() -> list[tuple[str, list[str]]]:
     sets = [(d, e) for d, e in chain.SETS if Path(d).exists()]
+    if lib.SMOKE:  # the short copies the smoke chain scored
+        sets = [((lib.OUT / "data" / Path(d).parent.name / Path(d).name).as_posix(), e) for d, e in sets]
+        sets = [(d, e) for d, e in sets if Path(d).exists()]
     for path in sorted(Path("data/processed").glob("redteam-*/eval.jsonl")):
-        if "pfsmoke" not in path.as_posix() or lib.SMOKE:
+        if ("pfsmoke" in path.as_posix()) == lib.SMOKE:
             sets.append((path.as_posix(), ["--breakdown-by", "action_type"]))
     return sets
 
@@ -47,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         if not val.exists():
             print(f"{val}: missing, {args.name} not computed", flush=True)
             return 0
-        members[run] = lib.thresholds(lib.EXT_VAL, val)
+        members[run] = lib.thresholds(lib.val_data(), val)
     lib.write_json(out / "members.json", {"name": args.name, "members": members, "git_commit": lib.git_commit()})
     failed = 0
     for data, extra in data_sets():

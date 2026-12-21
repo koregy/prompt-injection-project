@@ -120,6 +120,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     spec = KINDS[args.kind]
     run = args.run
+    if lib.SMOKE and not run.startswith(lib.RUN_PREFIX):
+        raise SystemExit(f"a smoke run scores short copies: it may only write into {lib.RUN_PREFIX}* run folders")
     preds_dir = Path("runs") / run / "preds"
     reports = lib.OUT / "reports" / run
     sets = [(data, extra) for data, extra in SETS if data not in OPTIONAL or Path(data).exists()]

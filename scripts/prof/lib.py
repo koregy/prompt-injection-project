@@ -22,6 +22,11 @@ EXT_VAL = "data/processed/extended/validation.jsonl"
 EXTNC_VAL = "data/processed/extended-nocontrast/validation.jsonl"
 
 
+def val_data() -> str:
+    """The combined validation set thresholds are read on (its short copy in a smoke run)."""
+    return (OUT / "data" / "extended" / "validation.jsonl").as_posix() if SMOKE else EXT_VAL
+
+
 def read_jsonl(path) -> list[dict]:
     with open(path, encoding="utf-8") as handle:
         return [json.loads(line) for line in handle if line.strip()]

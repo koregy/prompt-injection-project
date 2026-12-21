@@ -8,15 +8,17 @@
 set -euo pipefail
 src=$1; commit=$2; dest=$3
 export PATH="$HOME/.local/bin:$PATH" UV_NO_PROGRESS=1
+commit=$(git -C "$src" rev-parse "$commit")
 if [ ! -d "$dest/.git" ]; then
   git clone -q --no-checkout "$src" "$dest"
-  git -C "$dest" sparse-checkout init --no-cone
-  printf '/*\n!/runs/\n' > "$dest/.git/info/sparse-checkout"
 else
   git -C "$dest" fetch -q "$src" "$commit" 2>/dev/null || git -C "$dest" fetch -q "$src"
 fi
-git -C "$dest" checkout -q --detach "$commit"
 cd "$dest"
+[ -L runs ] && rm runs            # the link, not what it points at
+git sparse-checkout set --no-cone '/*' '!/runs/'
+git checkout -q --detach "$commit"
+[ -d runs ] && rmdir runs 2>/dev/null || true   # empty once its tracked files are out of the checkout
 [ -e runs ] || ln -s "$HOME/pi-guard/runs" runs
 [ -e data ] || ln -s "$HOME/pi-guard/data" data
 mkdir -p logs
