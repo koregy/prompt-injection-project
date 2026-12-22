@@ -60,7 +60,9 @@ WHAT = {
     "atk-D-s2": ("항목 11. D 시드 2 공격", f"{R}/attacks/D-s2/"),
     "train-Dmix-s1": ("항목 9. D-섞기 시드 1 학습, 채점 체인, tau-bench 고정 요청", "runs/D-mix-qwen3.5-4b-seed1/"),
     "train-Dmix-s2": ("항목 9. D-섞기 시드 2", "runs/D-mix-qwen3.5-4b-seed2/"),
-    "atk-comb-Dmix-Badv2": ("항목 2(여유). 겹친 가드(D-섞기 시드 1 또는 B-적대2) 공격", f"{R}/attacks/comb-Dmix-Badv2/"),
+    "atk-comb-Dmix-Badv2": ("항목 2(여유). 겹친 가드(D-섞기 시드 0 또는 B-적대2) 공격", f"{R}/attacks/comb-Dmix-Badv2/"),
+    "atk-comb-Dmix-s1-Badv2": ("항목 2(여유). 겹친 가드(D-섞기 시드 1 또는 B-적대2) 공격",
+                               f"{R}/attacks/comb-Dmix-s1-Badv2/"),
     "train-Dnoreq-s2": ("항목 9. D-요청 제거 시드 2 학습과 채점 체인", "runs/D-noreq-qwen3.5-4b-seed2/"),
     "chain-Bnc-s0": ("항목 12. 기존 B(대조쌍 제외)의 채점 체인", f"{R}/reports/<run>/"),
     "chain-Dnrnc-s0": ("항목 12. 기존 D-요청 제거(대조쌍 제외)의 채점 체인", f"{R}/reports/<run>/"),
@@ -186,8 +188,14 @@ def jobs() -> list[tuple]:
         done=ATK.format("D-s1"), lane=lane)
     add("train-Dmix-s2", 60, 14500, 600, "bash scripts/prof/job_train.sh D-mix 2",
         done=f"runs/prof-followups/taufixed/{DMIX.format(2)}.json", lane=lane)
-    add("atk-comb-Dmix-Badv2", 70, FULL, 117,
-        attack("comb-Dmix-Badv2", [f"D-mix:D-mix:{DMIX.format(1)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "shared"),
+    # D-mix seed 0 came from the other account's copy on the night of 12-21, so
+    # its combined guard is attacked before the long trainings (added 12-22 09:38).
+    add("atk-comb-Dmix-Badv2", 26, FULL, 117,
+        attack("comb-Dmix-Badv2", [f"D-mix:D-mix:{DMIX.format(0)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"], "shared"),
+        done=ATK.format("comb-Dmix-Badv2"))
+    add("atk-comb-Dmix-s1-Badv2", 70, FULL, 117,
+        attack("comb-Dmix-s1-Badv2", [f"D-mix:D-mix:{DMIX.format(1)}:cuda", f"B-adv2:B-adv2:{BADV2.format(0)}:cpu"],
+               "shared"),
         dep="train-Dmix-s1")
     add("atk-D-r8", 80, FULL, 200, attack("D-r8", [f"D:D:{D.format(0)}:cuda"], "shared", rounds=8),
         done=ATK.format("D-r8"), lane=lane)
