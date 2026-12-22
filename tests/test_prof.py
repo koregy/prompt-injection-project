@@ -148,7 +148,8 @@ def test_schedule_follows_the_lanes_and_the_two_card_job_goes_first():
     assert all(s >= first_end for j, (s, _, _) in plan.items() if j != "atk-qwen3-D")
     assert plan["train-D-s2"][2] == 1 and plan["demo-q3-none"][2] == 0
     assert plan["train-Qhead-nc"][0] == plan["train-D-s2"][1] and plan["train-Qhead-nc"][2] == 1
-    assert plan["train-Adec-nc"][2] == 0  # taken over by the other lane when it runs out of its own jobs
+    # the seed-0 combined attack (either lane) stands before the long trainings
+    assert plan["atk-comb-Dmix-Badv2"][0] < min(plan["train-Dmix-s1"][0], plan["train-Dmix-s2"][0])
     assert plan["atk-D-s2"][0] >= plan["train-D-s2"][1]
     assert "target-all" not in plan and "import-lab" not in plan  # they wait for a file
 
