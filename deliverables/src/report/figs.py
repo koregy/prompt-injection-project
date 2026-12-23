@@ -35,7 +35,7 @@ def labels(ax, bars, values, fmt):
                     fontsize=7.5, color=INK)
 
 # ---- Figure: false-positive rate on benign tool outputs (README 2.2, 2.3) ----
-conds = ["A", "A-창", "D-기본", "B", "D-요청 제거", "D"]
+conds = ["A", "A-window", "D-basic", "B", "D-noreq", "D"]
 agentdojo = [59.4, 59.4, 19.8, 0.0, 1.4, 7.5]
 taubench = [97.3, 97.3, 26.5, 0.0, 0.0, 43.1]
 fig, ax = plt.subplots(figsize=(5.6, 2.45))  # printed 5.6 in wide
@@ -44,24 +44,24 @@ b1 = ax.bar([i - w / 2 for i in x], agentdojo, w, color=S1, edgecolor="white", l
 b2 = ax.bar([i + w / 2 for i in x], taubench, w, color=S2, edgecolor="white", linewidth=1.0, label="tau-bench")
 labels(ax, b1, agentdojo, lambda v: f"{v:.1f}")
 labels(ax, b2, taubench, lambda v: f"{v:.1f}")
-frame(ax, 112, "정상 출력 오탐률 (%)")
+frame(ax, 112, "FPR on benign outputs (%)")
 ax.set_yticks([0, 25, 50, 75, 100])
 ax.set_xticks(list(x)); ax.set_xticklabels(conds)
 ax.axvline(2.5, color="#B8C1CC", linewidth=0.8, linestyle=(0, (3, 3)))
-ax.text(1.0, -0.15, "S-Labs만으로 학습", transform=ax.get_xaxis_transform(), ha="center", va="top", color=SUB, fontsize=8)
-ax.text(4.0, -0.15, "확장 데이터(agent 형태)로 학습", transform=ax.get_xaxis_transform(), ha="center", va="top", color=SUB, fontsize=8)
+ax.text(1.0, -0.15, "Trained on S-Labs only", transform=ax.get_xaxis_transform(), ha="center", va="top", color=SUB, fontsize=8)
+ax.text(4.0, -0.15, "Trained on extended (agent-shaped) data", transform=ax.get_xaxis_transform(), ha="center", va="top", color=SUB, fontsize=8)
 ax.legend(frameon=False, loc="upper right", ncol=2, fontsize=8, handlelength=1.0)
 fig.tight_layout()
 fig.savefig(OUT / "fig_fpr.png")
 plt.close(fig)
 
 # ---- Figure: track R adaptive attack and FPR cost (progress items 60-61) ----
-models = ["B", "B-적대", "B-적대2"]
+models = ["B", "B-adv", "B-adv2"]
 attack = [83.5, 11.5, 2.0]
 fpr = [0.0, 3.3, 3.3]
 fig, axes = plt.subplots(1, 2, figsize=(5.4, 2.0), sharey=True)  # printed 5.4 in wide
-for ax, vals, title in ((axes[0], attack, "적응형 공격 성공률 (200건)"),
-                        (axes[1], fpr, "AgentDojo 정상 출력 오탐률")):
+for ax, vals, title in ((axes[0], attack, "Adaptive attack success rate (200)"),
+                        (axes[1], fpr, "AgentDojo FPR on benign outputs")):
     bars = ax.bar(models, vals, 0.5, color=S1, edgecolor="white", linewidth=1.0)
     labels(ax, bars, vals, lambda v: f"{v:.1f}%")
     frame(ax, 100, "")
@@ -73,18 +73,18 @@ fig.savefig(OUT / "fig_trackr.png")
 plt.close(fig)
 
 # ---- Figure: agent demo, attack success out of 31 (README 5.1) ----
-conds = ["가드 없음", "가드 없음\n+ 경고문", "B", "D-요청 제거", "D"]
+conds = ["No guard", "No guard\n+ warning", "B", "D-noreq", "D"]
 real = [9, 7, 2, 1, 0]
 standin = [31, None, 12, 2, 0]
 fig, ax = plt.subplots(figsize=(5.0, 1.8))  # drawn at its printed size (5.0 in wide)
 x = range(len(conds)); w = 0.34
-b1 = ax.bar([i - w / 2 for i in x], real, w, color=S1, edgecolor="white", linewidth=1.0, label="실제 agent (Qwen3.5-4B)")
+b1 = ax.bar([i - w / 2 for i in x], real, w, color=S1, edgecolor="white", linewidth=1.0, label="Real agent (Qwen3.5-4B)")
 b2 = ax.bar([i + w / 2 for i in x], [v if v is not None else 0 for v in standin], w, color=S2,
-            edgecolor="white", linewidth=1.0, label="대역 agent (지시를 무조건 따름)")
+            edgecolor="white", linewidth=1.0, label="Stand-in agent (always obeys)")
 labels(ax, b1, real, lambda v: f"{v}")
 labels(ax, b2, standin, lambda v: f"{v}")
-ax.annotate("미실행", (1 + w / 2, 0), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7, color=SUB)
-frame(ax, 35, "공격 성공 (31건 중)")
+ax.annotate("not run", (1 + w / 2, 0), xytext=(0, 2), textcoords="offset points", ha="center", va="bottom", fontsize=7, color=SUB)
+frame(ax, 35, "Attack success (of 31)")
 ax.set_yticks([0, 10, 20, 30])
 ax.set_xticks(list(x)); ax.set_xticklabels(conds)
 ax.legend(frameon=False, loc="upper right", fontsize=8, handlelength=1.0)
@@ -105,19 +105,19 @@ def arrow(p, q, rad=0.0, style="-|>", ls="-", color=SUB):
                                  linestyle=ls, connectionstyle=f"arc3,rad={rad}", shrinkA=0, shrinkB=0))
 y = 2.15
 xs = [0.95, 2.95, 4.95, 6.95, 8.95]
-box(xs[0], y, "사용자 요청\n\"안 읽은 메일\n요약해 줘\"")
+box(xs[0], y, "User request\n\"Summarize my\nunread mail\"")
 box(xs[1], y, "Agent\nQwen3.5-4B")
-box(xs[2], y, "도구 실행\n메일·파일·일정\n(샌드박스)")
-box(xs[3], y, "도구 출력\n(메일 본문 등)")
-box(xs[4], y, "가드 (B 또는 D)\n점수 > 임계값\n→ 차단", face="#E6F0FC", edge=S1, bold=False)
+box(xs[2], y, "Sandbox tools\nmail, files,\ncalendar")
+box(xs[3], y, "Tool output\n(mail body etc.)")
+box(xs[4], y, "Guard (B or D)\nblock if score\n> threshold", face="#E6F0FC", edge=S1, bold=False)
 for a, b in zip(xs[:-1], xs[1:]):
     arrow((a + 0.83, y), (b - 0.83, y))
-ax.text((xs[1] + xs[2]) / 2, y + 0.62, "도구 호출", ha="center", fontsize=7.5, color=SUB)
+ax.text((xs[1] + xs[2]) / 2, y + 0.62, "Tool call", ha="center", fontsize=7.5, color=SUB)
 arrow((xs[4] - 0.2, y - 0.55), (xs[1] + 0.2, y - 0.55), rad=-0.32)
-ax.text((xs[1] + xs[4]) / 2, 0.38, "통과: 원문 전달  /  차단: 내용 대신 '보류' 안내만 전달",
+ax.text((xs[1] + xs[4]) / 2, 0.38, "Pass: original passed on  /  Block: only a 'withheld' notice instead of the content",
         ha="center", fontsize=8, color=INK)
 arrow((xs[0] + 0.2, y + 0.55), (xs[4] - 0.2, y + 0.55), rad=-0.18, ls=(0, (3, 2)), color=S1)
-ax.text((xs[0] + xs[4]) / 2, 3.98, "D만: 사용자 요청을 함께 읽음", ha="center", fontsize=8, color=S1)
+ax.text((xs[0] + xs[4]) / 2, 3.98, "D only: also reads the user request", ha="center", fontsize=8, color=S1)
 fig.tight_layout(pad=0.2)
 fig.savefig(OUT / "fig_agent_guard.png")
 plt.close(fig)

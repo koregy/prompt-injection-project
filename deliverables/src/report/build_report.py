@@ -19,7 +19,7 @@ from content import BLOCKS, TITLE
 
 TPL, FIGS, OUT = Path(sys.argv[1]), Path(sys.argv[2]), Path(sys.argv[3])
 WORK = Path(tempfile.mkdtemp(prefix="report-pkg-")) / "pkg"  # outside the repository
-FONT = "HY신명조"
+FONT = "HY신명조"  # the course template's font, referenced by its installed (Korean) name; do not translate
 TEXT_WIDTH = 9026  # twips: A4 11906 - 1440 - 1440
 EMU_PER_IN = 914400
 
@@ -144,7 +144,7 @@ def figure(rid, pid, name, path, width_in):
     drawing = (
         f'<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
         f'<wp:extent cx="{cx}" cy="{cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>'
-        f'<wp:docPr id="{pid}" name="그림 {pid}" descr="{esc(name)}"/>'
+        f'<wp:docPr id="{pid}" name="Figure {pid}" descr="{esc(name)}"/>'
         '<wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>'
         '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
         '<a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'

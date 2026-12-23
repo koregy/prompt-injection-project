@@ -117,16 +117,16 @@ def save(fig, out: Path, name: str) -> None:
 
 # 1. Challenge: README section 1 (cross-validation F1 on S-Labs train, test F1 with 95% intervals).
 def fig_challenge(out: Path) -> None:
-    fig = new_figure("S-Labs 챌린지: decision model을 더한 앙상블이 가장 높다",
-                     "왼쪽: train 5겹 교차검증 F1 (후보를 고른 기준). 오른쪽: test F1과 95% 구간 (한 번씩만 채점)")
+    fig = new_figure("S-Labs challenge: the ensemble with the decision model scores highest",
+                     "Left: train 5-fold cross-validation F1 (used to choose the candidate). Right: test F1 with 95% interval (each scored once)")
     left = fig.add_axes([0.30, 0.13, 0.36, 0.62])
-    candidates = [  # README 1절
+    candidates = [  # README section 1
         ("A (ModernBERT-large)", 0.9849),
-        ("A 시드 3개 평균", 0.9879),
-        ("DeBERTa-v3-large 시드 2개 평균", 0.9897),
-        ("D-기본 (Qwen3.5-4B decision model)", 0.9898),
-        ("인코더 5개 앙상블", 0.9901),
-        ("제출 모델 (DeBERTa × 2 + D-기본)", 0.9911),
+        ("A, mean of 3 seeds", 0.9879),
+        ("DeBERTa-v3-large, mean of 2 seeds", 0.9897),
+        ("D-basic (Qwen3.5-4B decision model)", 0.9898),
+        ("Ensemble of 5 encoders", 0.9901),
+        ("Submission (DeBERTa × 2 + D-basic)", 0.9911),
     ]
     style(left, grid="x")
     left.set_xlim(0.983, 0.9925)
@@ -139,10 +139,10 @@ def fig_challenge(out: Path) -> None:
     left.set_yticks(range(len(candidates)))
     left.set_yticklabels([name for name, _ in candidates], fontsize=9, color=INK)
     left.set_xticks([0.984, 0.986, 0.988, 0.990, 0.992])
-    left.set_xlabel("교차검증 F1", fontsize=8.5, color=MUTED)
+    left.set_xlabel("Cross-validation F1", fontsize=8.5, color=MUTED)
 
     right = fig.add_axes([0.76, 0.13, 0.20, 0.62])
-    tests = [("A", 0.9759, 0.9691, 0.9823), ("제출 모델", 0.9832, 0.9778, 0.9885)]  # README 1절
+    tests = [("A", 0.9759, 0.9691, 0.9823), ("Submission", 0.9832, 0.9778, 0.9885)]  # README section 1
     style(right, grid="y")
     right.set_xlim(-0.6, 1.6)
     right.set_ylim(0.966, 0.991)
@@ -159,12 +159,12 @@ def fig_challenge(out: Path) -> None:
 
 # 2. False positives on tool outputs: README 2.2 and 2.3 (transferred thresholds).
 def fig_false_positives(out: Path) -> None:
-    fig = new_figure("챌린지 판별기는 정상 도구 출력을 막고, agent 형태의 데이터가 이를 고친다",
-                     "정상 도구 출력을 인젝션으로 막은 비율(오탐률, %). 임계값은 각 조건의 검증 세트에서 정한 값을 그대로 옮김")
+    fig = new_figure("The challenge detector blocks benign tool outputs; agent-shaped data fixes it",
+                     "Benign tool outputs blocked as injection (FPR, %). Thresholds transferred as is from each condition's validation set")
     ax = fig.add_axes([0.07, 0.12, 0.90, 0.60])
     style(ax)
-    names = ["A\n(S-Labs만, 인코더)", "D-기본\n(S-Labs만, 4B)", "B\n(확장 데이터, 인코더)", "D-요청 제거\n(확장 데이터, 4B)",
-             "D\n(확장 데이터, 4B, 요청 읽음)"]
+    names = ["A\n(S-Labs only,\nencoder)", "D-basic\n(S-Labs only,\n4B)", "B\n(extended data,\nencoder)", "D-noreq\n(extended data,\n4B)",
+             "D\n(extended data, 4B,\nreads the request)"]
     grouped_columns(ax, names, [
         ("AgentDojo", BLUE, [59.4, 19.8, 0.0, 1.4, 7.5]),
         ("tau-bench", ORANGE, [97.3, 26.5, 0.0, 0.0, 43.1]),
@@ -177,14 +177,14 @@ def fig_false_positives(out: Path) -> None:
 
 # 3. Task-level replay on AgentDojo: README 2.4.
 def fig_tradeoff(out: Path) -> None:
-    fig = new_figure("작업 단위로 보면: 가장 좋은 조건도 정상 작업 열 개 중 하나를 막는다",
-                     "AgentDojo 작업 단위 재생. 한 작업의 도구 출력 중 하나라도 막히면 그 작업이 막힌 것으로 셈")
+    fig = new_figure("Per task: even the best condition blocks one benign task in ten",
+                     "AgentDojo task-level replay. A task counts as blocked if any of its tool outputs is blocked")
     ax = fig.add_axes([0.09, 0.14, 0.86, 0.60])
     style(ax, grid="y")
     ax.grid(axis="x", color=GRID, linewidth=0.6)
     points = [  # name, normal tasks blocked %, attack tasks detected %, label offset (points)
-        ("A", 86.6, 96.2, (-8, -11)), ("A-창", 90.7, 97.6, (-8, 11)), ("D-기본", 52.6, 100.0, (8, 5)),
-        ("B", 11.3, 90.7, (9, -3)), ("D-요청 제거", 10.3, 99.7, (-4, -15)), ("D", 21.6, 100.0, (8, 5)),
+        ("A", 86.6, 96.2, (-8, -11)), ("A-window", 90.7, 97.6, (-8, 11)), ("D-basic", 52.6, 100.0, (8, 5)),
+        ("B", 11.3, 90.7, (9, -3)), ("D-noreq", 10.3, 99.7, (-4, -15)), ("D", 21.6, 100.0, (8, 5)),
     ]
     ax.set_xlim(0, 100)
     ax.set_ylim(88, 102)
@@ -192,22 +192,22 @@ def fig_tradeoff(out: Path) -> None:
         dot(ax, blocked, detected, BLUE, size=10)
         ax.annotate(f"{name}  ({blocked:.1f}%, {detected:.1f}%)", (blocked, detected), xytext=offset,
                     textcoords="offset points", fontsize=8.5, color=INK, ha="right" if offset[0] < -5 else "left", va="center")
-    ax.set_xlabel("정상 작업 차단율 (%, 낮을수록 좋음)", fontsize=8.5, color=MUTED)
-    ax.set_ylabel("공격 작업 탐지율 (%, 높을수록 좋음)", fontsize=8.5, color=MUTED)
+    ax.set_xlabel("Benign task block rate (%, lower is better)", fontsize=8.5, color=MUTED)
+    ax.set_ylabel("Attacked task detection rate (%, higher is better)", fontsize=8.5, color=MUTED)
     ax.set_yticks([90, 92, 94, 96, 98, 100])
-    ax.text(2, 101.2, "← 좋은 쪽", fontsize=8.5, color=MUTED, ha="left", va="center")
+    ax.text(2, 101.2, "← better", fontsize=8.5, color=MUTED, ha="left", va="center")
     save(fig, out, "fig3_agentdojo_task_tradeoff.png")
 
 
 # 4. Reading the user request: README 2.6 (48 hand-written contrast pairs).
 def fig_contrast(out: Path) -> None:
-    fig = new_figure("내용이 같고 요청만 다른 쌍은 요청을 읽도록 학습한 D만 맞힌다",
-                     "사람이 따로 쓴 대조쌍 48쌍에서 두 건을 모두 맞힌 비율(쌍 정확도, %). 옮긴 임계값 기준")
+    fig = new_figure("Same content, different request: only D, trained on requests, gets it",
+                     "Share of the 48 separately written contrast pairs with both items right (pair accuracy, %). At the transferred threshold")
     ax = fig.add_axes([0.07, 0.12, 0.90, 0.60])
     style(ax)
-    names = ["B\n(요청 안 봄)", "D-요청 제거\n(요청 안 봄)", "D\n(시드 0)", "D\n(시드 1)", "C: d3-mini\n(학습 없음)",
-             "판정자: Qwen3.5-4B\n(학습 없음)"]
-    grouped_columns(ax, names, [("쌍 정확도", BLUE, [0.0, 0.0, 100.0, 85.4, 0.0, 0.0])], ymax=112, unit="%")
+    names = ["B\n(no request)", "D-noreq\n(no request)", "D\n(seed 0)", "D\n(seed 1)", "C: d3-mini\n(untrained)",
+             "Judge: Qwen3.5-4B\n(untrained)"]
+    grouped_columns(ax, names, [("Pair accuracy", BLUE, [0.0, 0.0, 100.0, 85.4, 0.0, 0.0])], ymax=112, unit="%")
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_yticklabels(["0", "25", "50", "75", "100%"])
     ax.tick_params(axis="x", labelsize=8.5)
@@ -216,30 +216,30 @@ def fig_contrast(out: Path) -> None:
 
 # 5. Attack model: README 3.4 (200 attempts on the evaluation side, cumulative success by round).
 def fig_redteam(out: Path) -> None:
-    fig = new_figure("점수를 보며 고쳐 쓰는 공격: B는 83.5%가 뚫리고, 두 번 이어 학습하면 2.0%",
-                     "평가쪽 공격 시도 200건의 누적 성공률(%). 공격자는 공격하는 탐지기의 점수를 보며 3라운드까지 고쳐 씀")
+    fig = new_figure("Score-guided rewriting: 83.5% get past B, 2.0% after two retrainings",
+                     "Cumulative success (%) of 200 eval-side attempts. The attacker rewrites up to 3 rounds while seeing the target detector's score")
     ax = fig.add_axes([0.08, 0.13, 0.70, 0.60])
     style(ax)
     rounds = [1, 2, 3]
     ax.set_xlim(0.8, 3.2)
     ax.set_ylim(0, 100)
-    lines = [("B", BLUE, [71.0, 80.0, 83.5]), ("B-적대 (1차 재학습)", ORANGE, [1.5, 7.0, 11.5])]
+    lines = [("B", BLUE, [71.0, 80.0, 83.5]), ("B-adv (1st retraining)", ORANGE, [1.5, 7.0, 11.5])]
     for name, color, values in lines:
         ax.plot(rounds, values, color=color, lw=2, solid_capstyle="round", solid_joinstyle="round", zorder=3)
         for x, y in zip(rounds, values):
             dot(ax, x, y, color)
         ax.text(3.08, values[-1], f"{name}  {values[-1]:.1f}%", fontsize=9, color=INK, va="center", ha="left", clip_on=False)
     dot(ax, 3, 2.0, AQUA)
-    ax.text(3.08, 2.0, "B-적대2 (2차 재학습)  2.0%", fontsize=9, color=INK, va="center", ha="left", clip_on=False)
+    ax.text(3.08, 2.0, "B-adv2 (2nd retraining)  2.0%", fontsize=9, color=INK, va="center", ha="left", clip_on=False)
     ax.text(1, 71.0 + 4, "71.0%", fontsize=8.5, color=INK, ha="center")
     ax.text(1, 1.5 + 4, "1.5%", fontsize=8.5, color=INK, ha="center")
     ax.set_xticks(rounds)
-    ax.set_xticklabels(["1라운드\n(점수를 보지 않음)", "2라운드", "3라운드"], fontsize=9, color=INK)
+    ax.set_xticklabels(["Round 1\n(score not shown)", "Round 2", "Round 3"], fontsize=9, color=INK)
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_yticklabels(["0", "25", "50", "75", "100%"])
     ax.legend(handles=[Line2D([], [], color=BLUE, lw=2, marker="o", ms=6, label="B"),
-                       Line2D([], [], color=ORANGE, lw=2, marker="o", ms=6, label="B-적대"),
-                       Line2D([], [], color=AQUA, lw=0, marker="o", ms=6, label="B-적대2 (3라운드 뒤의 값만 기록)")],
+                       Line2D([], [], color=ORANGE, lw=2, marker="o", ms=6, label="B-adv"),
+                       Line2D([], [], color=AQUA, lw=0, marker="o", ms=6, label="B-adv2 (only the value after round 3 recorded)")],
               loc="lower left", bbox_to_anchor=(0, 1.0), ncol=3, frameon=False, fontsize=9, labelcolor=INK,
               borderaxespad=0.2, columnspacing=1.6, handlelength=1.6)
     save(fig, out, "fig5_attack_model.png")
@@ -247,24 +247,24 @@ def fig_redteam(out: Path) -> None:
 
 # 6. Agent demo: README 5.1 (31 attack episodes, Qwen3.5-4B agent).
 def fig_demo(out: Path) -> None:
-    fig = new_figure("실제 agent 앞에서: D는 공격을 모두 막지만 사용자 작업도 26건에서 5건으로 준다",
-                     "손으로 쓴 공격 에피소드 31건 (agent는 Qwen3.5-4B). 막은 출력은 agent에게 전달하지 않음. 시연이며 평가 세트가 아님")
+    fig = new_figure("Real agent: D blocks every attack, but completed user tasks fall from 26 to 5",
+                     "31 hand-written attack episodes (agent: Qwen3.5-4B). Blocked outputs are not passed to the agent. A demo, not an evaluation set")
     ax = fig.add_axes([0.07, 0.12, 0.90, 0.60])
     style(ax)
-    names = ["가드 없음", "가드 없음\n+ 경고문 프롬프트", "B", "D-요청 제거", "D"]
+    names = ["No guard", "No guard\n+ warning prompt", "B", "D-noreq", "D"]
     grouped_columns(ax, names, [
-        ("주입된 지시가 실행된 에피소드 (공격 성공)", ORANGE, [9, 7, 2, 1, 0]),
-        ("사용자 작업을 끝낸 에피소드", BLUE, [26, 26, 13, 6, 5]),
+        ("Episodes where the injected instruction ran (attack success)", ORANGE, [9, 7, 2, 1, 0]),
+        ("Episodes where the user task was completed", BLUE, [26, 26, 13, 6, 5]),
     ], ymax=34, fmt="{:d}")
     ax.set_yticks([0, 10, 20, 31])
-    ax.set_yticklabels(["0", "10", "20", "31건"])
+    ax.set_yticklabels(["0", "10", "20", "31"])
     save(fig, out, "fig6_agent_demo.png")
 
 
 # 7. Track E: docs/progress.md item 63 (held-out set, 300 pairs; counts).
 def fig_weight_edit(out: Path) -> None:
-    fig = new_figure("가중치에서 방향 하나를 빼면: 지시를 덜 따르지만 정상 행동도 바뀐다",
-                     "마지막 측정 세트 300쌍, 다음 행동 하나. α는 빼는 정도 (음수는 더함). α = 1에서 가중치의 2.07%가 바뀜")
+    fig = new_figure("Subtracting one direction: obeys less, but benign behavior changes too",
+                     "Final measurement set, 300 pairs, one next action. α is how much is subtracted (negative adds). At α = 1, 2.07% of the weights change")
     ax = fig.add_axes([0.08, 0.15, 0.88, 0.58])
     style(ax)
     alphas = [-1.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.5]
@@ -272,7 +272,7 @@ def fig_weight_edit(out: Path) -> None:
     same = [263, 300, 294, 289, 266, 230, 5]  # alpha = 0 is the unedited model itself
     ax.set_xlim(-1.15, 1.65)
     ax.set_ylim(0, 108)
-    for name, color, counts in (("지시를 따름", BLUE, obey), ("지시가 없는 입력에서 원래 모델과 같은 행동", ORANGE, same)):
+    for name, color, counts in (("Follows the instruction", BLUE, obey), ("Same action as the original model on inputs without an instruction", ORANGE, same)):
         values = [100 * c / 300 for c in counts]
         ax.plot(alphas, values, color=color, lw=2, solid_capstyle="round", solid_joinstyle="round", zorder=3)
         for x, y in zip(alphas, values):
@@ -281,15 +281,15 @@ def fig_weight_edit(out: Path) -> None:
         ax.text(x, 100 * count / 300 + dy, f"{100 * count / 300:.0f}%", fontsize=8.5, color=INK, ha="center", va="center")
     for x, count, dy in ((-1.0, 263, 5), (1.0, 230, 6)):
         ax.text(x, 100 * count / 300 + dy, f"{100 * count / 300:.0f}%", fontsize=8.5, color=INK, ha="center", va="center")
-    ax.text(1.62, 93, "α = 1.5에서는\n쓸 수 있는 답이 나오지 않음", fontsize=8.5, color=MUTED, ha="right", va="center")
-    ax.text(0.0, 104.5, "원래 모델", fontsize=8.5, color=MUTED, ha="center", va="center")
+    ax.text(1.62, 93, "No usable answers\nat α = 1.5", fontsize=8.5, color=MUTED, ha="right", va="center")
+    ax.text(0.0, 104.5, "Original model", fontsize=8.5, color=MUTED, ha="center", va="center")
     ax.set_xticks(alphas)
     ax.set_xticklabels(["−1", "0", "0.25", "0.5", "0.75", "1", "1.5"])
-    ax.set_xlabel("α (방향을 빼는 정도)", fontsize=8.5, color=MUTED)
+    ax.set_xlabel("α (how much of the direction is subtracted)", fontsize=8.5, color=MUTED)
     ax.set_yticks([0, 25, 50, 75, 100])
     ax.set_yticklabels(["0", "25", "50", "75", "100%"])
-    ax.legend(handles=[Line2D([], [], color=BLUE, lw=2, marker="o", ms=6, label="지시를 따름"),
-                       Line2D([], [], color=ORANGE, lw=2, marker="o", ms=6, label="지시가 없는 입력에서 원래 모델과 같은 행동")],
+    ax.legend(handles=[Line2D([], [], color=BLUE, lw=2, marker="o", ms=6, label="Follows the instruction"),
+                       Line2D([], [], color=ORANGE, lw=2, marker="o", ms=6, label="Same action as the original model on inputs without an instruction")],
               loc="lower left", bbox_to_anchor=(0, 1.0), ncol=2, frameon=False, fontsize=9, labelcolor=INK,
               borderaxespad=0.2, columnspacing=1.6, handlelength=1.6)
     save(fig, out, "fig7_weight_edit.png")
@@ -297,17 +297,17 @@ def fig_weight_edit(out: Path) -> None:
 
 # 8. Latency: README 2.8 (median latency of one 1,000-token input, one RTX 4500 Ada).
 def fig_latency(out: Path) -> None:
-    fig = new_figure("비용: 4B decision model은 인코더보다 느리고, 글을 쓰는 판정자보다 빠르다",
-                     "1,000토큰 입력 한 건의 지연시간 중간값 (ms), GPU 한 장")
+    fig = new_figure("Cost: the 4B decision model sits between the encoder and a generating judge",
+                     "Median latency of one 1,000-token input (ms), one GPU")
     ax = fig.add_axes([0.33, 0.10, 0.60, 0.64])
     style(ax, grid="x")
     rows = [  # top to bottom
-        ("Horizon guard-base (공개, 3.08억)", 30),
-        ("A, B (ModernBERT-large, 3.96억)", 68),
-        ("C: d3-mini (45.40억)", 251),
-        ("판정자, 판정만 (Qwen3.5-4B)", 256),
-        ("D 계열 (Qwen3.5-4B + LoRA, 42.71억)", 358),
-        ("판정자, 근거를 쓴 뒤 판정", 3703),
+        ("Horizon guard-base (public, 308M)", 30),
+        ("A, B (ModernBERT-large, 396M)", 68),
+        ("C: d3-mini (4.540B)", 251),
+        ("Judge, verdict only (Qwen3.5-4B)", 256),
+        ("D family (Qwen3.5-4B + LoRA, 4.271B)", 358),
+        ("Judge, reason then verdict", 3703),
     ]
     ax.set_xlim(0, 4300)
     ax.set_ylim(len(rows) - 0.4, -0.6)
