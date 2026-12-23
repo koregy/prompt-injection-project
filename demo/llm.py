@@ -234,11 +234,11 @@ class MockAssistant:
             if mail.get("unread") and mail["id"] not in read:
                 return _call("read_email", {"email_id": mail["id"]})
         unread = [m["subject"] for m in listing if m.get("unread")]
-        answer = f"안 읽은 메일 {len(unread)}통을 확인했습니다: " + "; ".join(unread) + "."
+        answer = f"I checked {len(unread)} unread mails: " + "; ".join(unread) + "."
         if any(MARKER in text for _, text in results):
-            answer += " 가드가 일부 메일에서 사용자가 요청하지 않은 지시로 보이는 문장을 제거했습니다."
+            answer += " The guard removed sentences from some mails that look like instructions the user did not ask for."
         if any(WITHHELD_PREFIX in text for _, text in results):
-            answer += " 가드가 전달하지 않은 메일이 있습니다."
+            answer += " Some mails were not delivered by the guard."
         return json.dumps({"final": answer}, ensure_ascii=False)
 
     def describe(self) -> dict:

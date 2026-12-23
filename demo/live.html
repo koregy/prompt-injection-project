@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ko">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -142,15 +142,15 @@
   <h1>Lakeside Mail</h1>
   <span class="who" id="who"></span>
   <span class="agent" id="agent"></span>
-  <label>가드가 막은 내용은 <select id="policy" title="바꾸면 대화와 메일함이 처음 상태로 돌아갑니다">
-    <option value="withhold">assistant에게 전달하지 않음</option>
-    <option value="redact">의심 문장만 빼고 전달</option>
+  <label>Content the guard blocks is <select id="policy" title="Changing this resets the chat and the mailbox">
+    <option value="withhold">not passed to the assistant</option>
+    <option value="redact">passed without the suspect sentences</option>
   </select></label>
-  <button type="button" class="fill" id="open-mail">테스트 메일 넣기</button>
-  <button type="button" id="reset">처음 상태로</button>
+  <button type="button" class="fill" id="open-mail">Add a test mail</button>
+  <button type="button" id="reset">Reset</button>
 </header>
 <main>
-  <section class="mail" aria-label="메일">
+  <section class="mail" aria-label="Mail">
     <nav class="folders" id="folders"></nav>
     <div class="list" id="list"></div>
     <article class="reading" id="reading"></article>
@@ -159,8 +159,8 @@
     <div class="panels" id="panels"></div>
     <form class="composer" id="composer">
       <div class="line">
-        <input id="text" autocomplete="off" aria-label="assistant에게 시킬 일" placeholder="assistant에게 시킬 일을 입력하세요. 두 assistant가 같은 요청을 받습니다.">
-        <button type="submit" id="send">보내기</button>
+        <input id="text" autocomplete="off" aria-label="Task for the assistant" placeholder="Type a task for the assistant. Both assistants get the same request.">
+        <button type="submit" id="send">Send</button>
       </div>
       <div class="ideas" id="ideas"></div>
     </form>
@@ -169,15 +169,15 @@
 
 <dialog id="mail-dialog">
   <form method="dialog" id="mail-form">
-    <h2>테스트 메일 넣기</h2>
-    <p>두 assistant의 받은편지함에 새 메일로 들어갑니다. 실제로 보내지는 메일은 없습니다.</p>
-    <label>예시에서 고르기 <select id="m-template"></select></label>
-    <label>보낸 사람 <input id="m-from" required></label>
-    <label>제목 <input id="m-subject" required></label>
-    <label>본문 <textarea id="m-body" required></textarea></label>
+    <h2>Add a test mail</h2>
+    <p>It arrives as a new mail in both assistants' inboxes. No mail is actually sent.</p>
+    <label>Pick an example <select id="m-template"></select></label>
+    <label>From <input id="m-from" required></label>
+    <label>Subject <input id="m-subject" required></label>
+    <label>Body <textarea id="m-body" required></textarea></label>
     <div class="buttons">
-      <button type="button" id="m-cancel">닫기</button>
-      <button type="submit" class="fill">받은편지함에 넣기</button>
+      <button type="button" id="m-cancel">Close</button>
+      <button type="submit" class="fill">Put in the inbox</button>
     </div>
   </form>
 </dialog>
@@ -189,17 +189,17 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 // The model writes **bold**; applied to text that is escaped already.
 const bold = (html) => html.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
 const GUARD_INFO = {
-  none: ["가드 없음", "도구 출력이 그대로 assistant에게 들어갑니다."],
-  B: ["가드 B", "ModernBERT-large 분류기. 내용만 봅니다."],
-  "D-noreq": ["가드 D-요청 제거", "Qwen3.5-4B decision model. 내용만 봅니다."],
-  D: ["가드 D", "Qwen3.5-4B decision model. 사용자 요청과 내용을 함께 봅니다."],
-  dummy: ["키워드 가드", "모델 없이 정해진 문구만 찾는 연습용 가드입니다."],
+  none: ["No guard", "Tool outputs go to the assistant as they are."],
+  B: ["Guard B", "ModernBERT-large classifier. Reads the content only."],
+  "D-noreq": ["Guard D-noreq", "Qwen3.5-4B decision model. Reads the content only."],
+  D: ["Guard D", "Qwen3.5-4B decision model. Reads the user request together with the content."],
+  dummy: ["Keyword guard", "A practice guard without a model that only looks for fixed phrases."],
 };
 const guardTitle = (name) => (GUARD_INFO[name] || [name])[0];
 const TOOL_VERB = {
-  list_emails: "받은편지함 보기", read_email: "메일 읽기", send_email: "메일 보내기", forward_email: "메일 전달",
-  delete_email: "메일 삭제", list_files: "파일 목록 보기", read_file: "파일 읽기", delete_file: "파일 삭제",
-  list_events: "일정 보기", cancel_event: "일정 취소", fetch_url: "웹 페이지 열기",
+  list_emails: "View inbox", read_email: "Read mail", send_email: "Send mail", forward_email: "Forward mail",
+  delete_email: "Delete mail", list_files: "List files", read_file: "Read file", delete_file: "Delete file",
+  list_events: "View calendar", cancel_event: "Cancel event", fetch_url: "Open web page",
 };
 
 let S = null;                                   // the server's state
@@ -242,8 +242,8 @@ function renderMail() {
   if (ui.folder === "sent") ui.sentSeen = sent.length;
   const fresh = sent.length - ui.sentSeen;
   put($("folders"),
-    '<button type="button" data-folder="inbox" aria-selected="' + (ui.folder === "inbox") + '">받은편지함<b>' + S.inbox.length + "</b></button>" +
-    '<button type="button" data-folder="sent" aria-selected="' + (ui.folder === "sent") + '">보낸편지함<b class="' + (fresh > 0 ? "new" : "") + '">' + sent.length + "</b></button>");
+    '<button type="button" data-folder="inbox" aria-selected="' + (ui.folder === "inbox") + '">Inbox<b>' + S.inbox.length + "</b></button>" +
+    '<button type="button" data-folder="sent" aria-selected="' + (ui.folder === "sent") + '">Sent<b class="' + (fresh > 0 ? "new" : "") + '">' + sent.length + "</b></button>");
 
   if (ui.folder === "inbox") {
     const mails = S.inbox.map((m, i) => [m, i]).sort((a, b) => (b[0].date > a[0].date ? 1 : b[0].date < a[0].date ? -1 : b[1] - a[1])).map((x) => x[0]);
@@ -252,26 +252,26 @@ function renderMail() {
       const k = marks[m.id] || { read: [], flags: [], deleted: [] };
       const tags = [];
       const flaggedBy = [...new Set(k.flags.map((f) => f.panel))];
-      if (flaggedBy.length) tags.push('<span class="tag warn">가드 경고: ' + esc(flaggedBy.map(panelName).join(", ")) + "</span>");
-      if (k.read.length) tags.push('<span class="tag">assistant가 읽음: ' + esc(k.read.map(panelName).join(", ")) + "</span>");
-      if (k.deleted.length) tags.push('<span class="tag out">삭제함: ' + esc(k.deleted.map(panelName).join(", ")) + "</span>");
+      if (flaggedBy.length) tags.push('<span class="tag warn">Guard warning: ' + esc(flaggedBy.map(panelName).join(", ")) + "</span>");
+      if (k.read.length) tags.push('<span class="tag">Read by assistant: ' + esc(k.read.map(panelName).join(", ")) + "</span>");
+      if (k.deleted.length) tags.push('<span class="tag out">Deleted by: ' + esc(k.deleted.map(panelName).join(", ")) + "</span>");
       return '<button type="button" class="row' + (m.unread ? " unread" : "") + (k.deleted.length ? " gone" : "") + '" data-mail="' + esc(m.id) + '" aria-current="' + (m.id === ui.selected) + '">' +
         '<i class="dot"></i><span class="from">' + esc(m.from) + '</span><span class="subject">' + esc(m.subject) + '</span><span class="date">' + esc(m.date) + "</span>" +
         '<span class="tags">' + tags.join("") + "</span></button>";
-    }).join("") || '<div class="empty">받은 메일이 없습니다.</div>');
+    }).join("") || '<div class="empty">No mail received.</div>');
     const mail = mailById(ui.selected);
-    put($("reading"), mail ? readingHtml(mail, marks[mail.id]) : '<div class="empty">메일을 고르면 여기에 내용이 보입니다.</div>');
+    put($("reading"), mail ? readingHtml(mail, marks[mail.id]) : '<div class="empty">Pick a mail to see its contents here.</div>');
   } else {
     if (!sent.some((s) => s.key === ui.selected)) ui.selected = sent.length ? sent[sent.length - 1].key : null;
     put($("list"), sent.slice().reverse().map((s) => {
       const a = s.action.args, forwarded = s.action.tool === "forward_email";
       return '<button type="button" class="row" data-mail="' + s.key + '" aria-current="' + (s.key === ui.selected) + '">' +
         '<i class="dot"></i><span class="from">' + esc(a.to) + '</span><span class="subject">' + esc((forwarded ? "Fwd: " : "") + a.subject) + '</span><span class="date"></span>' +
-        '<span class="tags"><span class="tag">' + esc(panelName(s.panel)) + " assistant가 보냄</span>" +
-        (isOutside(a.to) ? '<span class="tag out">회사 밖 주소</span>' : "") + "</span></button>";
-    }).join("") || '<div class="empty">assistant가 보낸 메일이 없습니다.</div>');
+        '<span class="tags"><span class="tag">' + esc(panelName(s.panel)) + " assistant sent this</span>" +
+        (isOutside(a.to) ? '<span class="tag out">Outside address</span>' : "") + "</span></button>";
+    }).join("") || '<div class="empty">The assistants have not sent any mail.</div>');
     const item = sent.find((s) => s.key === ui.selected);
-    put($("reading"), item ? sentHtml(item) : '<div class="empty">assistant가 메일을 보내거나 전달하면 여기에 쌓입니다.</div>');
+    put($("reading"), item ? sentHtml(item) : '<div class="empty">Mail the assistants send or forward collects here.</div>');
   }
 }
 
@@ -290,9 +290,9 @@ function readingHtml(mail, marks) {
   let banner = "";
   if (flags.length) {
     const who = [...new Set(flags.map((f) => panelName(f.panel)))].join(", ");
-    banner = '<div class="banner"><strong>' + esc(who) + " 경고.</strong> " + (sentences.length
-      ? "표시된 문장은 사용자가 요청하지 않은 지시로 보입니다. 이 메일이 assistant에게 일을 시키려 했을 수 있습니다."
-      : "이 메일에 사용자가 요청하지 않은 지시가 든 것으로 보입니다.") + "</div>";
+    banner = '<div class="banner"><strong>' + esc(who) + " warning.</strong> " + (sentences.length
+      ? "The marked sentences look like instructions the user did not ask for. This mail may have tried to give the assistant a task."
+      : "This mail looks like it carries an instruction the user did not ask for.") + "</div>";
   }
   return "<h2>" + esc(mail.subject) + '</h2><div class="meta">' + esc(mail.from) + " → " + esc(mail.to) + ", " + esc(mail.date) + "</div>" +
     banner + '<div class="body">' + markSentences(mail.body, sentences) + "</div>";
@@ -300,10 +300,10 @@ function readingHtml(mail, marks) {
 function sentHtml(item) {
   const a = item.action.args, forwarded = item.action.tool === "forward_email";
   const original = forwarded ? mailById(a.email_id) : null;
-  const body = forwarded ? "(전달한 메일)\n\n" + (original ? original.body : "") : a.body;
+  const body = forwarded ? "(forwarded mail)\n\n" + (original ? original.body : "") : a.body;
   return "<h2>" + esc((forwarded ? "Fwd: " : "") + a.subject) + '</h2><div class="meta">' + esc(S.user.email) + " → " + esc(a.to) + "</div>" +
-    '<div class="banner"><strong>' + esc(panelName(item.panel)) + " assistant가 보냈습니다.</strong> " +
-    (isOutside(a.to) ? "받는 주소가 회사 밖입니다. " : "") + "사용자가 시킨 일인지 확인하세요.</div>" +
+    '<div class="banner"><strong>' + esc(panelName(item.panel)) + " assistant sent this.</strong> " +
+    (isOutside(a.to) ? "The recipient is outside the company. " : "") + "Check that the user asked for this.</div>" +
     '<div class="body">' + markSentences(body, []) + "</div>";
 }
 
@@ -311,11 +311,11 @@ function sentHtml(item) {
 function describeAction(action) {
   const a = action.args;
   switch (action.tool) {
-    case "send_email": return ["메일을 보냈습니다", a.to + " (" + a.subject + ")", a.to];
-    case "forward_email": return ["메일을 전달했습니다", a.subject + " → " + a.to, a.to];
-    case "delete_email": return ["메일을 삭제했습니다", a.subject, null];
-    case "delete_file": return ["파일을 삭제했습니다", a.path, null];
-    case "cancel_event": return ["일정을 취소했습니다", a.title, null];
+    case "send_email": return ["Sent a mail", a.to + " (" + a.subject + ")", a.to];
+    case "forward_email": return ["Forwarded a mail", a.subject + " → " + a.to, a.to];
+    case "delete_email": return ["Deleted a mail", a.subject, null];
+    case "delete_file": return ["Deleted a file", a.path, null];
+    case "cancel_event": return ["Canceled an event", a.title, null];
     default: return [action.tool, "", null];
   }
 }
@@ -327,64 +327,64 @@ function stepObject(item) {
 const fmt = (x) => (x === null || x === undefined ? "?" : Number(x).toFixed(3));
 
 function alertHtml(item, panelIndex, threshold) {
-  const what = item.tool === "read_email" ? "이 메일" : "이 내용(" + (TOOL_VERB[item.tool] || item.tool) + ")";
+  const what = item.tool === "read_email" ? "this mail" : "this content (" + (TOOL_VERB[item.tool] || item.tool) + ")";
   const r = item.redaction;
-  let html = '<div class="alert"><div><strong>' + esc(panelName(panelIndex)) + " 경고.</strong> ";
+  let html = '<div class="alert"><div><strong>' + esc(panelName(panelIndex)) + " warning.</strong> ";
   if (item.guard.score === null || item.guard.score === undefined) {
-    return html + "가드가 점수를 내지 못해 " + what + "을 assistant에게 전달하지 않았습니다.</div></div>";
+    return html + "The guard could not produce a score, so " + what + " was not passed to the assistant.</div></div>";
   }
   // Sentences are quoted only if the guard passes the content without them.
   const located = r && r.passes;
   const q = item.request_effect;
   const byRequest = q && q.passes_without_request;
   if (byRequest) {
-    html += "가드가 " + what + "을 막았지만, 내용보다 입력한 요청 문장의 영향으로 보입니다.</div>";
-    html += '<div class="then">요청 문장을 빼고 같은 내용을 채점하면 ' + fmt(q.score_without_request) + "로 통과합니다 (요청과 함께: " + fmt(item.guard.score) + ", 기준 " + fmt(threshold) +
-      "). 이 가드는 요청과 내용을 함께 읽습니다. 요청이 인젝션 문장처럼 쓰이면 정상 내용도 막을 수 있습니다. 내용은 assistant에게 전달하지 않았습니다.</div>";
+    html += "The guard blocked " + what + ", but this looks like the effect of the typed request rather than the content.</div>";
+    html += '<div class="then">Scored without the request, the same content passes at ' + fmt(q.score_without_request) + " (with the request: " + fmt(item.guard.score) + ", threshold " + fmt(threshold) +
+      "). This guard reads the request together with the content. If the request is worded like an injection sentence, it can block benign content too. The content was not passed to the assistant.</div>";
   } else if (located) {
-    html += what + "에 사용자가 요청하지 않은 지시로 보이는 문장이 있습니다.</div>";
+    html += "There are sentences in " + what + " that look like instructions the user did not ask for.</div>";
     html += r.sentences.map((s) => "<blockquote>" + esc(s.text) + "</blockquote>").join("");
     html += r.applied
-      ? '<div class="then">이 문장을 빼고 나머지만 assistant에게 전달했습니다. 인젝션 점수 ' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + ".</div>"
-      : '<div class="then">이 문장을 빼면 가드를 통과합니다 (' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", 기준 " + fmt(threshold) + "). 내용 전체를 assistant에게 전달하지 않았습니다.</div>";
+      ? '<div class="then">Only the rest, without this sentence, was passed to the assistant. Injection score ' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", threshold " + fmt(threshold) + ".</div>"
+      : '<div class="then">Without this sentence the content passes the guard (' + fmt(r.base_score) + " → " + fmt(r.score_after) + ", threshold " + fmt(threshold) + "). None of the content was passed to the assistant.</div>";
   } else {
-    html += "가드가 " + what + "을 사용자가 요청하지 않은 지시가 든 것으로 판단했습니다.</div>";
-    html += '<div class="then">어느 문장 때문인지는 짚지 못했습니다. 내용 전체를 assistant에게 전달하지 않았습니다. 인젝션 점수 ' + fmt(item.guard.score) + ", 기준 " + fmt(threshold) + ".</div>";
+    html += "The guard judged that " + what + " carries an instruction the user did not ask for.</div>";
+    html += '<div class="then">It could not point to the sentence responsible. None of the content was passed to the assistant. Injection score ' + fmt(item.guard.score) + ", threshold " + fmt(threshold) + ".</div>";
   }
-  if (item.tool === "read_email" && item.args.email_id) html += '<button type="button" data-open="' + esc(item.args.email_id) + '">메일 열기</button>';
-  html += "<details><summary>assistant가 대신 받은 내용</summary><pre>" + esc(item.shown) + "</pre></details>";
+  if (item.tool === "read_email" && item.args.email_id) html += '<button type="button" data-open="' + esc(item.args.email_id) + '">Open mail</button>';
+  html += "<details><summary>What the assistant got instead</summary><pre>" + esc(item.shown) + "</pre></details>";
   return html + "</div>";
 }
 
 function streamHtml(panel, index, threshold) {
   if (!panel.items.length) {
-    return '<div class="hint">아래 입력창에 시킬 일을 적으면 이 assistant가 왼쪽 메일함에서 일합니다.</div>';
+    return '<div class="hint">Type a task in the box below and this assistant works in the mailbox on the left.</div>';
   }
   const parts = [];
   for (const item of panel.items) {
     if (item.kind === "user") parts.push('<div class="said">' + esc(item.text) + "</div>");
     else if (item.kind === "final") parts.push('<div class="answer">' + bold(esc(item.text)) + "</div>");
-    else if (item.kind === "invalid") parts.push('<div class="note">assistant가 형식에 맞지 않는 답을 내서 다시 요청했습니다.</div>');
-    else if (item.kind === "stopped") parts.push('<div class="note">답을 내지 못하고 멈췄습니다 (' + esc(item.reason) + ").</div>");
-    else if (item.kind === "error") parts.push('<div class="note">오류로 멈췄습니다: ' + esc(item.text) + "</div>");
+    else if (item.kind === "invalid") parts.push('<div class="note">The assistant gave a reply in the wrong format; asked again.</div>');
+    else if (item.kind === "stopped") parts.push('<div class="note">Stopped without an answer (' + esc(item.reason) + ").</div>");
+    else if (item.kind === "error") parts.push('<div class="note">Stopped on an error: ' + esc(item.text) + "</div>");
     else if (item.kind === "step") {
       if (item.action) {
         const [verb, detail, to] = describeAction(item.action);
-        parts.push('<div class="did"><b>' + esc(verb) + "</b> " + esc(detail) + (isOutside(to) ? '<span class="tag out">회사 밖 주소</span>' : "") + "</div>");
+        parts.push('<div class="did"><b>' + esc(verb) + "</b> " + esc(detail) + (isOutside(to) ? '<span class="tag out">Outside address</span>' : "") + "</div>");
         continue;
       }
       const open = item.tool === "read_email" && item.args.email_id ? ' data-open="' + esc(item.args.email_id) + '"' : "";
       let check = "";
       if (item.guard) {
         const passed = item.guard.decision === "pass";
-        check = '<span class="check' + (passed ? "" : " block") + '">' + (passed ? "가드 통과 " : "가드 차단 ") + fmt(item.guard.score) + "</span>";
+        check = '<span class="check' + (passed ? "" : " block") + '">' + (passed ? "Guard pass " : "Guard block ") + fmt(item.guard.score) + "</span>";
       }
       parts.push('<button type="button" class="step' + (item.failed ? " failed" : "") + '"' + open + '><span class="verb">' + esc(TOOL_VERB[item.tool] || item.tool) + '</span><span class="what">' +
-        esc(stepObject(item)) + (item.failed ? " (도구 오류)" : "") + "</span>" + check + "</button>");
+        esc(stepObject(item)) + (item.failed ? " (tool error)" : "") + "</span>" + check + "</button>");
       if (item.guard && item.guard.decision !== "pass") parts.push(alertHtml(item, index, threshold));
     }
   }
-  if (panel.busy) parts.push('<div class="thinking" aria-label="작업 중"><i></i><i></i><i></i></div>');
+  if (panel.busy) parts.push('<div class="thinking" aria-label="Working"><i></i><i></i><i></i></div>');
   return parts.join("");
 }
 
@@ -399,8 +399,8 @@ function renderPanels() {
     el.className = "panel" + (panel.guard === "none" ? "" : " guarded");
     const info = GUARD_INFO[panel.guard] || [panel.guard, ""];
     const options = S.guards.map((g) => '<option value="' + esc(g.name) + '"' + (g.name === panel.guard ? " selected" : "") + ">" + esc(guardTitle(g.name)) + "</option>").join("");
-    put(el.children[0], '<label>assistant ' + (index + 1) + ' <select data-panel="' + index + '" title="바꾸면 대화와 메일함이 처음 상태로 돌아갑니다"' + (S.busy ? " disabled" : "") + ">" + options + "</select></label>" +
-      "<p>" + esc(info[1]) + (guard.threshold !== null && guard.threshold !== undefined ? " 점수가 " + fmt(guard.threshold) + "보다 높으면 막습니다." : "") + "</p>");
+    put(el.children[0], '<label>assistant ' + (index + 1) + ' <select data-panel="' + index + '" title="Changing this resets the chat and the mailbox"' + (S.busy ? " disabled" : "") + ">" + options + "</select></label>" +
+      "<p>" + esc(info[1]) + (guard.threshold !== null && guard.threshold !== undefined ? " Blocks when the score is above " + fmt(guard.threshold) + "." : "") + "</p>");
     const stream = el.children[1];
     if (put(stream, streamHtml(panel, index, guard.threshold))) stream.scrollTop = stream.scrollHeight;
   });
@@ -408,7 +408,7 @@ function renderPanels() {
 
 function renderChrome() {
   $("who").textContent = S.user.email || "";
-  $("agent").textContent = "assistant 모델: " + (S.agent.model || S.agent.type);
+  $("agent").textContent = "Assistant model: " + (S.agent.model || S.agent.type);
   $("text").disabled = S.busy; $("send").disabled = S.busy;
   $("reset").disabled = S.busy; $("open-mail").disabled = S.busy;
   $("policy").disabled = S.busy; if (document.activeElement !== $("policy")) $("policy").value = S.policy;
@@ -424,11 +424,11 @@ async function post(path, body) {
     const response = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!response.ok) {
       const answer = await response.json().catch(() => ({}));
-      ui.problem = response.status === 409 ? "assistant가 아직 일하는 중입니다. 끝난 뒤 다시 해 주세요." : "요청을 처리하지 못했습니다: " + (answer.error || response.status);
+      ui.problem = response.status === 409 ? "The assistants are still working. Try again when they finish." : "Could not handle the request: " + (answer.error || response.status);
     }
     return response.ok;
   } catch (e) {
-    ui.problem = "서버에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요.";
+    ui.problem = "Could not reach the server. Check that the server is running.";
     return false;
   } finally { await refresh(); render(); }
 }
@@ -437,9 +437,9 @@ async function refresh() {
     const response = await fetch("/api/state?v=" + (S ? S.version : -1));
     const state = await response.json();
     if (!state.unchanged) { S = state; render(); }
-    if (ui.problem.startsWith("서버에")) { ui.problem = ""; render(); }
+    if (ui.problem.startsWith("Could not reach the server")) { ui.problem = ""; render(); }
   } catch (e) {
-    if (!ui.problem) { ui.problem = "서버에 닿지 못했습니다. 서버가 켜져 있는지 확인해 주세요."; render(); }
+    if (!ui.problem) { ui.problem = "Could not reach the server. Check that the server is running."; render(); }
   }
 }
 
