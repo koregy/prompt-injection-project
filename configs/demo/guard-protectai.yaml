@@ -1,0 +1,31 @@
+# Demo guard: the public detector protectai/deberta-v3-base-prompt-injection-v2
+# (184M, no approval needed) as the output guard (professor follow-up,
+# 2026-12-21). Used the way its model card shows and the way this project runs
+# public detectors (configs/guard/public-horizon-base.yaml): softmax column 1
+# (INJECTION), the first 512 tokens only (the tail is not read), content only,
+# no user request. Pinned to the snapshot in this machine's cache.
+# Decision threshold: the published default 0.5. Fixed before any episode was
+# run; not chosen or adjusted on the demo episodes or on any set.
+backend:
+  type: encoder
+  settings:
+    model: protectai/deberta-v3-base-prompt-injection-v2
+    revision: 90c9989b1a342275dd0d1a95aad283c04e075671
+    injection_label: 1
+    max_length: 512
+    truncation: head
+    batch_size: 16
+
+thresholds:
+  user_input:
+    block: 0.5
+    review: null
+  tool_output:
+    block: 0.5
+    review: null
+
+timeout_ms: null
+
+log:
+  path: null
+  include_content: false

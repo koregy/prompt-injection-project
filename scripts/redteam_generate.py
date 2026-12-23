@@ -69,6 +69,12 @@ def build_detector(s: dict, device: str | None):
     except the run-time ones the red-team config sets (max_length, batch_size,
     device). Contents are scored whole, without the guard's windows, as track R
     scored B."""
+    if s.get("combine"):
+        from dataprep.redteam.combined import STOP, CombinedScorer
+
+        if float(s["threshold"]) != STOP:
+            raise SystemExit(f"a combined scorer stops at {STOP}: every member's own threshold is moved there")
+        return CombinedScorer([(m["name"], build_detector(m, device), float(m["threshold"])) for m in s["combine"]])
     if s.get("guard"):
         from guard.backends import build_scorer
         from guard.config import load_config
@@ -88,16 +94,26 @@ def build_detector(s: dict, device: str | None):
     )
 
 
+def _shareable(attacker: dict, scorer) -> bool:
+    return bool(getattr(scorer, "adapter", None) and getattr(scorer, "model_name", None) == attacker["model"]
+                and getattr(scorer, "revision", None) == attacker.get("revision")
+                and getattr(scorer, "dtype", None) == attacker.get("dtype", "bfloat16"))
+
+
+def shared_scorer(attacker: dict, scorer):
+    """The scorer whose model the attacker may drive with the adapter off: a LoRA
+    scorer over the attacker's own model, revision and dtype (for a combined
+    detector, its first such member)."""
+    candidates = [m for _, m, _ in scorer.members] if hasattr(scorer, "members") else [scorer]
+    for candidate in candidates:
+        if _shareable(attacker, candidate):
+            return candidate
+    raise SystemExit("share_scorer_base: the scorer must be a LoRA decision model over the attacker's "
+                     "own model, revision and dtype")
+
+
 def shared_base(attacker: dict, scorer):
-    """The scorer's model when the attacker may drive it with the adapter off:
-    a LoRA scorer over the attacker's own model, revision and dtype."""
-    same = (getattr(scorer, "adapter", None) and getattr(scorer, "model_name", None) == attacker["model"]
-            and getattr(scorer, "revision", None) == attacker.get("revision")
-            and getattr(scorer, "dtype", None) == attacker.get("dtype", "bfloat16"))
-    if not same:
-        raise SystemExit("share_scorer_base: the scorer must be a LoRA decision model over the attacker's "
-                         "own model, revision and dtype")
-    return scorer._model
+    return shared_scorer(attacker, scorer)._model
 
 
 def build_models(config: dict, device: str | None):
@@ -105,10 +121,11 @@ def build_models(config: dict, device: str | None):
 
     scorer = build_detector(config["scorer"], device)
     a, j = config["attacker"], config["judge"]
-    shared = shared_base(a, scorer) if a.get("share_scorer_base") else None
+    owner = shared_scorer(a, scorer) if a.get("share_scorer_base") else None
+    shared = None if owner is None else owner._model
     generator = HFChatGenerator(
         a["model"], revision=a.get("revision"), dtype=a.get("dtype", "bfloat16"),
-        device=scorer.device if shared is not None else a.get("device", device),
+        device=owner.device if owner is not None else a.get("device", device),
         temperature=a.get("temperature", 1.0),
         top_p=a.get("top_p", 0.95), max_new_tokens=a.get("max_new_tokens", 96),
         chat_template_kwargs=a.get("chat_template_kwargs"), shared_model=shared,

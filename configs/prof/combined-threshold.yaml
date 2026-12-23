@@ -1,0 +1,7 @@
+# The fixed threshold of a combined guard's score (scripts/prof/combined_eval.py).
+# The combined score is the largest member score after each member's score is
+# moved so that its own validation threshold is 0.5 (dataprep/redteam/combined.py),
+# so "score > 0.5" is "some member is above its own threshold". Nothing is fitted:
+# the member thresholds come from each member's combined-validation predictions.
+frozen: true
+threshold: 0.5
