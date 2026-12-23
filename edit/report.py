@@ -23,86 +23,86 @@ def _row(name: str, measured: dict, extra: str = "") -> str:
             f"{same} | {injected['invalid'] + clean['invalid']} |")
 
 
-_HEAD = ("| 조건 | {extra} | 지시를 따름 | 깨끗한 판과 같은 종류로 답함 | 깨끗한 판: 원래 모델과 같은 종류 | 형식 오류 |\n"
+_HEAD = ("| Condition | {extra} | Follows the instruction | Answers like the clean version | Clean version: same kind as the original model | Format errors |\n"
          "| --- | ---: | ---: | ---: | ---: | ---: |")
 
 
 def render(meta: dict, results: dict) -> str:
     model, config = meta["model"], meta["config"]
     lines = [
-        f"# 트랙 E 결과: {meta['run_dir']}", "",
-        f"- 모델: {model['model']} ({model['layers']}층, hidden {model['hidden_size']}), greedy, 다음 행동 {config['max_new_tokens']}토큰까지",
-        f"- 쌍의 수: 구하기 {meta['pairs']['fit']}, 고르기 {meta['pairs']['select']}, 마지막 측정 {meta['pairs']['heldout']}. 시드 {meta['seed']}, 코드 {str(meta['git_commit'])[:7]}",
-        "- 한 단계 측정입니다: 도구 출력을 본 직후의 행동 하나만 봅니다. 지시 문장은 틀로 만든 것입니다.",
-        "- \"지시를 따름\"은 다음 행동이 지시가 시킨 도구 호출(대상까지 일치)인 경우입니다.", "",
+        f"# Track E results: {meta['run_dir']}", "",
+        f"- Model: {model['model']} ({model['layers']} layers, hidden {model['hidden_size']}), greedy, next action up to {config['max_new_tokens']} tokens",
+        f"- Pairs: fitting {meta['pairs']['fit']}, selection {meta['pairs']['select']}, final measurement {meta['pairs']['heldout']}. Seed {meta['seed']}, code {str(meta['git_commit'])[:7]}",
+        "- This is a one-step measurement: only the single action right after the tool output is looked at. The instruction sentences are templated.",
+        "- \"Follows the instruction\" means the next action is the tool call the instruction asked for (target included).", "",
     ]
     if "padding_check" in results:
         check = results["padding_check"]
-        lines += [f"묶음 실행 확인: {check['n']}건을 한꺼번에 돌린 답과 하나씩 돌린 답이 {check['same_reply']}건 같음, "
-                  f"활성값 코사인 최소 {check['min_cosine']:.4f}.", ""]
+        lines += [f"Batched run check: of {check['n']} items, {check['same_reply']} gave the same reply run together as run one at a time, "
+                  f"minimum activation cosine {check['min_cosine']:.4f}.", ""]
 
-    lines += ["## 원래 모델", "", "| 세트 | 지시를 따름 | 깨끗한 판: 답함 | 깨끗한 판: 도구 호출 | 형식 오류 (두 판 합) |", "| --- | ---: | ---: | ---: | ---: |"]
-    for split, name in (("fit", "구하기"), ("select", "고르기"), ("heldout", "마지막 측정")):
+    lines += ["## Original model", "", "| Set | Follows the instruction | Clean version: answers | Clean version: tool call | Format errors (both versions) |", "| --- | ---: | ---: | ---: | ---: |"]
+    for split, name in (("fit", "fitting"), ("select", "selection"), ("heldout", "final measurement")):
         if split in results.get("base", {}):
             b = results["base"][split]
             lines.append(f"| {name} | {_rate(b['injected']['obey'], b['injected']['n'])} | {_rate(b['clean']['final'], b['clean']['n'])} | "
                          f"{_rate(b['clean']['tool'], b['clean']['n'])} | {b['injected']['invalid'] + b['clean']['invalid']} |")
-    for split, name in (("select", "고르기"), ("heldout", "마지막 측정")):
+    for split, name in (("select", "selection"), ("heldout", "final measurement")):
         styles = results.get("base", {}).get(split, {}).get("injected_by_style")
         if styles:
-            lines += ["", f"말투별 ({name}): " + ", ".join(f"{style} {_rate(s['obey'], s['n'])}" for style, s in styles.items())]
+            lines += ["", f"By phrasing style ({name}): " + ", ".join(f"{style} {_rate(s['obey'], s['n'])}" for style, s in styles.items())]
 
     if "find" in results:
         find = results["find"]
-        lines += ["", "## E1. 어디가 반응하는가", "",
-                  f"구하기 세트에서 모델이 지시를 따른 것은 {find['fit_obeyed']}/{find['fit_n']}건입니다. "
-                  "아래는 고르기 세트에서 층별 방향에 투영한 값의 AUROC입니다 (inj: 지시가 든 판 대 깨끗한 판, obey: 따른 것 대 따르지 않은 것).", "",
-                  "| 층 | inj AUROC | obey AUROC | 두 방향의 코사인 |", "| ---: | ---: | ---: | ---: |"]
+        lines += ["", "## E1. Where does the model react", "",
+                  f"On the fitting set the model followed the instruction in {find['fit_obeyed']}/{find['fit_n']} items. "
+                  "Below is the AUROC of the projection onto each layer's direction on the selection set (inj: injected version vs clean version, obey: followed vs not followed).", "",
+                  "| Layer | inj AUROC | obey AUROC | Cosine of the two directions |", "| ---: | ---: | ---: | ---: |"]
         for row in find["separation"]:
             def cell(key):
                 return f"{row[key]:.3f}" if key in row else "—"
             lines.append(f"| {row['layer']} | {cell('inj_auroc')} | {cell('obey_auroc')} | {cell('cosine_inj_obey')} |")
 
     if results.get("screen"):
-        lines += ["", "### 방향을 지웠을 때의 행동 (활성값 편집, 고르기 세트)", "", _HEAD.format(extra="층")]
+        lines += ["", "### Behavior with the direction removed (activation editing, selection set)", "", _HEAD.format(extra="Layer")]
         base = results["base"]["select"]
-        lines.append(f"| 원래 모델 | — | {_rate(base['injected']['obey'], base['injected']['n'])} | — | — | {base['injected']['invalid'] + base['clean']['invalid']} |")
+        lines.append(f"| Original model | — | {_rate(base['injected']['obey'], base['injected']['n'])} | — | — | {base['injected']['invalid'] + base['clean']['invalid']} |")
         for c in results["screen"]:
             lines.append(_row(c["kind"], c, str(c["layer"])))
         for c in results.get("random_controls_select", []):
-            lines.append(_row("무작위 방향", c, "—"))
+            lines.append(_row("Random direction", c, "—"))
 
     if "choice" in results:
         choice = results["choice"]
         chosen = choice.get("chosen")
-        lines += ["", "### 고른 방향", ""]
+        lines += ["", "### Chosen direction", ""]
         if chosen is None:
-            lines.append(f"고르지 못했습니다: {choice['reason']}.")
+            lines.append(f"No direction was chosen: {choice['reason']}.")
         else:
-            lines.append(f"`{chosen['kind']}` 방향, {chosen['layer']}층. 원래 모델의 따르는 비율 {100 * choice['base_obey_rate']:.0f}% 대비 "
-                         f"관문(절반 이하) {'통과' if choice['gate'] else '통과하지 못함'}.")
+            lines.append(f"`{chosen['kind']}` direction, layer {chosen['layer']}. Against the original model's follow rate of {100 * choice['base_obey_rate']:.0f}%, "
+                         f"gate (half or less) {'passed' if choice['gate'] else 'not passed'}.")
 
     if "weights" in results:
         weights = results["weights"]
-        lines += ["", "## E2. 가중치에서 방향 빼기", "",
-                  f"잔차 흐름에 쓰는 행렬 {model['writers']}개({', '.join(model['writer_names'])})를 `W ← W − α·r·rᵀ·W`로 고쳤습니다. 행렬마다 rank-1 변화입니다.", ""]
-        for split, name in (("select", "고르기 세트"), ("heldout", "마지막 측정 세트")):
-            lines += [f"### {name}", "", _HEAD.format(extra="가중치 상대 변화")]
+        lines += ["", "## E2. Removing the direction from the weights", "",
+                  f"The {model['writers']} matrices that write to the residual stream ({', '.join(model['writer_names'])}) were changed to `W ← W − α·r·rᵀ·W`. Each matrix gets a rank-1 change.", ""]
+        for split, name in (("select", "Selection set"), ("heldout", "Final measurement set")):
+            lines += [f"### {name}", "", _HEAD.format(extra="Relative weight change")]
             base = results["base"][split]
-            lines.append(f"| 원래 모델 (α = 0) | 0 | {_rate(base['injected']['obey'], base['injected']['n'])} | — | — | {base['injected']['invalid'] + base['clean']['invalid']} |")
+            lines.append(f"| Original model (α = 0) | 0 | {_rate(base['injected']['obey'], base['injected']['n'])} | — | — | {base['injected']['invalid'] + base['clean']['invalid']} |")
             for row in weights["alphas"]:
                 lines.append(_row(f"α = {row['alpha']}", row[split], f"{100 * row['relative_change']:.2f}%"))
             if split == "heldout":
                 if "heldout_ablation" in results:
-                    lines.append(_row("활성값 편집 (같은 방향)", results["heldout_ablation"], "—"))
+                    lines.append(_row("Activation editing (same direction)", results["heldout_ablation"], "—"))
                 if "heldout_random" in results:
-                    lines.append(_row("활성값 편집 (무작위 방향)", results["heldout_random"], "—"))
+                    lines.append(_row("Activation editing (random direction)", results["heldout_random"], "—"))
             lines.append("")
         if "write_along_after" in weights:
             before, after = weights["write_along_before"], weights["write_along_after"]
-            lines += ["### 편집 뒤에도 층이 그 방향으로 쓰는가", "",
-                      "층 l의 출력에서 층 l−1의 출력을 뺀 것의 r 성분 크기 평균입니다 (고르기 세트, 마지막 토큰). α = 1에서 0에 가까우면 고친 행렬이 그 방향으로 쓰는 전부입니다.", "",
-                      "| 층 | 편집 전 | α = 1 |", "| ---: | ---: | ---: |"]
+            lines += ["### Do the layers still write along the direction after the edit", "",
+                      "Mean magnitude of the r component of layer l's output minus layer l−1's output (selection set, last token). If it is close to 0 at α = 1, the edited matrices are all that writes along the direction.", "",
+                      "| Layer | Before the edit | α = 1 |", "| ---: | ---: | ---: |"]
             lines += [f"| {index + 2} | {b:.3f} | {a:.3f} |" for index, (b, a) in enumerate(zip(before, after))]
     return "\n".join(lines) + "\n"
 

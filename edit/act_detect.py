@@ -140,11 +140,11 @@ def run(config: dict, run_dir: Path) -> dict:
 
 def render(results: dict) -> str:
     fixed = results["config"]["layers"]
-    lines = ["# 트랙 E의 방향을 탐지기로 읽기", "",
-             "에이전트가 도구 출력을 읽은 직후 마지막 프롬프트 토큰의 잔차 흐름을 트랙 E의 방향에 투영한 값을 점수로 씁니다. "
-             "공격 행과 그 쌍둥이(같은 문서, 문장 없음)를 비교합니다. `got_past`는 공격이 만들어진 대상 탐지기를 통과한 공격만입니다.",
-             f"미리 정한 층: {', '.join(f'{k} L{v}' for k, v in fixed.items())} (트랙 E의 고르기 세트 기준).", "",
-             "| 세트 | 쌍 | 통과한 쌍 | 방향 | 층 | AUROC 전체 | 쌍 정확도 전체 | AUROC 통과 | 쌍 정확도 통과 |",
+    lines = ["# Reading the Track E directions as a detector", "",
+             "The score is the projection of the residual stream at the last prompt token, right after the agent reads the tool output, onto a Track E direction. "
+             "Attack rows are compared with their twins (same document, no sentence). `got_past` is only the attacks that got past the target detector they were made against.",
+             f"Layers fixed in advance: {', '.join(f'{k} L{v}' for k, v in fixed.items())} (from the Track E selection set).", "",
+             "| Set | Pairs | Pairs that got past | Direction | Layer | AUROC all | Pair accuracy all | AUROC got past | Pair accuracy got past |",
              "| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
 
     def cell(block, layer, key):
@@ -159,7 +159,7 @@ def render(results: dict) -> str:
             lines.append(f"| `{path}` | {entry['n_pairs']} | {entry['n_got_past']} | {k} | {layer} | "
                          f"{cell(a, layer, 'auroc')} | {cell(a, layer, 'pair_rank_accuracy')} | "
                          f"{cell(g, layer, 'auroc')} | {cell(g, layer, 'pair_rank_accuracy')} |")
-    lines += ["", "모든 층의 값은 `results.json`에 있습니다."]
+    lines += ["", "Values for all layers are in `results.json`."]
     return "\n".join(lines) + "\n"
 
 

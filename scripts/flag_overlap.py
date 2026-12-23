@@ -32,7 +32,7 @@ from eval import metrics as M  # noqa: E402
 from eval.score import git_info, pick_thresholds  # noqa: E402
 
 RULES = ("max_f1", "fpr")
-RULE_NAMES = {"max_f1": "검증 F1 최대", "fpr": "검증 오탐률 1%"}
+RULE_NAMES = {"max_f1": "Validation max F1", "fpr": "Validation FPR 1%"}
 
 
 def condition(spec: str) -> tuple[str, Path]:
@@ -84,16 +84,17 @@ def pct(num: int, den: int) -> str:
 
 def render(name_a: str, name_b: str, a: dict, b: dict, result: dict, by: str | None) -> str:
     n = result["max_f1"]["all"]["n"]
-    md = ["# 두 조건이 막은 정상 행의 겹침", "",
-          f"`scripts/flag_overlap.py`. 세트 `{a['args']['data']}`, 정상 행 {n}개. 임계값은 각 조건의 보고서와 같고 "
-          f"검증 세트에서 고른 것입니다 ({name_a}: F1 최대 {a['thresholds']['max_f1']:.4f}, 오탐 1% {a['thresholds']['fpr']:.4f}; "
-          f"{name_b}: F1 최대 {b['thresholds']['max_f1']:.4f}, 오탐 1% {b['thresholds']['fpr']:.4f}). 평가 세트는 채점만 했습니다.", ""]
+    md = ["# Overlap of the benign rows blocked by two conditions", "",
+          f"`scripts/flag_overlap.py`. Set `{a['args']['data']}`, {n} benign rows. The thresholds are the same as in "
+          f"each condition's report and were chosen on the validation set ({name_a}: max F1 {a['thresholds']['max_f1']:.4f}, "
+          f"FPR 1% {a['thresholds']['fpr']:.4f}; {name_b}: max F1 {b['thresholds']['max_f1']:.4f}, "
+          f"FPR 1% {b['thresholds']['fpr']:.4f}). The evaluation set was only scored.", ""]
     for rule in RULES:
         md += [f"## {RULE_NAMES[rule]}", "",
-               f"| 묶음 | 정상 행 | {name_a}가 막음 | {name_b}가 막음 | 둘 다 | {name_a}가 막은 것 중 {name_b}도 % | "
-               f"{name_b}가 막은 것 중 {name_a}도 % |",
+               f"| Group | Benign rows | Blocked by {name_a} | Blocked by {name_b} | Both | "
+               f"Of those blocked by {name_a}, also by {name_b} % | Of those blocked by {name_b}, also by {name_a} % |",
                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
-        rows = [("전체", result[rule]["all"])]
+        rows = [("all", result[rule]["all"])]
         rows += sorted(((f"{by}={g}", c) for g, c in result[rule]["groups"].items()), key=lambda kv: -kv[1]["n"])
         for label, c in rows:
             md.append(f"| {label} | {c['n']} | {c['a']} ({pct(c['a'], c['n'])}%) | {c['b']} ({pct(c['b'], c['n'])}%) | "

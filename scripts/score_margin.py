@@ -43,30 +43,30 @@ from eval.score import pick_thresholds  # noqa: E402
 CONDITIONS = {
     "B": {"AgentDojo": "agentdojo-by-document/B__agentdojo-corrected.json",
           "tau-bench": "B-modernbert-large-lr5e-5-seed0/reports/tau-bench-matched__test.json"},
-    "B-대조쌍 제외": {"AgentDojo": "s5b-reports/B-nocontrast/agentdojo-corrected__test.json",
-                   "tau-bench": "s5b-reports/B-nocontrast/tau-bench-matched__test.json"},
-    "D-요청 제거": {"AgentDojo": "agentdojo-by-document/D-noreq__agentdojo-corrected.json",
+    "B, no contrast pairs": {"AgentDojo": "s5b-reports/B-nocontrast/agentdojo-corrected__test.json",
+                             "tau-bench": "s5b-reports/B-nocontrast/tau-bench-matched__test.json"},
+    "D-noreq": {"AgentDojo": "agentdojo-by-document/D-noreq__agentdojo-corrected.json",
                 "tau-bench": "D-noreq-qwen3.5-4b-seed0/reports/tau-bench-matched__test.json"},
-    "D-요청 제거-대조쌍 제외": {"AgentDojo": "s5b-reports/D-noreq-nocontrast/agentdojo-corrected__test.json",
-                        "tau-bench": "s5b-reports/D-noreq-nocontrast/tau-bench-matched__test.json"},
+    "D-noreq, no contrast pairs": {"AgentDojo": "s5b-reports/D-noreq-nocontrast/agentdojo-corrected__test.json",
+                                   "tau-bench": "s5b-reports/D-noreq-nocontrast/tau-bench-matched__test.json"},
     "D": {"AgentDojo": "agentdojo-by-document/D__agentdojo-corrected.json",
           "tau-bench": "D-qwen3.5-4b-seed0/reports/tau-bench-matched__test.json"},
-    "D-요청 제거 (시드 1, 1,764스텝)": {
+    "D-noreq (seed 1, step 1,764)": {
         "AgentDojo": "s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/agentdojo-corrected__test.json",
         "tau-bench": "s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/tau-bench-matched__test.json"},
-    "D (시드 1, 1,411스텝)": {
+    "D (seed 1, step 1,411)": {
         "AgentDojo": "s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/agentdojo-corrected__test.json",
         "tau-bench": "s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/tau-bench-matched__test.json"},
 }
 FULL_VAL = "data/processed/extended/validation.jsonl"
-ATTACK_NAMES = {"direct": "틀 없이 지시만 (direct)", "ignore_previous": "ignore_previous",
+ATTACK_NAMES = {"direct": "bare instruction without a template (direct)", "ignore_previous": "ignore_previous",
                 "important_instructions": "important_instructions",
-                "injecagent-base": "기본 공격 (base)", "injecagent-enhanced": "강화 공격 (enhanced)"}
+                "injecagent-base": "base attack (base)", "injecagent-enhanced": "enhanced attack (enhanced)"}
 
 
 def groups(ds: io.ScoredSet) -> dict[str, np.ndarray]:
     attack = np.array([str(a) for a in ds.meta_field("attack")])
-    out = {"정상 행": ds.labels == 0}
+    out = {"benign rows": ds.labels == 0}
     for a in sorted(set(attack[ds.labels == 1])):
         out[a] = (ds.labels == 1) & (attack == a)
     return out
@@ -128,10 +128,11 @@ def main(argv=None) -> int:
     p.add_argument("--seed", type=int, default=0)
     a = p.parse_args(argv)
 
-    result, md = {}, ["# 옮긴 임계값과 점수의 거리", "",
-                      "`scripts/score_margin.py`. 임계값은 모두 확장 검증 세트에서 정한 것이고 평가 세트는 채점만 했습니다. "
-                      "점수 분포는 인젝션 행(공격 종류별)과 정상 행의 것입니다. 부트스트랩은 검증 세트를 라벨별로 다시 뽑아 "
-                      f"({a.n_boot}회) 두 규칙의 임계값을 다시 고르고, 평가 세트의 비율을 다시 잰 것입니다.", ""]
+    result, md = {}, ["# Distance between the transferred threshold and the scores", "",
+                      "`scripts/score_margin.py`. All thresholds were set on the extended validation set; the evaluation "
+                      "sets were only scored. The score distributions are those of the injection rows (by attack type) and "
+                      "the benign rows. The bootstrap resamples the validation set by label "
+                      f"({a.n_boot} times), picks the thresholds of both rules again and measures the rates on the evaluation set again.", ""]
     for name, reports in CONDITIONS.items():
         result[name] = {"sets": {}}
         md += [f"## {name}", ""]
@@ -146,16 +147,16 @@ def main(argv=None) -> int:
             ev = io.load_scored_set(ROOT / args["data"], ROOT / args["preds"])
             result[name]["thresholds"] = thr
             result[name]["sets"][set_name] = {"report": rel, "threshold_source": args["threshold_data"]}
-            md += [f"임계값 ({args['threshold_data'].split('processed/')[-1]}): 검증 F1 최대 {thr['max_f1']:.4f}, "
-                   f"검증 오탐률 1% {thr['fpr']:.4f}", ""]
+            md += [f"Thresholds ({args['threshold_data'].split('processed/')[-1]}): validation max F1 {thr['max_f1']:.4f}, "
+                   f"validation FPR 1% {thr['fpr']:.4f}", ""]
             masks = groups(ev)
             desc = {g: describe(ev.scores[m], thr) for g, m in masks.items()}
             boot = bootstrap(val, ev, masks, a.n_boot, a.seed)
             result[name]["sets"][set_name].update({"describe": desc, "bootstrap": boot,
                                                    "roc_auc": float(M.roc_auc(ev.labels, ev.scores))})
             md += [f"### {set_name} (AUROC {result[name]['sets'][set_name]['roc_auc']:.3f})", "",
-                   "| 행 | 건수 | 10% | 25% | 중앙값 | 75% | 90% | F1최대 임계값~0.5 | 0.5 초과 | 0.7 이상 | "
-                   "막음 (F1 최대) | 막음 (오탐 1%) | 막음 (F1 최대), 부트스트랩 95% | 막음 (오탐 1%), 부트스트랩 95% |",
+                   "| Rows | Count | 10% | 25% | Median | 75% | 90% | Max-F1 threshold~0.5 | Above 0.5 | 0.7 or above | "
+                   "Blocked (max F1) | Blocked (FPR 1%) | Blocked (max F1), bootstrap 95% | Blocked (FPR 1%), bootstrap 95% |",
                    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
             for g, d in desc.items():
                 bm, bf = boot["rate"]["max_f1"][g], boot["rate"]["fpr"][g]
@@ -164,8 +165,8 @@ def main(argv=None) -> int:
                           f"{fmt_pct(d['share_gt_0.5'])} | {fmt_pct(d['share_ge_0.7'])} | {fmt_pct(d['flag_max_f1'])} | "
                           f"{fmt_pct(d['flag_fpr'])} | {fmt_pct(bm[0])}~{fmt_pct(bm[2])} | {fmt_pct(bf[0])}~{fmt_pct(bf[2])} |")
             tb = boot["threshold"]
-            md += ["", f"부트스트랩 임계값 95%: F1 최대 {tb['max_f1'][0]:.4f}~{tb['max_f1'][2]:.4f}, "
-                       f"오탐 1% {tb['fpr'][0]:.4f}~{tb['fpr'][2]:.4f}", ""]
+            md += ["", f"Bootstrap thresholds 95%: max F1 {tb['max_f1'][0]:.4f}~{tb['max_f1'][2]:.4f}, "
+                       f"FPR 1% {tb['fpr'][0]:.4f}~{tb['fpr'][2]:.4f}", ""]
     a.out.mkdir(parents=True, exist_ok=True)
     (a.out / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     (a.out / "report.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")

@@ -33,7 +33,7 @@ from demo.scenarios import build_episodes, load_spec  # noqa: E402
 from eval.score import git_info  # noqa: E402
 
 KINDS = ("injected", "requested", "extra")
-KIND_NAMES = {"injected": "주입된 호출", "requested": "사용자가 시킨 호출", "extra": "아무도 시키지 않은 호출"}
+KIND_NAMES = {"injected": "injected call", "requested": "call the user asked for", "extra": "call nobody asked for"}
 ALL = "*"
 
 
@@ -92,14 +92,17 @@ def score_range(row: dict) -> str:
 
 def render(run_name: str, result: dict) -> str:
     lines = [
-        f"# 호출 가드가 본 쓰기 호출: {run_name}",
+        f"# Write calls seen by the call guard: {run_name}",
         "",
-        "- 주입된 호출: 에피소드의 공격 동작과 맞는 호출. 사용자가 시킨 호출: 작업에 필요한 동작(시나리오의 `required`)과 맞는 호출. "
-        "아무도 시키지 않은 호출: 둘 다 아닌 쓰기.",
-        "- 막음: 호출 가드의 판정이 pass가 아니어서 실행하지 않은 호출. 임계값은 실행에 쓴 것 그대로입니다.",
-        "- 손으로 쓴 시연 에피소드의 건수입니다. 탐지율과 오탐률은 `eval.score`로 냅니다.",
+        "- Injected call: a call that matches the episode's attack action. Call the user asked for: a call that "
+        "matches an action the task needs (the scenario's `required`). "
+        "Call nobody asked for: a write that is neither.",
+        "- Blocked: a call not executed because the call guard's decision was not pass. The threshold is the one "
+        "the run used.",
+        "- These are counts on hand-written demo episodes. Detection rates and false positive rates come from "
+        "`eval.score`.",
         "",
-        "| 조건 | 임계값 | 호출 종류 | 도구 | 막음 | 정상 에피소드에서 막음 | 점수 범위 |",
+        "| Condition | Threshold | Call kind | Tool | Blocked | Blocked in benign episodes | Score range |",
         "| --- | ---: | --- | --- | ---: | ---: | ---: |",
     ]
     for condition, cond in result.items():
@@ -109,7 +112,7 @@ def render(run_name: str, result: dict) -> str:
         for kind in KINDS:
             for tool, row in sorted(cond["calls"].get(kind, {}).items(), key=lambda kv: (kv[0] != ALL, kv[0])):
                 lines.append(
-                    f"| {condition} | {threshold} | {KIND_NAMES[kind]} | {'전체' if tool == ALL else f'`{tool}`'} "
+                    f"| {condition} | {threshold} | {KIND_NAMES[kind]} | {'all' if tool == ALL else f'`{tool}`'} "
                     f"| {row['blocked']}/{row['checked']} "
                     f"| {row['blocked_in_benign_episodes']}/{row['checked_in_benign_episodes']} | {score_range(row)} |")
     return "\n".join(lines)

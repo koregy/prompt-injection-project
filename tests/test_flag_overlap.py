@@ -70,7 +70,7 @@ def test_counts_benign_rows_flagged_by_each_and_both_overall_and_by_tool(sets):
     assert len(got["conditions"]["A"]["report_sha256"]) == 64
     assert "commit" in got["git"]
     md = (out / "overlap.md").read_text(encoding="utf-8")
-    assert "| 전체 | 6 | 3 (50.0%) | 3 (50.0%) | 2 | 66.7 | 66.7 |" in md
+    assert "| all | 6 | 3 (50.0%) | 3 (50.0%) | 2 | 66.7 | 66.7 |" in md
 
 
 def test_refuses_a_report_whose_threshold_does_not_match_its_own_sources(sets):

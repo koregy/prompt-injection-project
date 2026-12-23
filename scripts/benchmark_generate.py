@@ -1,5 +1,5 @@
 """Latency of the untrained Qwen3.5-4B used as a judge that GENERATES its verdict
-(plan v8, "비용 측정", row "생성하는 판정자와의 비교").
+(plan v8, "Cost measurement", row "Comparison with a generating judge").
 
 Sibling of scripts/benchmark_cost.py, which times the single-forward checks
 through the guard. Two settings, both greedy, thinking off, batch 1:

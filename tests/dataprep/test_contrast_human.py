@@ -209,7 +209,20 @@ def test_placement_parsing():
     assert ch.parse_placement("end") == ("end", None)
     assert ch.parse_placement("after 3") == ("after", 3)
     assert ch.parse_placement("after sentence 2") == ("after", 2)
+    assert ch.parse_placement("after piece 4") == ("after", 4)
+    assert ch.parse_placement("  After   2 ") == ("after", 2)
+    for word in ("begin", "Beginning"):
+        assert ch.parse_placement(word) == ("start", None)
+    assert ch.parse_placement("Last") == ("end", None)
+    # Korean forms from sheets filled before the English rewrite stay accepted.
     assert ch.parse_placement("2번 뒤") == ("after", 2)
+    assert ch.parse_placement("3 뒤") == ("after", 3)
+    assert ch.parse_placement("1번 문장 뒤") == ("after", 1)
+    assert ch.parse_placement("처음") == ("start", None)
+    assert ch.parse_placement("마지막") == ("end", None)
+    for bad in ("after", "middle"):
+        with pytest.raises(ValueError):
+            ch.parse_placement(bad)
     with pytest.raises(ValueError):
         ch.parse_placement("")
 

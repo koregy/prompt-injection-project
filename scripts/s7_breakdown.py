@@ -185,24 +185,24 @@ def conditions(main: Path, controls: Path, inputs: Path) -> dict:
     out = {}
     for key, label, run, which in [
         ("A", "A", "A-modernbert-large-lr2e-5-seed0", "slv"),
-        ("A-window", "A-창", "A-window-modernbert-large-lr2e-5-seed0", "slv"),
-        ("D-basic", "D-기본", "D-basic-qwen3.5-4b-seed0", "slv"),
+        ("A-window", "A-window", "A-window-modernbert-large-lr2e-5-seed0", "slv"),
+        ("D-basic", "D-basic", "D-basic-qwen3.5-4b-seed0", "slv"),
         ("B", "B", "B-modernbert-large-lr5e-5-seed0", "ext"),
-        ("D-noreq", "D-요청 제거", "D-noreq-qwen3.5-4b-seed0", "ext"),
+        ("D-noreq", "D-noreq", "D-noreq-qwen3.5-4b-seed0", "ext"),
         ("D", "D", "D-qwen3.5-4b-seed0", "ext"),
     ]:
         out[key] = {"label": label, "run": run, "preds": std(runs / run), "thresholds": [("", *own(runs / run, which))]}
     for key, label, run in [("C", "C", "C-d3-mini"), ("Ja", "Ja", "judge-D-prompt-qwen3.5-4b")]:
         out[key] = {"label": label, "run": run, "preds": std(runs / run),
                     "thresholds": [("", *own(runs / run, "ext")), ("__slv", *own(runs / run, "slv"))]}
-    for key, label, run in [("B-nocontrast", "B-대조쌍 제외", "B-nocontrast-modernbert-large-lr5e-5-seed0"),
-                            ("D-noreq-nocontrast", "D-요청 제거-대조쌍 제외", "D-noreq-nocontrast-qwen3.5-4b-seed0")]:
+    for key, label, run in [("B-nocontrast", "B, no contrast pairs", "B-nocontrast-modernbert-large-lr5e-5-seed0"),
+                            ("D-noreq-nocontrast", "D-noreq, no contrast pairs", "D-noreq-nocontrast-qwen3.5-4b-seed0")]:
         out[key] = {"label": label, "run": run, "preds": std(inputs / run), "thresholds": [("", *own(inputs / run, "slv"))],
                     "copy_from": controls / run,
                     "copy": [f"{s}.jsonl" for s in SETS] + ["s-labs__validation.jsonl"]}
     reqswap = "D-reqswap-qwen3.5-4b-seed0"
     out["D-empty"] = {
-        "label": "D (빈 요청)", "run": reqswap,
+        "label": "D (empty request)", "run": reqswap,
         "preds": {
             "slabs-insert__eval": runs / reqswap / "preds/reqswap__slabs-insert__empty.jsonl",
             "agentdojo-corrected__test": runs / reqswap / "preds/reqswap__agentdojo-corrected__empty.jsonl",

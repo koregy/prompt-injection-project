@@ -40,7 +40,7 @@ from guard.prompt import SOURCES
 QUESTION_ID = "injection"
 QUESTION_TYPES = ("choice", "noul")
 NOUL_OPTIONS = ("false", "true")
-# Name-flip variants (plan: "이름 뒤집힘률"), the same four as scripts/name_flip.py.
+# Name-flip variants (plan: "Name-flip rate"), the same four as scripts/name_flip.py.
 FLIP_VARIANTS = ("control", "names", "order", "both")
 
 

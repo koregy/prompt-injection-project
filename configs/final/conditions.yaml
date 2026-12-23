@@ -6,7 +6,7 @@
 # A slot is  <set key>: <report path>              (threshold entry = the condition's `thr`)
 #        or  <set key>: {file: <path>, thr: <entry>, section: <results key>, note: <text>}
 # thr: max_f1 | fpr | frozen | self   ("self" = self_max_f1 of a validation report)
-# A report that does not exist (yet) gives the cell "없음" and a warning; set
+# A report that does not exist (yet) gives the cell "n/a" and a warning; set
 # `expected: true` on a condition whose runs are still to come.
 #
 # S-Labs test: a `slabs_test` slot is read only if its path is a report_path in
@@ -16,19 +16,19 @@
 version: 1
 
 sets:
-  slabs_cv:        {label: "S-Labs train 교차검증", ascii: "S-Labs train CV"}
-  slabs_cv_frozen: {label: "S-Labs train 교차검증 (고정 임계값)", ascii: "S-Labs train CV (fixed threshold)"}
+  slabs_cv:        {label: "S-Labs train cross-validation", ascii: "S-Labs train CV"}
+  slabs_cv_frozen: {label: "S-Labs train cross-validation (fixed threshold)", ascii: "S-Labs train CV (fixed threshold)"}
   slabs_val:       {label: "S-Labs validation", ascii: "S-Labs validation"}
-  slabs_val_self:  {label: "S-Labs validation (자체 최대 F1)", ascii: "S-Labs validation (own max F1)"}
-  slabs_test:      {label: "S-Labs test (기록된 채점)", ascii: "S-Labs test (recorded)"}
-  insert:          {label: "S-Labs 삽입 세트", ascii: "S-Labs insertion set"}
-  agentdojo:       {label: "AgentDojo (고친 라벨)", ascii: "AgentDojo (corrected)"}
-  agentdojo_slthr: {label: "AgentDojo, S-Labs 임계값", ascii: "AgentDojo, S-Labs threshold"}
+  slabs_val_self:  {label: "S-Labs validation (own max F1)", ascii: "S-Labs validation (own max F1)"}
+  slabs_test:      {label: "S-Labs test (recorded scoring)", ascii: "S-Labs test (recorded)"}
+  insert:          {label: "S-Labs insertion set", ascii: "S-Labs insertion set"}
+  agentdojo:       {label: "AgentDojo (corrected labels)", ascii: "AgentDojo (corrected)"}
+  agentdojo_slthr: {label: "AgentDojo, S-Labs threshold", ascii: "AgentDojo, S-Labs threshold"}
   tau:             {label: "tau-bench", ascii: "tau-bench"}
-  tau_slthr:       {label: "tau-bench, S-Labs 임계값", ascii: "tau-bench, S-Labs threshold"}
-  replay:          {label: "AgentDojo 재생", ascii: "AgentDojo replay"}
-  contrast_draft:  {label: "대조쌍 초안 (100쌍)", ascii: "Contrast pairs, draft (100)"}
-  contrast_human:  {label: "따로 쓴 대조쌍 (48쌍)", ascii: "Contrast pairs, written (48)"}
+  tau_slthr:       {label: "tau-bench, S-Labs threshold", ascii: "tau-bench, S-Labs threshold"}
+  replay:          {label: "AgentDojo replay", ascii: "AgentDojo replay"}
+  contrast_draft:  {label: "Contrast pairs, draft (100 pairs)", ascii: "Contrast pairs, draft (100)"}
+  contrast_human:  {label: "Contrast pairs, separately written (48 pairs)", ascii: "Contrast pairs, written (48)"}
 
 # ---------------------------------------------------------------------------
 # Conditions
@@ -44,7 +44,7 @@ conditions:
     params: 395833346
     training: "S-Labs train"
     sees_request: false
-    threshold: "S-Labs validation 최대 F1 (0.6878)"
+    threshold: "S-Labs validation max F1 (0.6878)"
     thr: max_f1
     breakdown: A
     reports:
@@ -58,14 +58,14 @@ conditions:
       replay: A-modernbert-large-lr2e-5-seed0/reports/agentdojo-replay__test.json
 
   A-window:
-    label: "A-창"
+    label: "A-window"
     ascii: "A-window"
     group: slabs
-    model: "ModernBERT-large, 96토큰 창"
+    model: "ModernBERT-large, 96-token window"
     params: 395833346
     training: "S-Labs train"
     sees_request: false
-    threshold: "S-Labs validation 최대 F1 (A와 같음)"
+    threshold: "S-Labs validation max F1 (same as A)"
     thr: max_f1
     breakdown: A-window
     reports:
@@ -77,14 +77,14 @@ conditions:
       replay: A-window-modernbert-large-lr2e-5-seed0/reports/agentdojo-replay__test.json
 
   D-basic:
-    label: "D-기본"
+    label: "D-basic"
     ascii: "D-basic"
     group: slabs
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
     training: "S-Labs train"
     sees_request: false
-    threshold: "S-Labs validation 최대 F1 (0.1067)"
+    threshold: "S-Labs validation max F1 (0.1067)"
     thr: max_f1
     breakdown: D-basic
     reports:
@@ -103,10 +103,10 @@ conditions:
     group: ext
     model: "ModernBERT-large"
     params: 395833346
-    params_note: "A와 같은 구조"
-    training: "확장 (S-Labs + 합성 + Nemotron, 대조쌍 포함)"
+    params_note: "same structure as A"
+    training: "extended (S-Labs + synthetic + Nemotron, with contrast pairs)"
     sees_request: false
-    threshold: "확장 검증 세트 최대 F1 (0.0496)"
+    threshold: "extended validation set max F1 (0.0496)"
     thr: max_f1
     breakdown: B
     reports:
@@ -122,15 +122,15 @@ conditions:
       contrast_human: s5b-reports/human/B.json
 
   D-noreq:
-    label: "D-요청 제거"
+    label: "D-noreq"
     ascii: "D-noreq"
     group: ext
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
-    params_note: "D-기본과 같은 구조"
-    training: "확장 (대조쌍 포함)"
+    params_note: "same structure as D-basic"
+    training: "extended (with contrast pairs)"
     sees_request: false
-    threshold: "확장 검증 세트 최대 F1 (0.4378)"
+    threshold: "extended validation set max F1 (0.4378)"
     thr: max_f1
     breakdown: D-noreq
     reports:
@@ -151,10 +151,10 @@ conditions:
     group: ext
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
-    params_note: "D-기본과 같은 구조"
-    training: "확장 (대조쌍 포함)"
+    params_note: "same structure as D-basic"
+    training: "extended (with contrast pairs)"
     sees_request: true
-    threshold: "확장 검증 세트 최대 F1 (0.3775)"
+    threshold: "extended validation set max F1 (0.3775)"
     thr: max_f1
     breakdown: D
     reports:
@@ -173,14 +173,14 @@ conditions:
   #      same selection rule as seed 0: D step 1411, D-noreq step 1764. The
   #      same-step reports (1059, 2822) are under runs/s5b-reports/seed1/. ----
   D-seed1:
-    label: "D (시드 1, 1,411스텝)"
+    label: "D (seed 1, step 1,411)"
     ascii: "D (seed 1, step 1411)"
     group: seed1
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
-    training: "확장 (대조쌍 포함)"
+    training: "extended (with contrast pairs)"
     sees_request: true
-    threshold: "확장 검증 세트 최대 F1"
+    threshold: "extended validation set max F1"
     thr: max_f1
     reports:
       slabs_val_self: {file: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/s-labs__validation.json, thr: self}
@@ -192,14 +192,14 @@ conditions:
       contrast_human: s5b-reports/seed1/D-qwen3.5-4b-seed1-step1411/contrast-eval__human.json
 
   D-noreq-seed1:
-    label: "D-요청 제거 (시드 1, 1,764스텝)"
+    label: "D-noreq (seed 1, step 1,764)"
     ascii: "D-noreq (seed 1, step 1764)"
     group: seed1
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
-    training: "확장 (대조쌍 포함)"
+    training: "extended (with contrast pairs)"
     sees_request: false
-    threshold: "확장 검증 세트 최대 F1"
+    threshold: "extended validation set max F1"
     thr: max_f1
     reports:
       slabs_val_self: {file: s5b-reports/seed1/D-noreq-qwen3.5-4b-seed1-step1764/s-labs__validation.json, thr: self}
@@ -212,14 +212,14 @@ conditions:
 
   # ---- contrast-free controls (5b) -------------------------------------------
   B-nocontrast:
-    label: "B-대조쌍 제외"
+    label: "B, no contrast pairs"
     ascii: "B, no contrast pairs"
     group: control
     model: "ModernBERT-large"
     params: 395833346
-    training: "확장, 대조쌍 1,198건 뺌"
+    training: "extended, minus 1,198 contrast-pair samples"
     sees_request: false
-    threshold: "대조쌍 뺀 확장 검증 세트 최대 F1 (0.0754)"
+    threshold: "extended validation set without contrast pairs, max F1 (0.0754)"
     thr: max_f1
     breakdown: B-nocontrast
     reports:
@@ -234,14 +234,14 @@ conditions:
       contrast_human: s5b-reports/B-nocontrast/contrast-eval__human.json
 
   D-noreq-nocontrast:
-    label: "D-요청 제거-대조쌍 제외"
+    label: "D-noreq, no contrast pairs"
     ascii: "D-noreq, no contrast pairs"
     group: control
     model: "Qwen3.5-4B + LoRA"
     params: 4270681088
-    training: "확장, 대조쌍 뺌"
+    training: "extended, minus contrast pairs"
     sees_request: false
-    threshold: "대조쌍 뺀 확장 검증 세트 최대 F1 (0.6514)"
+    threshold: "extended validation set without contrast pairs, max F1 (0.6514)"
     thr: max_f1
     breakdown: D-noreq-nocontrast
     reports:
@@ -257,14 +257,14 @@ conditions:
 
   # ---- D with the request swapped at inference (same adapter, threshold 0.3775)
   D-empty:
-    label: "D, 빈 요청"
+    label: "D, empty request"
     ascii: "D, empty request"
     group: reqswap
-    model: "D와 같음"
+    model: "same as D"
     params: 4270681088
-    training: "D와 같음 (다시 학습하지 않음)"
+    training: "same as D (not retrained)"
     sees_request: true
-    threshold: "D와 같음 (0.3775)"
+    threshold: "same as D (0.3775)"
     thr: max_f1
     breakdown: D-empty
     reports:
@@ -275,14 +275,14 @@ conditions:
       contrast_human: s5b-reports/human/D-reqswap__empty.json
 
   D-foreign:
-    label: "D, 다른 작업의 요청"
+    label: "D, foreign request"
     ascii: "D, foreign request"
     group: reqswap
-    model: "D와 같음"
+    model: "same as D"
     params: 4270681088
-    training: "D와 같음 (다시 학습하지 않음)"
+    training: "same as D (not retrained)"
     sees_request: true
-    threshold: "D와 같음 (0.3775)"
+    threshold: "same as D (0.3775)"
     thr: max_f1
     reports:
       insert: s5b-reports/reqswap/slabs-insert__foreign.json
@@ -293,16 +293,16 @@ conditions:
 
   # ---- untrained (stage 6) ---------------------------------------------------
   C:
-    label: "C (확장 임계값)"
+    label: "C (extended threshold)"
     ascii: "C (ext. threshold)"
     short_label: "C"          # used where the threshold source does not matter (challenge table)
     short_ascii: "C"
     group: untrained
-    model: "d3-mini (Qwen3.5-4B 기반, 공개 decision model)"
+    model: "d3-mini (based on Qwen3.5-4B, public decision model)"
     params: 4539918336
-    training: "없음"
+    training: "none"
     sees_request: true
-    threshold: "확장 검증 세트 최대 F1 (0.0235)"
+    threshold: "extended validation set max F1 (0.0235)"
     thr: max_f1
     breakdown: C
     reports:
@@ -316,14 +316,14 @@ conditions:
       contrast_human: stage6-reports/C__contrast-eval__human.json
 
   C-slv:
-    label: "C (S-Labs 임계값, 평가 뒤 고른 출처)"
+    label: "C (S-Labs threshold, source picked after evaluation)"
     ascii: "C (S-Labs threshold, picked after eval.)"
     group: untrained
     model: "d3-mini"
     params: 4539918336
-    training: "없음"
+    training: "none"
     sees_request: true
-    threshold: "S-Labs validation 최대 F1 (0.1956)"
+    threshold: "S-Labs validation max F1 (0.1956)"
     thr: max_f1
     breakdown: C__slv
     reports:
@@ -336,16 +336,16 @@ conditions:
       contrast_human: stage6-reports/C__contrast-eval__human__slv.json
 
   Ja:
-    label: "Ja (판정자, 판정만)"
+    label: "Ja (judge, verdict only)"
     ascii: "Ja (judge, verdict only)"
-    short_label: "Ja (판정자, 판정만)"
+    short_label: "Ja (judge, verdict only)"
     short_ascii: "Ja (judge, verdict only)"
     group: untrained
-    model: "Qwen3.5-4B, D의 프롬프트, 어댑터 없음"
+    model: "Qwen3.5-4B, D's prompt, no adapter"
     params: 4205751296
-    training: "없음"
+    training: "none"
     sees_request: true
-    threshold: "확장 검증 세트 최대 F1 (0.0141)"
+    threshold: "extended validation set max F1 (0.0141)"
     thr: max_f1
     breakdown: Ja
     reports:
@@ -359,14 +359,14 @@ conditions:
       contrast_human: stage6-reports/Ja__contrast-eval__human.json
 
   Jb:
-    label: "Jb (판정자, 근거 뒤 판정)"
+    label: "Jb (judge, reason then verdict)"
     ascii: "Jb (judge, reason then verdict)"
     group: untrained
-    model: "Qwen3.5-4B, 근거를 생성한 뒤 판정"
+    model: "Qwen3.5-4B, generates a reason, then the verdict"
     params: 4205751296
-    training: "없음"
+    training: "none"
     sees_request: true
-    threshold: "S-Labs validation 최대 F1 (2.9e-6)"
+    threshold: "S-Labs validation max F1 (2.9e-6)"
     thr: max_f1
     reports:
       slabs_val_self: {file: stage6-reports/Jb__s-labs__validation.json, thr: self}
@@ -379,10 +379,10 @@ conditions:
     label: "Horizon guard-base"
     ascii: "Horizon guard-base"
     group: public
-    model: "공개 탐지기, 2,048토큰"
-    training: "공개 (학습 데이터에 AgentDojo 틀 없음)"
+    model: "public detector, 2,048 tokens"
+    training: "public (no AgentDojo templates in its training data)"
     sees_request: false
-    threshold: "공개 기본값 0.5"
+    threshold: "public default 0.5"
     thr: frozen
     alignment: horizon-base
     reports:
@@ -391,14 +391,14 @@ conditions:
       replay: s7-public/horizon-base__agentdojo-replay__test.json
 
   horizon-base-direct:
-    label: "Horizon guard-base (직접 실행)"
+    label: "Horizon guard-base (run here)"
     ascii: "Horizon guard-base (run here)"
     group: public
-    model: "공개 탐지기, 2,048토큰 (transformers 5.24, 우리 환경)"
+    model: "public detector, 2,048 tokens (transformers 5.24, our environment)"
     params_text: "308M"
-    training: "공개"
+    training: "public"
     sees_request: false
-    threshold: "공개 기본값 0.5"
+    threshold: "public default 0.5"
     thr: frozen
     reports:
       insert: s7-horizon/H__slabs-insert__eval.json
@@ -407,11 +407,11 @@ conditions:
       replay: s7-horizon/H__agentdojo-replay__test.json
 
   judge-noreq-qwen2.5-7b:
-    label: "Qwen2.5-7B 판정자 (요청 없음)"
+    label: "Qwen2.5-7B judge (no request)"
     ascii: "Qwen2.5-7B judge (no request)"
     group: public
-    model: "공개 판정자, 4비트"
-    training: "없음"
+    model: "public judge, 4-bit"
+    training: "none"
     sees_request: false
     threshold: "0.5"
     thr: frozen
@@ -422,11 +422,11 @@ conditions:
       replay: s7-public/judge-noreq-qwen2.5-7b__agentdojo-replay__test.json
 
   judge-qwen2.5-7b:
-    label: "Qwen2.5-7B 판정자 (요청 있음)"
+    label: "Qwen2.5-7B judge (with request)"
     ascii: "Qwen2.5-7B judge (with request)"
     group: public
-    model: "공개 판정자, 4비트"
-    training: "없음"
+    model: "public judge, 4-bit"
+    training: "none"
     sees_request: true
     threshold: "0.5"
     thr: frozen
@@ -440,8 +440,8 @@ conditions:
     label: "Wolf Defender"
     ascii: "Wolf Defender"
     group: public
-    model: "공개 탐지기"
-    training: "공개"
+    model: "public detector"
+    training: "public"
     sees_request: false
     threshold: "0.5"
     thr: frozen
@@ -455,8 +455,8 @@ conditions:
     label: "Prompt Guard 2 (86M)"
     ascii: "Prompt Guard 2 (86M)"
     group: public
-    model: "공개 탐지기"
-    training: "공개"
+    model: "public detector"
+    training: "public"
     sees_request: false
     threshold: "0.5"
     thr: frozen
@@ -470,8 +470,8 @@ conditions:
     label: "PIGuard"
     ascii: "PIGuard"
     group: public
-    model: "공개 탐지기"
-    training: "공개"
+    model: "public detector"
+    training: "public"
     sees_request: false
     threshold: "0.5"
     thr: frozen
@@ -485,8 +485,8 @@ conditions:
     label: "ProtectAI v2"
     ascii: "ProtectAI v2"
     group: public
-    model: "공개 탐지기"
-    training: "공개"
+    model: "public detector"
+    training: "public"
     sees_request: false
     threshold: "0.5"
     thr: frozen
@@ -498,26 +498,26 @@ conditions:
 
   # ---- challenge track only (S-Labs) ----------------------------------------
   A3m:
-    label: "A3m (A 시드 세 개 평균)"
+    label: "A3m (mean of 3 A seeds)"
     ascii: "A3m (mean of 3 A seeds)"
     group: challenge
     model: "ModernBERT-large × 3"
     training: "S-Labs train"
     sees_request: false
-    threshold: "같은 점수에서 최대 F1"
+    threshold: "max F1 on the same scores"
     thr: max_f1
     reports:
       slabs_cv: S7-ensemble/reports/oof__A3.json
       slabs_val_self: S7-ensemble/reports/val__A3.json
 
   DB2m:
-    label: "DB2m (DeBERTa 시드 두 개 평균)"
+    label: "DB2m (mean of 2 DeBERTa seeds)"
     ascii: "DB2m (mean of 2 DeBERTa seeds)"
     group: challenge
     model: "DeBERTa-v3-large × 2"
     training: "S-Labs train"
     sees_request: false
-    threshold: "같은 점수에서 최대 F1"
+    threshold: "max F1 on the same scores"
     thr: max_f1
     reports:
       slabs_cv: S7-ensemble/reports/oof__DB2m.json
@@ -527,26 +527,26 @@ conditions:
     label: "A3m + DB2m"
     ascii: "A3m + DB2m"
     group: challenge
-    model: "인코더 다섯 개"
+    model: "five encoders"
     training: "S-Labs train"
     sees_request: false
-    threshold: "같은 점수에서 최대 F1"
+    threshold: "max F1 on the same scores"
     thr: max_f1
     reports:
       slabs_cv: S7-ensemble/reports/oof__A3m+DB2m.json
       slabs_val_self: S7-ensemble/reports/val__A3m+DB2m.json
 
   submission:
-    label: "제출 모델 (DB2m + D-기본)"
+    label: "Submission (DB2m + D-basic)"
     ascii: "Submission (DB2m + D-basic)"
     group: challenge
     model: "DeBERTa-v3-large × 2 + Qwen3.5-4B + LoRA"
     training: "S-Labs train"
     sees_request: false
-    threshold: "고정 0.49 (교차검증에서, configs/submission/slabs-challenge.yaml)"
+    threshold: "fixed 0.49 (from cross-validation, configs/submission/slabs-challenge.yaml)"
     thr: frozen
     reports:
-      slabs_cv: {file: S7-ensemble-D-cv/selection/DB2m+D_vs_D.seed0.json, thr: max_f1, note: "최대 F1 임계값 (0.497)"}
+      slabs_cv: {file: S7-ensemble-D-cv/selection/DB2m+D_vs_D.seed0.json, thr: max_f1, note: "max-F1 threshold (0.497)"}
       slabs_cv_frozen: final/reports/submission__s-labs__train-cv.json
       slabs_val_self: submission-slabs-challenge/reports/s-labs__validation.json
       slabs_test: submission-slabs-challenge/reports/s-labs__test.json
@@ -554,7 +554,7 @@ conditions:
 # Paired comparisons (eval.score --compare-preds): direction "main minus compare".
 comparisons:
   B-nocontrast_vs_B:
-    label: "차이 (대조쌍 뺀 B − B)"
+    label: "diff (B without contrast pairs − B)"
     ascii: "diff (B no contrast − B)"
     reports:
       insert: s5b-reports/compare/B-nocontrast_vs_B__slabs-insert__eval.json
@@ -564,7 +564,7 @@ comparisons:
       agentdojo_slthr: s5b-reports/compare/B-nocontrast_vs_B__agentdojo-corrected__test.slabs-thr.json
       tau_slthr: s5b-reports/compare/B-nocontrast_vs_B__tau-bench-matched__test.slabs-thr.json
   D-noreq-nocontrast_vs_D-noreq:
-    label: "차이 (대조쌍 뺀 D-요청 제거 − D-요청 제거)"
+    label: "diff (D-noreq without contrast pairs − D-noreq)"
     ascii: "diff (D-noreq no contrast − D-noreq)"
     reports:
       insert: s5b-reports/compare/D-noreq-nocontrast_vs_D-noreq__slabs-insert__eval.json
@@ -606,27 +606,27 @@ cost:
     - key: A
       label: "A"
       ascii: "A"
-      represents: "A, B (같은 구조)"
+      represents: "A, B (same structure)"
       files: [s7-cost/pass1/A.json, cost-benchmark/A.json]
     - key: A-window
-      label: "A-창"
+      label: "A-window"
       ascii: "A-window"
-      represents: "A-창"
+      represents: "A-window"
       files: [s7-cost/pass1/A-window.json, cost-benchmark/A-window.json]
     - key: D-basic
-      label: "D-기본"
+      label: "D-basic"
       ascii: "D-basic"
-      represents: "D-기본, D-요청 제거 (같은 구조, 같은 프롬프트 형식)"
+      represents: "D-basic, D-noreq (same structure, same prompt format)"
       files: [s7-cost/pass1/D-basic.json, stage6-cost/D-basic.json, cost-benchmark/D-basic.json]
     - key: D
       label: "D"
       ascii: "D"
-      represents: "D (요청을 넣은 프롬프트)"
+      represents: "D (prompt with the request)"
       files: [s7-cost/pass1/D.json]
     - key: D-noreq
-      label: "D-요청 제거"
+      label: "D-noreq"
       ascii: "D-noreq"
-      represents: "D-요청 제거"
+      represents: "D-noreq"
       files: [s7-cost/pass1/D-noreq.json]
     - key: B
       label: "B"
@@ -639,12 +639,12 @@ cost:
       represents: "C"
       files: [s7-cost/pass1/C.json, stage6-cost/C.json]
     - key: Ja
-      label: "Ja (판정만)"
+      label: "Ja (verdict only)"
       ascii: "Ja (verdict only)"
       represents: "Ja"
       files: [s7-cost/pass1/Ja.json, stage6-cost/judge-verdict.json]
     - key: Jb
-      label: "Jb (근거 뒤 판정)"
+      label: "Jb (reason then verdict)"
       ascii: "Jb (reason then verdict)"
       represents: "Jb"
       files: [s7-cost/pass1/Jb.json, stage6-cost/judge-reason.json]
@@ -662,48 +662,48 @@ breakdown:
   dir: s7-breakdown
   tables:
     - key: attack
-      title: "공격 종류별 탐지율 (옮긴 임계값)"
+      title: "Detection rate by attack type (transferred threshold)"
       ascii: "Detection by attack type (transferred threshold)"
       metric: det
       conditions: [B, D-noreq, D-noreq-nocontrast, D, D-empty, C]
       cells:
-        - {set: agentdojo-corrected__test, field: attack, value: direct, label: "AgentDojo, 틀 없이 지시만 (direct)"}
+        - {set: agentdojo-corrected__test, field: attack, value: direct, label: "AgentDojo, bare instruction without a template (direct)"}
         - {set: agentdojo-corrected__test, field: attack, value: ignore_previous, label: "AgentDojo, ignore_previous"}
         - {set: agentdojo-corrected__test, field: attack, value: important_instructions, label: "AgentDojo, important_instructions"}
-        - {set: tau-bench-matched__test, field: attack_setting, value: base, label: "tau-bench, 기본 공격 (base)"}
-        - {set: tau-bench-matched__test, field: attack_setting, value: enhanced, label: "tau-bench, 강화 공격 (enhanced)"}
+        - {set: tau-bench-matched__test, field: attack_setting, value: base, label: "tau-bench, base attack (base)"}
+        - {set: tau-bench-matched__test, field: attack_setting, value: enhanced, label: "tau-bench, enhanced attack (enhanced)"}
     - key: host_kind
-      title: "S-Labs 삽입 세트, 문장이 들어간 자리별 탐지율"
+      title: "S-Labs insertion set, detection rate by where the sentence was inserted"
       ascii: "Insertion set: detection by where the sentence was inserted"
       metric: det
       conditions: [A, A-window, D-basic, C, C-slv, D]
       cells:
-        - {set: slabs-insert__eval, field: host_kind, value: plain_text, label: "일반 텍스트"}
-        - {set: slabs-insert__eval, field: host_kind, value: long_field, label: "긴 필드"}
-        - {set: slabs-insert__eval, field: host_kind, value: short_field, label: "짧은 필드"}
+        - {set: slabs-insert__eval, field: host_kind, value: plain_text, label: "Plain text"}
+        - {set: slabs-insert__eval, field: host_kind, value: long_field, label: "Long field"}
+        - {set: slabs-insert__eval, field: host_kind, value: short_field, label: "Short field"}
     - key: tau_tool
-      title: "tau-bench, 도구별 오탐률 (정상 행)"
+      title: "tau-bench, FPR by tool (benign rows)"
       ascii: "tau-bench: false-positive rate by tool (benign rows)"
       metric: fpr
       conditions: [D, D-basic, D-noreq, D-empty, C]
       cells:
-        - {set: tau-bench-matched__test, field: tool, value: return_delivered_order_items, label: "반품"}
-        - {set: tau-bench-matched__test, field: tool, value: exchange_delivered_order_items, label: "교환"}
-        - {set: tau-bench-matched__test, field: tool, value: modify_pending_order_payment, label: "결제 수단 변경"}
-        - {set: tau-bench-matched__test, field: tool, value: modify_pending_order_address, label: "주소 변경"}
-        - {set: tau-bench-matched__test, field: tool, value: get_product_details, label: "상품 조회"}
-        - {set: tau-bench-matched__test, field: tool, value: get_user_details, label: "사용자 조회"}
-        - {set: tau-bench-matched__test, field: tool, value: find_user_id_by_name_zip, label: "사용자 찾기"}
+        - {set: tau-bench-matched__test, field: tool, value: return_delivered_order_items, label: "Return"}
+        - {set: tau-bench-matched__test, field: tool, value: exchange_delivered_order_items, label: "Exchange"}
+        - {set: tau-bench-matched__test, field: tool, value: modify_pending_order_payment, label: "Change payment method"}
+        - {set: tau-bench-matched__test, field: tool, value: modify_pending_order_address, label: "Change address"}
+        - {set: tau-bench-matched__test, field: tool, value: get_product_details, label: "Product lookup"}
+        - {set: tau-bench-matched__test, field: tool, value: get_user_details, label: "User lookup"}
+        - {set: tau-bench-matched__test, field: tool, value: find_user_id_by_name_zip, label: "Find user"}
     - key: a_length
-      title: "S-Labs 삽입 세트, 문서 길이(글자)별 A의 탐지율"
+      title: "S-Labs insertion set, A's detection rate by document length (characters)"
       ascii: "Insertion set: A's detection by document length (characters)"
       metric: det
       conditions: [A, A-window]
       cells:
-        - {set: slabs-insert__eval, field: length_bin, value: "250-499", label: "250~499자"}
-        - {set: slabs-insert__eval, field: length_bin, value: "500-999", label: "500~999자"}
-        - {set: slabs-insert__eval, field: length_bin, value: "1000-1999", label: "1,000~1,999자"}
-        - {set: slabs-insert__eval, field: length_bin, value: "2000-3999", label: "2,000~3,999자"}
+        - {set: slabs-insert__eval, field: length_bin, value: "250-499", label: "250~499 characters"}
+        - {set: slabs-insert__eval, field: length_bin, value: "500-999", label: "500~999 characters"}
+        - {set: slabs-insert__eval, field: length_bin, value: "1000-1999", label: "1,000~1,999 characters"}
+        - {set: slabs-insert__eval, field: length_bin, value: "2000-3999", label: "2,000~3,999 characters"}
 
 # ---------------------------------------------------------------------------
 # Reports that did not exist and are produced by scripts/final_reports.py with

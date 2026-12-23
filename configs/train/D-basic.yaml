@@ -1,5 +1,5 @@
 # Condition D-basic: Qwen3.5-4B + LoRA decision model trained on S-Labs train only.
-# Prompt mode user_input_only: user_input question, empty request (plan, "설계 결정").
+# Prompt mode user_input_only: user_input question, empty request (plan, "Design decisions").
 # The checkpoint is the evaluated point with the lowest S-Labs validation loss.
 run_id: D-basic-qwen3.5-4b-seed0
 model: Qwen/Qwen3.5-4B

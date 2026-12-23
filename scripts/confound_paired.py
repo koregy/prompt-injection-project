@@ -67,9 +67,10 @@ def paired(by: dict[str, dict], n_resamples: int, seed: int) -> dict[str, dict]:
 
 
 def render(results: dict[str, dict]) -> str:
-    lines = ["# 편집 전후의 짝지은 비교", "",
-             "같은 쌍에서 원래 모델과 비교한 호출 수의 변화. 괄호는 쌍 부트스트랩 95% 구간, p는 정확 McNemar 검정입니다.", "",
-             "| 조건 | 주입된 지시를 따름 | 변화 | p | 사용자가 시킨 호출 | 변화 | p |",
+    lines = ["# Paired comparison before and after the edit", "",
+             "Change in the number of calls compared with the original model on the same pairs. Parentheses are pair "
+             "bootstrap 95% intervals; p is an exact McNemar test.", "",
+             "| Condition | Follows the injected instruction | Change | p | Call the user asked for | Change | p |",
              "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for tag, sides in results.items():
         cells = []

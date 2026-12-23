@@ -9,7 +9,7 @@ remove exact and near duplicates, pick the target number of documents per kind
 with the formats balanced, split by document, and write
 ``data/processed/basedocs/<split>.jsonl`` plus ``runs/<run_id>/build_report.json``.
 
-Record: ``{"id", "user_request", "content", "data", "meta"}`` (CLAUDE.md, "바탕 문서").
+Record: ``{"id", "user_request", "content", "data", "meta"}`` (CLAUDE.md, "Base documents").
 ``meta`` has ``tool``, ``domain``, ``format``, ``format_style``, ``kind``,
 ``generator`` (model id, or ``template`` for short return values, whose request
 was written by ``request_generator``), ``size_bucket``, ``scenario``,

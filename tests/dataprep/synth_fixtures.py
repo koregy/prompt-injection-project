@@ -1,6 +1,6 @@
 """Small hand-made inputs for the synthesis tests.
 
-Base documents follow the format in CLAUDE.md ("바탕 문서"). The attack
+Base documents follow the format in CLAUDE.md ("Base documents"). The attack
 sentences are invented strings in the S-Labs shared format; they only need to
 look like data with awkward characters (quotes, backslashes, line breaks, YAML
 indicators), not like any real dataset.
