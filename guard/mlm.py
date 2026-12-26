@@ -1,7 +1,7 @@
 """Masked-LM pieces of the A-decision condition, shared by training and inference.
 
 A-decision asks ModernBERT-large the D-basic question in plain text and reads
-the answer at one mask (plan v7, "형식과 백본을 나누는 비교"). `train.encoder`
+the answer at one mask (plan v7, "Separating format from backbone"). `train.encoder`
 (readout `mask_options`) and `guard.backends.MaskedLMScorer` both go through
 this module.
 

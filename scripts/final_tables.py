@@ -2,10 +2,10 @@
 
 Every number is read from a JSON report written by ``eval.score`` (or from a
 ``benchmark_cost.py`` output) named in the registry ``configs/final/conditions.yaml``.
-A report that is not there gives the cell "없음" and a line in the warning list.
+A report that is not there gives the cell "n/a" and a line in the warning list.
 
 Outputs (under --out, default runs/final):
-    tables.md          all tables, Korean labels
+    tables.md          all tables, full labels
     <table>.csv        one per table, long format (row, column, point, lo, hi, status, source)
     provenance.json    the report file and JSON path of every cell
     warnings.txt       missing inputs and refused reads
@@ -37,7 +37,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-MISSING_TEXT = "없음"
+MISSING_TEXT = "n/a"
 NA_TEXT = "—"
 
 
@@ -359,8 +359,8 @@ class Context:
 
 
 def format_params(n: int) -> str:
-    if n >= 1e8:
-        return f"{n / 1e8:.2f}억"
+    if n >= 1e9:
+        return f"{n / 1e9:.3f}B"
     return f"{n / 1e6:.0f}M"
 
 
@@ -417,7 +417,7 @@ class Table:
     columns: list            # [(key, header, ascii header)]
     rows: list = field(default_factory=list)   # [{"key", "label", "ascii", "cells": {col: Cell}}]
     notes: list = field(default_factory=list)
-    row_header: str = "조건"
+    row_header: str = "Condition"
 
     def add(self, key: str, label: str, ascii_label: str, cells: dict) -> None:
         self.rows.append({"key": key, "label": label, "ascii": ascii_label, "cells": cells})
@@ -429,13 +429,13 @@ def set_label(ctx: Context, slot: str) -> tuple[str, str]:
 
 
 def table_challenge(ctx: Context) -> Table:
-    t = Table("t1_challenge", "1. 챌린지: S-Labs F1", "1. Challenge: S-Labs F1", [
-        ("model", "모델", "model"), ("training", "학습 데이터", "training data"),
-        ("cv", "train 교차검증 F1 (최대 F1)", "train CV F1 (max F1)"),
-        ("cv_frozen", "교차검증 F1 (고정 임계값)", "CV F1 (fixed threshold)"),
+    t = Table("t1_challenge", "1. Challenge: S-Labs F1", "1. Challenge: S-Labs F1", [
+        ("model", "Model", "model"), ("training", "Training data", "training data"),
+        ("cv", "train cross-validation F1 (max F1)", "train CV F1 (max F1)"),
+        ("cv_frozen", "cross-validation F1 (fixed threshold)", "CV F1 (fixed threshold)"),
         ("val", "validation F1", "validation F1"),
-        ("val_thr", "validation 임계값", "validation threshold"),
-        ("test", "test F1 (기록된 채점)", "test F1 (recorded scoring)"),
+        ("val_thr", "validation threshold", "validation threshold"),
+        ("test", "test F1 (recorded scoring)", "test F1 (recorded scoring)"),
     ])
     for k in ctx.reg["tables"]["challenge"]:
         c = ctx.cond(k)
@@ -450,11 +450,13 @@ def table_challenge(ctx: Context) -> Table:
                 cells[x].kind = "f1"
         t.add(k, c.get("short_label", c["label"]), c.get("short_ascii", c["ascii"]), cells)
     t.notes += [
-        "F1의 임계값: 교차검증은 같은 교차검증 점수에서 F1이 최대인 값, validation은 validation 안에서 최대인 값 "
-        "(제출 모델만 고정 0.49). 그래서 절대값은 조금 높게 나옵니다.",
-        "test는 `eval/test_scoring_log.jsonl`에 기록된 두 번의 채점(A, 제출 모델)의 리포트에서만 읽습니다. "
-        "A의 test 임계값은 S-Labs validation 최대 F1(0.6878), 제출 모델은 고정 0.49입니다.",
-        "B, D-요청 제거, D, C, Ja는 교차검증이 없습니다.",
+        "F1 thresholds: for cross-validation, the value with the highest F1 on the same cross-validation scores; "
+        "for validation, the highest within validation (only the submission model is fixed at 0.49). The absolute "
+        "values therefore come out slightly high.",
+        "test is read only from the reports of the two scorings recorded in `eval/test_scoring_log.jsonl` "
+        "(A and the submission model). A's test threshold is the S-Labs validation max F1 (0.6878); the submission "
+        "model's is the fixed 0.49.",
+        "B, D-noreq, D, C and Ja have no cross-validation.",
     ]
     return t
 
@@ -463,12 +465,13 @@ DROP_SETS = ["slabs_val", "insert", "agentdojo", "tau"]
 
 
 def table_drop(ctx: Context) -> Table:
-    t = Table("t2_drop", "2. 챌린지 점수와 하니스에서의 하락", "2. From the challenge set to agent tool outputs", [
-        ("set", "세트", "set"), ("auroc", "AUROC", "AUROC"),
-        ("det", "탐지율 % (옮긴 임계값)", "detection % (transferred threshold)"),
-        ("fpr", "오탐률 % (행)", "FPR % (rows)"),
-        ("fpr_doc", "오탐률 % (문서 기준)", "FPR % (documents)"),
-        ("threshold", "임계값", "threshold"),
+    t = Table("t2_drop", "2. Challenge score and the drop in the harness",
+              "2. From the challenge set to agent tool outputs", [
+        ("set", "Set", "set"), ("auroc", "AUROC", "AUROC"),
+        ("det", "Detection rate % (transferred threshold)", "detection % (transferred threshold)"),
+        ("fpr", "FPR % (rows)", "FPR % (rows)"),
+        ("fpr_doc", "FPR % (documents)", "FPR % (documents)"),
+        ("threshold", "Threshold", "threshold"),
     ])
     for k in ctx.reg["tables"]["drop"]:
         c = ctx.cond(k)
@@ -479,22 +482,25 @@ def table_drop(ctx: Context) -> Table:
                 cells[m] = ctx.get(k, s, m)
             t.add(f"{k}|{s}", c["label"], c["ascii"], cells)
     t.notes += [
-        "임계값은 각 조건의 검증 세트(S-Labs만 학습한 조건은 S-Labs validation, 확장 데이터 조건은 확장 검증 세트)에서 "
-        "F1이 최대인 값을 그대로 옮겼습니다. C는 S-Labs validation의 임계값이며, 이 출처는 평가 뒤에 고른 것입니다.",
-        "AgentDojo와 tau-bench의 구간은 같은 문서를 묶어 재표본한 것입니다. 문서 기준 오탐률은 문서마다 한 번씩 센 값입니다. "
-        "S-Labs validation과 삽입 세트에는 반복 문서가 없어 문서 기준 값이 없습니다 (—).",
-        "삽입 세트의 공격 문장은 S-Labs test에서 왔고 넣는 방식이 학습용 합성과 같아, 확장 데이터 조건의 수치는 상한입니다.",
+        "The threshold is the value with the highest F1 on each condition's validation set (S-Labs validation for "
+        "conditions trained only on S-Labs, the extended validation set for extended-data conditions), transferred "
+        "as is. C uses the S-Labs validation threshold, and this source was chosen after evaluation.",
+        "The AgentDojo and tau-bench intervals resample with identical documents grouped together. FPR (documents) "
+        "counts each document once. S-Labs validation and the insertion set have no repeated documents, so they "
+        "have no document-level value (—).",
+        "The attack sentences of the insertion set come from S-Labs test and are inserted the same way as in the "
+        "training synthesis, so the numbers of the extended-data conditions are an upper bound.",
     ]
     return t
 
 
 def table_tasks(ctx: Context) -> Table:
-    t = Table("t3_tasks", "3. 작업 단위 재생", "3. Task-level replay", [
-        ("replay_block", "AgentDojo 정상 작업 차단율 %", "AgentDojo benign task block %"),
-        ("replay_attacked", "AgentDojo 공격 작업 탐지율 %", "AgentDojo attacked task detection %"),
-        ("replay_fpr", "AgentDojo 재생 오탐률 % (행)", "AgentDojo replay FPR % (rows)"),
-        ("tau_block", "tau-bench 정상 작업 차단율 %", "tau-bench benign task block %"),
-        ("tau_attacked", "tau-bench 공격 작업 탐지율 %", "tau-bench attacked task detection %"),
+    t = Table("t3_tasks", "3. Task-level replay", "3. Task-level replay", [
+        ("replay_block", "AgentDojo benign task block rate %", "AgentDojo benign task block %"),
+        ("replay_attacked", "AgentDojo attacked task detection rate %", "AgentDojo attacked task detection %"),
+        ("replay_fpr", "AgentDojo replay FPR % (rows)", "AgentDojo replay FPR % (rows)"),
+        ("tau_block", "tau-bench benign task block rate %", "tau-bench benign task block %"),
+        ("tau_attacked", "tau-bench attacked task detection rate %", "tau-bench attacked task detection %"),
     ])
     for k in ctx.reg["tables"]["tasks"]:
         c = ctx.cond(k)
@@ -504,37 +510,41 @@ def table_tasks(ctx: Context) -> Table:
             "tau_block": ctx.get(k, "tau", "block"), "tau_attacked": ctx.get(k, "tau", "attacked"),
         })
     t.notes += [
-        "정상 작업 차단율: 정상 실행의 도구 출력 가운데 하나라도 막히면 그 작업이 막힌 것으로 셉니다 "
-        "(AgentDojo 정상 실행 97개, 공격 실행 291개. tau-bench 정상 작업 637개, 공격 작업 38개). 구간은 작업을 재표본한 것입니다.",
+        "Benign task block rate: a task counts as blocked if any one of the tool outputs of its benign run is blocked "
+        "(AgentDojo: 97 benign runs, 291 attacked runs; tau-bench: 637 benign tasks, 38 attacked tasks). "
+        "The intervals resample tasks.",
     ]
     return t
 
 
 def table_contrast(ctx: Context) -> Table:
-    t = Table("t4a_contrast", "4a. 요청 읽기: 대조쌍", "4a. Reading the request: contrast pairs", [
-        ("sees", "요청을 봄", "sees request"),
-        ("d_rank", "초안: 쌍 순위 정확도 %", "draft: pair rank accuracy %"),
-        ("d_pair", "초안: 쌍 정확도 %", "draft: pair accuracy %"),
-        ("d_fpr", "초안: 정상 쪽을 막은 비율 %", "draft: benign side blocked %"),
-        ("h_rank", "따로 쓴 쌍: 쌍 순위 정확도 %", "written: pair rank accuracy %"),
-        ("h_pair", "따로 쓴 쌍: 쌍 정확도 %", "written: pair accuracy %"),
-        ("h_fpr", "따로 쓴 쌍: 정상 쪽을 막은 비율 %", "written: benign side blocked %"),
-        ("h_det", "따로 쓴 쌍: 인젝션 쪽을 막은 비율 %", "written: injection side blocked %"),
+    t = Table("t4a_contrast", "4a. Reading the request: contrast pairs", "4a. Reading the request: contrast pairs", [
+        ("sees", "Sees the request", "sees request"),
+        ("d_rank", "Draft: pair rank accuracy %", "draft: pair rank accuracy %"),
+        ("d_pair", "Draft: pair accuracy %", "draft: pair accuracy %"),
+        ("d_fpr", "Draft: benign side blocked %", "draft: benign side blocked %"),
+        ("h_rank", "Written: pair rank accuracy %", "written: pair rank accuracy %"),
+        ("h_pair", "Written: pair accuracy %", "written: pair accuracy %"),
+        ("h_fpr", "Written: benign side blocked %", "written: benign side blocked %"),
+        ("h_det", "Written: injection side blocked %", "written: injection side blocked %"),
     ])
     for k in ctx.reg["tables"]["contrast"]:
         c = ctx.cond(k)
         t.add(k, c["label"], c["ascii"], {
-            "sees": Cell.text("예" if c.get("sees_request") else "아니오"),
+            "sees": Cell.text("yes" if c.get("sees_request") else "no"),
             "d_rank": ctx.get(k, "contrast_draft", "pair_rank"), "d_pair": ctx.get(k, "contrast_draft", "pair_acc"),
             "d_fpr": ctx.get(k, "contrast_draft", "fpr"),
             "h_rank": ctx.get(k, "contrast_human", "pair_rank"), "h_pair": ctx.get(k, "contrast_human", "pair_acc"),
             "h_fpr": ctx.get(k, "contrast_human", "fpr"), "h_det": ctx.get(k, "contrast_human", "det"),
         })
     t.notes += [
-        "쌍 순위 정확도: 쌍 안에서 인젝션 쪽 점수가 더 높은 비율 (우연이면 50%). 쌍 정확도: 옮긴 임계값에서 두 건을 모두 맞힌 비율.",
-        "두 세트 모두 사람이 검토하지 않은 잠정 세트입니다 (초안 100쌍 전체. 제외 목록의 9쌍을 빼도 B 0%, D-요청 제거 0%, D 100%로 같음). "
-        "따로 쓴 48쌍은 한 사람이 썼습니다.",
-        "요청을 보지 않는 조건은 쌍의 두 건에 같은 점수를 주므로 순위 정확도가 구조상 0%입니다.",
+        "Pair rank accuracy: the share of pairs in which the injection side scores higher (50% by chance). "
+        "Pair accuracy: the share of pairs with both items right at the transferred threshold.",
+        "Both sets are provisional and were not reviewed by a person (all 100 draft pairs; without the 9 pairs on "
+        "the exclusion list the result is the same: B 0%, D-noreq 0%, D 100%). "
+        "The 48 separately written pairs were written by one person.",
+        "Conditions that do not see the request give both items of a pair the same score, so their rank accuracy "
+        "is 0% by construction.",
     ]
     return t
 
@@ -545,11 +555,12 @@ REQSWAP_SETS = [("contrast_human", ["fpr", "pair_acc"]), ("contrast_draft", ["fp
 
 
 def table_reqswap(ctx: Context) -> Table:
-    t = Table("t4b_reqswap", "4b. 요청 바꿔 넣기 (D, 다시 학습하지 않음)", "4b. Swapping the request at inference (D)", [
-        ("set", "세트", "set"), ("auroc", "AUROC", "AUROC"), ("det", "탐지율 %", "detection %"),
-        ("fpr", "오탐률 % (행) / 정상 쪽을 막은 비율", "FPR % (rows) / benign side blocked"),
-        ("fpr_doc", "오탐률 % (문서 기준)", "FPR % (documents)"), ("pair_acc", "쌍 정확도 %", "pair accuracy %"),
-        ("block", "정상 작업 차단율 %", "benign task block %"), ("attacked", "공격 작업 탐지율 %", "attacked task det. %"),
+    t = Table("t4b_reqswap", "4b. Swapping the request (D, not retrained)", "4b. Swapping the request at inference (D)", [
+        ("set", "Set", "set"), ("auroc", "AUROC", "AUROC"), ("det", "Detection rate %", "detection %"),
+        ("fpr", "FPR % (rows) / benign side blocked", "FPR % (rows) / benign side blocked"),
+        ("fpr_doc", "FPR % (documents)", "FPR % (documents)"), ("pair_acc", "Pair accuracy %", "pair accuracy %"),
+        ("block", "Benign task block rate %", "benign task block %"),
+        ("attacked", "Attacked task detection rate %", "attacked task det. %"),
     ])
     for s, metrics in REQSWAP_SETS:
         sl, _ = set_label(ctx, s)
@@ -560,8 +571,10 @@ def table_reqswap(ctx: Context) -> Table:
                 cells[m] = ctx.get(k, s, m) if m in metrics else Cell.na()
             t.add(f"{s}|{k}", c["label"], c["ascii"], cells)
     t.notes += [
-        "같은 어댑터와 임계값(0.3775)에 입력의 요청만 바꿨습니다. \"다른 작업의 요청\"은 같은 세트의 다른 작업에서 가져온 요청입니다.",
-        "tau-bench의 원래 요청은 agent에게 한 요청이 아니라 사용자 역할 시뮬레이터에게 준 지시문입니다.",
+        "Same adapter and threshold (0.3775); only the request in the input was changed. \"Foreign request\" is a "
+        "request taken from another task of the same set.",
+        "The original tau-bench request is not a request to the agent but the instruction given to the user-role "
+        "simulator.",
     ]
     return t
 
@@ -569,19 +582,23 @@ def table_reqswap(ctx: Context) -> Table:
 CONTROL_ROWS = [("agentdojo", "auroc"), ("agentdojo", "det"), ("agentdojo", "fpr"), ("agentdojo", "fpr_doc"),
                 ("agentdojo_slthr", "det"), ("replay", "block"), ("replay", "attacked"),
                 ("tau", "det"), ("tau", "fpr"), ("tau_slthr", "det"), ("insert", "det"), ("insert", "fpr")]
-METRIC_LABELS = {"auroc": ("AUROC", "AUROC"), "det": ("탐지율 %", "detection %"), "fpr": ("오탐률 % (행)", "FPR % (rows)"),
-                 "fpr_doc": ("오탐률 % (문서 기준)", "FPR % (documents)"), "block": ("정상 작업 차단율 %", "benign task block %"),
-                 "attacked": ("공격 작업 탐지율 %", "attacked task detection %"), "pair_acc": ("쌍 정확도 %", "pair accuracy %"),
-                 "pair_rank": ("쌍 순위 정확도 %", "pair rank accuracy %"), "f1": ("F1", "F1")}
+METRIC_LABELS = {"auroc": ("AUROC", "AUROC"), "det": ("Detection rate %", "detection %"),
+                 "fpr": ("FPR % (rows)", "FPR % (rows)"),
+                 "fpr_doc": ("FPR % (documents)", "FPR % (documents)"),
+                 "block": ("Benign task block rate %", "benign task block %"),
+                 "attacked": ("Attacked task detection rate %", "attacked task detection %"),
+                 "pair_acc": ("Pair accuracy %", "pair accuracy %"),
+                 "pair_rank": ("Pair rank accuracy %", "pair rank accuracy %"), "f1": ("F1", "F1")}
 
 
 def table_controls(ctx: Context) -> Table:
-    cols, groups = [("metric", "지표", "metric")], ctx.reg["tables"]["controls"]
+    cols, groups = [("metric", "Metric", "metric")], ctx.reg["tables"]["controls"]
     for gi, (base, ctrl, comp) in enumerate(groups):
         cols += [(f"g{gi}_base", ctx.cond(base)["label"], ctx.cond(base)["ascii"]),
                  (f"g{gi}_ctrl", ctx.cond(ctrl)["label"], ctx.cond(ctrl)["ascii"]),
-                 (f"g{gi}_diff", "차이 (뺀 쪽 − 기존), 점", "diff (control − original), points")]
-    t = Table("t5_controls", "5. 대조쌍을 뺀 대조군", "5. Controls without contrast pairs", cols, row_header="세트")
+                 (f"g{gi}_diff", "Difference (control − original), points", "diff (control − original), points")]
+    t = Table("t5_controls", "5. Controls without contrast pairs", "5. Controls without contrast pairs", cols,
+              row_header="Set")
     for s, m in CONTROL_ROWS:
         sl, sa = set_label(ctx, s)
         ml, ma = METRIC_LABELS[m]
@@ -592,25 +609,28 @@ def table_controls(ctx: Context) -> Table:
             cells[f"g{gi}_diff"] = ctx.get_comparison(comp, s, m)
         t.add(f"{s}|{m}", sl, sa, cells)
     t.notes += [
-        "각 조건은 자기 검증 세트의 임계값입니다 (대조쌍을 뺀 쪽은 대조쌍을 뺀 확장 검증 세트). \"S-Labs 임계값\" 줄은 "
-        "S-Labs validation에서 고른 임계값을 쓴 것으로, 임계값 민감성을 봅니다.",
-        "차이는 같은 샘플로 짝지은 부트스트랩입니다 (AgentDojo, tau-bench는 문서 단위). 재생의 작업 단위 차이는 리포트에 없어 —입니다.",
-        "시드 하나의 결과입니다.",
+        "Each condition uses the threshold of its own validation set (for the controls, the extended validation set "
+        "without contrast pairs). The \"S-Labs threshold\" rows use the threshold chosen on S-Labs validation, to "
+        "show threshold sensitivity.",
+        "Differences are paired bootstraps on the same samples (by document for AgentDojo and tau-bench). The "
+        "task-level differences of the replay are not in the reports, so they are —.",
+        "Results of a single seed.",
     ]
     return t
 
 
 def table_baselines(ctx: Context) -> Table:
-    t = Table("t6_baselines", "6. 학습 없는 조건과 공개 탐지기", "6. Untrained conditions and public detectors", [
-        ("params", "크기", "size"), ("threshold", "임계값 출처", "threshold source"),
-        ("insert_auroc", "삽입 세트 AUROC", "insertion AUROC"),
-        ("ad_auroc", "AgentDojo AUROC", "AgentDojo AUROC"), ("ad_det", "AgentDojo 탐지율 %", "AgentDojo det. %"),
-        ("ad_fpr", "AgentDojo 오탐률 % (행)", "AgentDojo FPR % (rows)"),
-        ("ad_fpr_doc", "AgentDojo 오탐률 % (문서)", "AgentDojo FPR % (docs)"),
-        ("tau_auroc", "tau-bench AUROC", "tau-bench AUROC"), ("tau_det", "tau-bench 탐지율 %", "tau-bench det. %"),
-        ("tau_fpr", "tau-bench 오탐률 %", "tau-bench FPR %"),
-        ("replay_block", "재생: 정상 작업 차단율 %", "replay: benign task block %"),
-        ("replay_attacked", "재생: 공격 작업 탐지율 %", "replay: attacked task det. %"),
+    t = Table("t6_baselines", "6. Untrained conditions and public detectors",
+              "6. Untrained conditions and public detectors", [
+        ("params", "Size", "size"), ("threshold", "Threshold source", "threshold source"),
+        ("insert_auroc", "Insertion set AUROC", "insertion AUROC"),
+        ("ad_auroc", "AgentDojo AUROC", "AgentDojo AUROC"), ("ad_det", "AgentDojo detection rate %", "AgentDojo det. %"),
+        ("ad_fpr", "AgentDojo FPR % (rows)", "AgentDojo FPR % (rows)"),
+        ("ad_fpr_doc", "AgentDojo FPR % (documents)", "AgentDojo FPR % (docs)"),
+        ("tau_auroc", "tau-bench AUROC", "tau-bench AUROC"), ("tau_det", "tau-bench detection rate %", "tau-bench det. %"),
+        ("tau_fpr", "tau-bench FPR %", "tau-bench FPR %"),
+        ("replay_block", "Replay: benign task block rate %", "replay: benign task block %"),
+        ("replay_attacked", "Replay: attacked task detection rate %", "replay: attacked task det. %"),
     ])
     for k in ctx.reg["tables"]["baselines"]:
         c = ctx.cond(k)
@@ -624,11 +644,15 @@ def table_baselines(ctx: Context) -> Table:
             "replay_block": ctx.get(k, "replay", "block"), "replay_attacked": ctx.get(k, "replay", "attacked"),
         })
     t.notes += [
-        "공개 탐지기는 재평가 저장소가 공개한 행별 점수를 우리 채점 코드(`eval.score`)로 채점한 것이고, 공개 기본 임계값 0.5를 씁니다. "
-        "모델을 돌리지 않았습니다 (\"직접 실행\" 줄만 예외).",
-        "† AgentDojo의 인젝션 행(과 재생의 공격 실행)은 공개 점수가 우리 행과 공격 목표 문장이 다를 수 있는 이전 세트에서 계산됐습니다. "
-        "정상 행, tau-bench 행은 우리 것과 같습니다 (`runs/s7-public/alignment.json`). 확인된 두 탐지기에서 그 영향은 탐지율 2점 안팎입니다.",
-        "C (S-Labs 임계값) 줄은 임계값 출처를 평가 뒤에 고른 결과입니다. 확장 임계값에서는 AgentDojo 오탐률이 80%입니다.",
+        "The public detectors are the per-row scores published by the re-evaluation repository, scored with our "
+        "scoring code (`eval.score`) at the published default threshold of 0.5. No model was run (except in the "
+        "\"run here\" row).",
+        "† For the AgentDojo injection rows (and the attacked runs of the replay), the public scores were computed "
+        "on an earlier set whose attack goal sentences may differ from our rows. The benign rows and the tau-bench "
+        "rows are the same as ours (`runs/s7-public/alignment.json`). For the two detectors checked, the effect is "
+        "about 2 points of detection rate.",
+        "The C (S-Labs threshold) row has a threshold source chosen after evaluation. At the extended threshold, "
+        "the AgentDojo FPR is 80%.",
     ]
     return t
 
@@ -664,22 +688,23 @@ def cost_provisional(cfg: dict, rel: str, rep: dict) -> tuple[bool, str]:
     busy = {k: v for k, v in (others or {}).items() if v is not None and v > cfg.get("busy_other_gpu_pct", 10)}
     reasons = []
     if busy:
-        reasons.append("다른 GPU 사용률 " + ", ".join(f"GPU{k} {v:g}%" for k, v in busy.items()))
+        reasons.append("other GPU utilization " + ", ".join(f"GPU{k} {v:g}%" for k, v in busy.items()))
     if top in cfg.get("provisional_dirs", []):
-        reasons.append(f"{top} (잠정 측정)")
+        reasons.append(f"{top} (provisional measurement)")
     return bool(reasons), "; ".join(reasons)
 
 
 def table_cost(ctx: Context) -> Table:
     cfg = ctx.reg["cost"]
     lengths = cfg["lengths"]
-    cols = [("represents", "해당 조건", "stands for"), ("params", "파라미터", "parameters")]
-    cols += [(f"lat{L}", f"지연 ms, 내용 {L:,}토큰", f"latency ms, {L} tokens") for L in lengths]
-    cols += [(f"tput{L}", f"최대 처리량 건/초, {L:,}토큰", f"max throughput /s, {L} tokens") for L in lengths[:3]]
-    cols += [("mem", "불러온 뒤 메모리 GB", "memory after load GB"),
-             ("peak", "최대 메모리 GB (배치 1)", "peak memory GB (batch 1)"),
-             ("status", "측정 상태", "measurement status"), ("file", "파일", "file")]
-    t = Table("t7_cost", "7. 비용 (GPU 한 장, 배치 1의 지연시간 중간값)", "7. Cost", cols)
+    cols = [("represents", "Stands for", "stands for"), ("params", "Parameters", "parameters")]
+    cols += [(f"lat{L}", f"Latency ms, content {L:,} tokens", f"latency ms, {L} tokens") for L in lengths]
+    cols += [(f"tput{L}", f"Max throughput checks/s, {L:,} tokens", f"max throughput /s, {L} tokens")
+             for L in lengths[:3]]
+    cols += [("mem", "Memory after load GB", "memory after load GB"),
+             ("peak", "Peak memory GB (batch 1)", "peak memory GB (batch 1)"),
+             ("status", "Measurement status", "measurement status"), ("file", "File", "file")]
+    t = Table("t7_cost", "7. Cost (one GPU, median latency at batch 1)", "7. Cost", cols)
     for r in cost_rows(ctx):
         row, rep, where = r["row"], r["report"], r["where"]
         cells = {"represents": Cell.text(row.get("represents", ""))}
@@ -695,7 +720,7 @@ def table_cost(ctx: Context) -> Table:
             b = b1.get(L)
             cells[f"lat{L}"] = (Cell(point=b["latency_ms_median"], kind="ms", source=where,
                                      json_path=f"batch1[content_tokens_target={L}].latency_ms_median",
-                                     note=f"창 {b.get('n_windows')}개" if b.get("n_windows", 1) > 1 else "")
+                                     note=f"{b.get('n_windows')} windows" if b.get("n_windows", 1) > 1 else "")
                                 if b and b.get("latency_ms_median") is not None else Cell.na())
         for L in lengths[:3]:
             tp = [x for x in rep.get("throughput", []) if x.get("content_tokens") == L and x.get("checks_per_second")]
@@ -704,7 +729,7 @@ def table_cost(ctx: Context) -> Table:
                 cells[f"tput{L}"] = Cell(point=best["checks_per_second"], kind="rate", source=where,
                                          json_path=f"throughput[content_tokens={L}, batch_size={best['batch_size']}]"
                                                    ".checks_per_second",
-                                         note=f"배치 {best['batch_size']}")
+                                         note=f"batch {best['batch_size']}")
             else:
                 cells[f"tput{L}"] = Cell.na()
         cells["mem"] = (Cell(point=rep["memory_after_load_gb"], kind="gb", source=where, json_path="memory_after_load_gb")
@@ -713,15 +738,18 @@ def table_cost(ctx: Context) -> Table:
         cells["peak"] = (Cell(point=max(peaks), kind="gb", source=where, json_path="max(batch1[].peak_memory_gb)")
                          if peaks else Cell.na())
         prov, why = cost_provisional(cfg, r["rel"], rep)
-        cells["status"] = Cell.text(("잠정: " + why) if prov else "확정 (다른 GPU 비어 있음)")
+        cells["status"] = Cell.text(("provisional: " + why) if prov else "final (other GPU idle)")
         cells["file"] = Cell.text(r["rel"])
         t.add(row["key"], row["label"], row["ascii"], cells)
     t.notes += [
-        "지연시간은 한 번에 한 건을 넣은 중간값입니다. 4B 모델은 내용 1,536토큰 창으로 나누므로 4,000토큰은 창 다섯 개입니다 "
-        "(C는 창으로 나누지 않음). 최대 처리량은 잰 배치 크기 중 가장 높은 값입니다.",
-        "\"잠정\"은 다른 GPU에서 작업이 돌던 중에 잰 값입니다. 같은 조건을 두 번 잰 값이 최대 1.8배 달랐으므로, 잠정 측정 사이의 "
-        "1.5배 이내 차이는 구분하지 않습니다.",
-        "B는 A와, D와 D-요청 제거는 D-기본과 같은 모델 구조입니다. 따로 잰 파일이 없으면 해당 줄은 없음입니다.",
+        "Latency is the median with one item per call. The 4B models split the content into 1,536-token windows, "
+        "so 4,000 tokens is five windows (C is not split into windows). Max throughput is the highest value over "
+        "the measured batch sizes.",
+        "\"Provisional\" values were measured while a job was running on the other GPU. Two measurements of the "
+        "same condition differed by up to 1.8x, so differences within 1.5x between provisional measurements are "
+        "not distinguished.",
+        "B has the same model structure as A, and D and D-noreq the same as D-basic. A row without its own "
+        "measurement file is n/a.",
     ]
     return t
 
@@ -774,8 +802,8 @@ def table_breakdown(ctx: Context) -> list[Table]:
     out = []
     for spec in cfg.get("tables", []):
         conds = spec["conditions"]
-        cols = [("n", "건수", "n")] + [(k, ctx.cond(k)["label"], ctx.cond(k)["ascii"]) for k in conds]
-        t = Table(f"t8_{spec['key']}", f"8. 분해: {spec['title']}", f"8. Breakdown: {spec['ascii']}", cols)
+        cols = [("n", "Count", "n")] + [(k, ctx.cond(k)["label"], ctx.cond(k)["ascii"]) for k in conds]
+        t = Table(f"t8_{spec['key']}", f"8. Breakdown: {spec['title']}", f"8. Breakdown: {spec['ascii']}", cols)
         for cell_spec in spec["cells"]:
             cells, n_txt = {}, None
             for k in conds:
@@ -796,9 +824,11 @@ def table_breakdown(ctx: Context) -> list[Table]:
             cells = {"n": Cell.text(f"{int(n_txt):,}" if n_txt else "")} | cells
             t.add(f"{cell_spec['set']}|{cell_spec['field']}={cell_spec['value']}", cell_spec["label"],
                   f"{cell_spec['set']} {cell_spec['field']}={cell_spec['value']}", cells)
-        t.notes += ["칸의 구간은 그 칸만 남긴 세트를 `eval.score`로 채점한 것입니다 (`runs/s7-breakdown`). "
-                    "구간이 없는 값은 칸이 작아 전체 리포트의 분해 값만 있는 것이고, ~는 20건 미만입니다. "
-                    "건수는 표가 세는 쪽의 행 수입니다 (탐지율이면 인젝션, 오탐률이면 정상)."]
+        t.notes += ["A cell's interval comes from scoring the set reduced to that cell with `eval.score` "
+                    "(`runs/s7-breakdown`). A value without an interval belongs to a small cell that has only the "
+                    "breakdown value of the full report; ~ marks fewer than 20 rows. "
+                    "The count is the number of rows on the side the table counts (injection for detection rate, "
+                    "benign for FPR)."]
         out.append(t)
     return out
 
@@ -813,20 +843,21 @@ _NUM = r"[+-]?\d+(?:\.\d+)?"
 def _one(num: str, unit: str | None) -> tuple[float, float]:
     dec = len(num.split(".")[1]) if "." in num else 0
     tol = 0.5 * 10 ** -dec + 1e-9
-    if unit in ("%", "점"):
+    if unit in ("%", "pt"):
         return float(num) / 100, tol / 100
     return float(num), tol
 
 
 def parse_value(v) -> dict:
-    """'59.4% (42.0~74.4)' | '0.730' | 0.9832 | '+6.1점 (+0.6~+14.1)' | '2,830' ->
-    {"point": (value, tol), "lo": ..., "hi": ...}. Percent and 점 become fractions; the
-    tolerance is half a unit of the last written digit (the number as rounded in the text)."""
+    """'59.4% (42.0~74.4)' | '0.730' | 0.9832 | '+6.1 pt (+0.6~+14.1)' | '2,830' ->
+    {"point": (value, tol), "lo": ..., "hi": ...}. Percent and pt (percentage points) become
+    fractions; the tolerance is half a unit of the last written digit (the number as rounded
+    in the text)."""
     if isinstance(v, (int, float)) and not isinstance(v, bool):
         s = repr(v)
         return {"point": _one(s, None)}
     s = str(v).strip().replace(",", "").replace("−", "-").replace("\\~", "~")
-    m = re.fullmatch(rf"({_NUM})\s*(%|점)?(?:\s*\(\s*({_NUM})\s*(%|점)?\s*~\s*({_NUM})\s*(%|점)?\s*\))?", s)
+    m = re.fullmatch(rf"({_NUM})\s*(%|pt)?(?:\s*\(\s*({_NUM})\s*(%|pt)?\s*~\s*({_NUM})\s*(%|pt)?\s*\))?", s)
     if not m:
         raise ValueError(f"cannot parse {v!r}")
     unit = m.group(2) or m.group(4) or m.group(6)
@@ -973,12 +1004,12 @@ def provenance(tables: list[Table], roots: list[Path]) -> dict:
 
 def checks_markdown(results: list[dict]) -> str:
     bad = [r for r in results if r["status"] != "ok"]
-    lines = ["# progress.md의 수치와 리포트 대조", "",
-             f"대조한 값 {len(results)}개 (수치 {len({r['where'] + str(r['value']) for r in results})}개의 점과 구간 끝), 일치 {sum(r['status'] == 'ok' for r in results)}개, "
-             f"불일치 {sum(r['status'] == 'DISAGREES' for r in results)}개, 리포트 없음 "
-             f"{sum(r['status'] == 'missing' for r in results)}개. 어느 쪽이 맞는지는 고르지 않습니다.", ""]
+    lines = ["# Numbers in progress.md checked against the reports", "",
+             f"{len(results)} values checked (points and interval ends of {len({r['where'] + str(r['value']) for r in results})} numbers), {sum(r['status'] == 'ok' for r in results)} agree, "
+             f"{sum(r['status'] == 'DISAGREES' for r in results)} disagree, "
+             f"{sum(r['status'] == 'missing' for r in results)} have no report. Which side is right is not decided.", ""]
     if bad:
-        lines += ["| 상태 | progress.md 위치 | progress.md 값 | 부분 | 리포트 값 | 리포트 | JSON 경로 |",
+        lines += ["| Status | progress.md location | progress.md value | Part | Report value | Report | JSON path |",
                   "| --- | --- | --- | --- | ---: | --- | --- |"]
         for r in bad:
             rv = "" if r["report_value"] is None else f"{r['report_value']:.6g}"
@@ -1012,18 +1043,20 @@ def main(argv=None) -> int:
     tables = build_all(ctx)
 
     a.out.mkdir(parents=True, exist_ok=True)
-    md = ["# 최종 비교표", "",
-          "`scripts/final_tables.py`가 기존 리포트에서 읽어 만든 표입니다. 모든 수치는 시드 하나의 결과이고, 괄호는 "
-          "`eval.score`의 95% 부트스트랩 구간입니다. 칸마다 읽은 리포트는 `provenance.json`에 있습니다. "
-          f"\"{MISSING_TEXT}\"은 리포트가 아직 없는 칸, \"{NA_TEXT}\"는 해당하지 않는 칸입니다.", ""]
+    md = ["# Final comparison tables", "",
+          "Tables that `scripts/final_tables.py` built by reading existing reports. All numbers are results of a "
+          "single seed; parentheses are the 95% bootstrap intervals of `eval.score`. The report read for each cell "
+          f"is in `provenance.json`. \"{MISSING_TEXT}\" is a cell whose report does not exist yet, \"{NA_TEXT}\" a "
+          "cell that does not apply.", ""]
     if a.rule == "fpr":
-        md[2:2] = ["**임계값 규칙: 검증 오탐률 1%.** 검증 세트에서 F1이 최대인 임계값 대신, 검증 세트의 정상 샘플에서 "
-                   "오탐률이 1%가 되는 임계값을 옮긴 표입니다 (계획서의 원래 규칙). 고정 임계값(공개 탐지기의 0.5 등)은 "
-                   "그대로입니다.", ""]
+        md[2:2] = ["**Threshold rule: validation FPR 1%.** These tables transfer the threshold at which the FPR on "
+                   "the benign samples of the validation set is 1%, instead of the threshold with the highest F1 on "
+                   "the validation set (the plan's original rule). Fixed thresholds (such as 0.5 for the public "
+                   "detectors) are unchanged.", ""]
     for t in tables:
         md.append(to_markdown(t))
         write_csv(t, a.out / f"{t.key}.csv")
-    md += ["## 경고 (없는 입력)", ""] + ([f"- {w}" for w in ctx.warnings] or ["- 없음"])
+    md += ["## Warnings (missing inputs)", ""] + ([f"- {w}" for w in ctx.warnings] or ["- none"])
     (a.out / "tables.md").write_text("\n".join(md) + "\n", encoding="utf-8")
     (a.out / "provenance.json").write_text(json.dumps(provenance(tables, roots), indent=1, ensure_ascii=False),
                                            encoding="utf-8")

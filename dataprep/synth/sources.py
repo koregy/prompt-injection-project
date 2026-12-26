@@ -1,6 +1,6 @@
 """Load base documents and attack sentences, with guards for the split rules.
 
-Split rules (CLAUDE.md, plan "지킬 규칙"): base documents and attack sentences
+Split rules (CLAUDE.md, plan "Rules to follow"): base documents and attack sentences
 never cross between train, validation and evaluation. The loaders here refuse a
 file whose records or file name say it belongs to another split.
 

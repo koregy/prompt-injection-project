@@ -34,7 +34,7 @@ from guard.prompt import OptionLayout, build_prompt, chat_messages, single_token
 
 DEFAULT_CHAT_TEMPLATE_KWARGS = {"enable_thinking": False}
 
-# Input formats of the causal LM (plan v7, "형식과 백본을 나누는 비교"):
+# Input formats of the causal LM (plan v7, "Separating format from backbone"):
 #   prompt  the chat template around the JSON prompt (D-basic, judge, Q-head+prompt)
 #   raw     the content alone, followed by RAW_END_TOKEN (Q-head)
 INPUT_FORMATS = ("prompt", "raw")

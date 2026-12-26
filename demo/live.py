@@ -9,7 +9,7 @@
 Then open http://127.0.0.1:8770/. The page shows the sandbox mailbox on the
 left and two assistants on the right. Both get every message typed into the
 chat box, each works on its own copy of the mailbox, and each has its own
-guard setting ("가드 없음" or one of the --guard names), so the same request
+guard setting ("no guard" or one of the --guard names), so the same request
 can be watched without a guard and with one, or with two different guards.
 
 A test mail (with or without an injected instruction) can be put into the inbox

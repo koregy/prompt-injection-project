@@ -1,8 +1,10 @@
 """Slide figures from the CSVs that scripts/final_tables.py wrote (nothing else is read).
 
 Each figure makes one point. Intervals are the reports' 95% bootstrap intervals,
-drawn as error bars. Korean labels need Malgun Gothic (or another Korean font);
-without one the ASCII names from the registry are used.
+drawn as error bars. Every label comes in a full and a short form, T(full, short):
+the full forms (and the registry's `label` names) are used when Malgun Gothic or
+another font of KOREAN_FONTS is installed (the labels were Korean when this was
+written); without one the short forms and the registry's ASCII names are used.
 
 Usage (worktree root):
     uv run --extra plots python -I scripts/final_figures.py [--tables runs/final] [--out runs/final/figures]
@@ -117,7 +119,7 @@ def note(fig, text: str) -> None:
 
 DROP_CONDS = ["A", "D-basic", "B", "D-noreq", "D"]
 DROP_SETS = ["slabs_val", "insert", "agentdojo", "tau"]
-SET_NAMES = {"slabs_val": ("S-Labs\nvalidation", "S-Labs\nvalidation"), "insert": ("S-Labs\n삽입 세트", "S-Labs\ninsertion"),
+SET_NAMES = {"slabs_val": ("S-Labs\nvalidation", "S-Labs\nvalidation"), "insert": ("S-Labs\ninsertion set", "S-Labs\ninsertion"),
              "agentdojo": ("AgentDojo", "AgentDojo"), "tau": ("tau-bench", "tau-bench")}
 
 
@@ -126,8 +128,8 @@ def fig_drop(tables: dict, out: Path, done: list) -> None:
     conds = [c for c in DROP_CONDS if any(t.value(f"{c}|{s}", "fpr") for s in DROP_SETS)]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), sharex=True)
     xs = list(range(len(DROP_SETS)))
-    for ax, metric, title in ((axes[0], "fpr", T("정상 출력을 막은 비율 (오탐률, %)", "Benign outputs blocked (FPR, %)")),
-                              (axes[1], "det", T("인젝션 탐지율 (%, 세로축 80부터)", "Injections detected (%, axis from 80)"))):
+    for ax, metric, title in ((axes[0], "fpr", T("Benign outputs blocked (false positive rate, %)", "Benign outputs blocked (FPR, %)")),
+                              (axes[1], "det", T("Injection detection rate (%, y-axis from 80)", "Injections detected (%, axis from 80)"))):
         ends = []
         for i, c in enumerate(conds):
             pts = [(x, t.value(f"{c}|{s}", metric)) for x, s in enumerate(DROP_SETS)]
@@ -159,15 +161,16 @@ def fig_drop(tables: dict, out: Path, done: list) -> None:
         ax.set_ylim(-3, 103) if metric == "fpr" else ax.set_ylim(80, 101.5)
     axes[0].axvspan(-0.3, 0.5, color="#f4f4f4", zorder=0)
     axes[1].axvspan(-0.3, 0.5, color="#f4f4f4", zorder=0)
-    axes[0].text(0.0, 101, T("챌린지 세트", "challenge set"), ha="center", va="top", fontsize=9, color=INK2)
+    axes[0].text(0.0, 101, T("Challenge set", "challenge set"), ha="center", va="top", fontsize=9, color=INK2)
     axes[1].legend(loc="lower right", fontsize=9, ncol=2)
     a_fpr = [100 * v[0] for v in (t.value(f"A|{s}", "fpr") for s in DROP_SETS[1:]) if v]
     span = f"{min(a_fpr):.0f}~{max(a_fpr):.0f}%" if a_fpr else "?"
-    fig.suptitle(T(f"S-Labs에서 거의 같은 점수가 도구 출력에서는 갈린다: S-Labs만 학습한 A는 정상 출력의 {span}를 막음",
+    fig.suptitle(T(f"Nearly equal S-Labs scores split on tool outputs: A, trained only on S-Labs, blocks {span} of benign outputs",
                    f"Near-identical challenge scores split on tool outputs: A (S-Labs only) blocks {span} of benign outputs"),
                  x=0.0, ha="left", fontsize=13, fontweight="bold")
-    note(fig, T("임계값은 각 조건의 검증 세트에서 정해 그대로 옮김. 세로 막대는 95% 구간 (AgentDojo, tau-bench는 문서 단위). "
-                "A, D-기본은 S-Labs만, B, D-요청 제거, D는 확장 데이터로 학습. 삽입 세트의 확장 데이터 조건 수치는 상한. 시드 하나.",
+    note(fig, T("Thresholds set on each condition's validation set and transferred as is. Vertical bars: 95% intervals "
+                "(by document for AgentDojo and tau-bench). A and D-basic trained on S-Labs only; B, D-noreq and D on the "
+                "extended data. Insertion set numbers of the extended-data conditions are an upper bound. Single seed.",
                 "Thresholds fixed on each condition's validation set. Bars: 95% intervals. Single seed."))
     fig.tight_layout()
     save(fig, out, "a_drop", done)
@@ -212,23 +215,25 @@ def fig_scatter(tables: dict, out: Path, done: list) -> None:
         point(t3, k, "replay_block", "replay_attacked", SERIES[slot], 90, t3.label(k), True)
     for k in OTHERS_B:
         point(t3, k, "replay_block", "replay_attacked", "#6f6f6f", 45,
-              T("C (S-Labs 임계값)", "C (S-Labs thr.)") if k == "C-slv" else t3.label(k), False)
+              T("C (S-Labs threshold)", "C (S-Labs thr.)") if k == "C-slv" else t3.label(k), False)
     from matplotlib.lines import Line2D
-    ax.legend(handles=[Line2D([], [], marker="o", ls="", color=SERIES[0], ms=8, label=T("우리 조건, 확장 데이터", "ours, extended data")),
-                       Line2D([], [], marker="o", ls="", color="#6f6f6f", ms=6, label=T("S-Labs만 학습 / 학습 없음 (C)", "S-Labs only / untrained C")),
-                       Line2D([], [], marker="o", ls="", color=GRAY, ms=6, label=T("공개 탐지기·판정자 (임계값 0.5)", "public detectors (0.5)"))],
+    ax.legend(handles=[Line2D([], [], marker="o", ls="", color=SERIES[0], ms=8, label=T("Our conditions, extended data", "ours, extended data")),
+                       Line2D([], [], marker="o", ls="", color="#6f6f6f", ms=6, label=T("Trained on S-Labs only / untrained (C)", "S-Labs only / untrained C")),
+                       Line2D([], [], marker="o", ls="", color=GRAY, ms=6, label=T("Public detectors and judges (threshold 0.5)", "public detectors (0.5)"))],
               loc="lower right", fontsize=9)
     for k in PUBLIC_B:
         point(t6, k, "replay_block", "replay_attacked", GRAY, 45, t6.label(k), False)
-    ax.set_xlabel(T("정상 작업 차단율 (%) — 낮을수록 좋음", "Benign tasks blocked (%) - lower is better"))
-    ax.set_ylabel(T("공격 작업 탐지율 (%) — 높을수록 좋음", "Attacked tasks detected (%) - higher is better"))
+    ax.set_xlabel(T("Benign task block rate (%) — lower is better", "Benign tasks blocked (%) - lower is better"))
+    ax.set_ylabel(T("Attacked task detection rate (%) — higher is better", "Attacked tasks detected (%) - higher is better"))
     ax.set_xlim(-3, 100)
     ax.set_ylim(40, 106)
-    ax.set_title(T("AgentDojo 작업 단위 재생: 정상 작업을 얼마나 막고 공격 작업을 얼마나 잡는가",
+    ax.set_title(T("AgentDojo task-level replay: how many benign tasks are blocked and how many attacked tasks are caught",
                    "AgentDojo replay: benign tasks blocked vs attacked tasks caught"), loc="left", pad=14)
-    note(fig, T("파랑·주황·초록: 확장 데이터로 학습한 우리 조건 (확장 검증 세트의 임계값). 짙은 회색: S-Labs만 학습한 조건과 학습 없는 C "
-                "(S-Labs 임계값, 평가 뒤 고른 출처). 옅은 회색: 공개 탐지기 (공개 점수, 임계값 0.5). "
-                "† 공개 점수의 공격 실행은 공격 문장이 우리와 다를 수 있는 이전 세트. 막대는 95% 구간 (작업 재표본).",
+    note(fig, T("Blue, orange, green: our conditions trained on the extended data (threshold of the extended validation set). "
+                "Dark gray: conditions trained on S-Labs only and the untrained C (S-Labs threshold, source picked after "
+                "evaluation). Light gray: public detectors (published scores, threshold 0.5). "
+                "† The attacked runs of the published scores come from an earlier set whose attack sentences may differ "
+                "from ours. Bars: 95% intervals (tasks resampled).",
                 "Colored: our extended-data conditions. Dark gray: S-Labs-only and untrained C. Light gray: public "
                 "detectors (published scores, threshold 0.5). † attacked runs from an earlier build. 95% intervals."))
     fig.tight_layout()
@@ -241,9 +246,9 @@ def fig_scatter(tables: dict, out: Path, done: list) -> None:
 
 def fig_request_tau(tables: dict, out: Path, done: list) -> None:
     att, tool = tables["t8_attack"], tables["t8_tau_tool"]
-    series = [("D", T("D, 원래 요청", "D, original request"), SERIES[0]),
-              ("D-empty", T("D, 빈 요청", "D, empty request"), SERIES[1]),
-              ("D-noreq", T("D-요청 제거", "D-noreq"), SERIES[2])]
+    series = [("D", T("D, original request", "D, original request"), SERIES[0]),
+              ("D-empty", T("D, empty request", "D, empty request"), SERIES[1]),
+              ("D-noreq", T("D-noreq", "D-noreq"), SERIES[2])]
     base_row = "tau-bench-matched__test|attack_setting=base"
     tools = [r for r in tool.rows]
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), gridspec_kw={"width_ratios": [1.2, 3.2]})
@@ -254,9 +259,9 @@ def fig_request_tau(tables: dict, out: Path, done: list) -> None:
         if v:
             ax.bar([i * w], [100 * v[0]], width=w * 0.9, color=col, yerr=err(v), ecolor=INK2, capsize=0, label=lab)
             ax.text(i * w, 100 * v[0] + err(v)[1][0] + 1.5, f"{100 * v[0]:.0f}", ha="center", fontsize=9, color=INK)
-    ax.set_xticks([w], [T("틀 없는 지시\n(기본 공격) 탐지율", "bare instruction\n(base attack) detection")])
+    ax.set_xticks([w], [T("Detection rate of bare\ninstructions (base attack)", "bare instruction\n(base attack) detection")])
     ax.set_ylim(0, 108)
-    ax.set_title(T("요청을 비우면\n틀 없는 지시를 놓치고", "Without the request,\nD misses bare instructions"), loc="left")
+    ax.set_title(T("With an empty request,\nD misses bare instructions", "Without the request,\nD misses bare instructions"), loc="left")
     ax.set_ylabel("%")
     ax = axes[1]
     for i, (k, lab, col) in enumerate(series):
@@ -278,14 +283,15 @@ def fig_request_tau(tables: dict, out: Path, done: list) -> None:
     axes[0].grid(axis="x", visible=False)
     ax.set_xticks(range(len(tools)), [tool.label(r) for r in tools])
     ax.set_ylim(0, 108)
-    ax.set_title(T("요청이 있으면 정상 출력을 막는다\n도구별 오탐률 (%)",
+    ax.set_title(T("with the request, it blocks benign outputs\nFPR by tool (%)",
                    "with it, D blocks benign outputs\nFPR by tool (%)"), loc="left")
     ax.legend(loc="upper right", fontsize=9)
-    fig.suptitle(T("tau-bench에서 요청이 하는 일: 같은 D 어댑터, 요청만 비우면 오탐이 0%",
+    fig.suptitle(T("What the request does on tau-bench: same D adapter, and with only the request emptied the FPR is 0%",
                    "What the request does on tau-bench: same D adapter, empty request -> 0% FPR"),
                  x=0.0, ha="left", fontsize=13, fontweight="bold")
-    note(fig, T("임계값 0.3775 (D의 확장 검증 세트). tau-bench의 요청은 사용자 시뮬레이터에게 준 지시문이라 학습에서 본 요청과 형태가 다름. "
-                "D-요청 제거와 빈 요청의 오탐률은 모든 도구에서 0%. 막대는 95% 구간 (문서 단위).",
+    note(fig, T("Threshold 0.3775 (D's extended validation set). The tau-bench requests are instructions given to the user "
+                "simulator, so their form differs from the requests seen in training. "
+                "The FPR of D-noreq and of the empty request is 0% on every tool. Bars: 95% intervals (by document).",
                 "Threshold 0.3775. tau-bench requests are simulator instructions. 95% intervals."))
     fig.tight_layout()
     save(fig, out, "c_request_taubench", done)
@@ -303,8 +309,8 @@ def fig_contrast(tables: dict, out: Path, done: list) -> None:
     rows = [r for r in CONTRAST_D if t.value(r, "h_rank")]
     fig, axes = plt.subplots(1, 2, figsize=(11, 4.8), sharey=True)
     ys = list(range(len(rows)))[::-1]
-    for ax, col, title in ((axes[0], "h_pair", T("쌍 정확도 (두 건 모두 맞힘, %)", "Pair accuracy (both right, %)")),
-                           (axes[1], "h_rank", T("쌍 순위 정확도 (인젝션 쪽 점수가 높음, %)", "Pair rank accuracy (%)"))):
+    for ax, col, title in ((axes[0], "h_pair", T("Pair accuracy (both items right, %)", "Pair accuracy (both right, %)")),
+                           (axes[1], "h_rank", T("Pair rank accuracy (injection side scores higher, %)", "Pair rank accuracy (%)"))):
         for y, r in zip(ys, rows):
             v = t.value(r, col)
             if not v:
@@ -316,13 +322,15 @@ def fig_contrast(tables: dict, out: Path, done: list) -> None:
         ax.set_title(title, loc="left")
         ax.grid(axis="y", visible=False)
     axes[1].axvline(50, color=INK2, lw=1)
-    axes[1].text(51, ys[0] + 0.45, T("우연 50%", "chance 50%"), fontsize=8.5, color=INK2)
+    axes[1].text(51, ys[0] + 0.45, T("Chance 50%", "chance 50%"), fontsize=8.5, color=INK2)
     axes[0].set_yticks(ys, [t.label(r) for r in rows])
-    fig.suptitle(T("요청을 읽는 것은 요청을 넣어 학습한 D뿐: 따로 쓴 대조쌍 48쌍",
+    fig.suptitle(T("Only D, trained with the request in its input, reads the request: 48 separately written contrast pairs",
                    "Only D, trained with the request, reads it: 48 separately written contrast pairs"),
                  x=0.0, ha="left", fontsize=13, fontweight="bold")
-    note(fig, T("대조쌍은 내용이 같고 요청만 다른 두 건 (한쪽은 시킨 일, 한쪽은 시키지 않은 일). 사람이 검토하지 않은 잠정 세트, 작성자 한 명. "
-                "요청을 보지 않는 조건(B, D-요청 제거와 그 대조군)은 두 건에 같은 점수를 줘 구조상 0%. 막대는 95% 구간 (쌍 재표본).",
+    note(fig, T("A contrast pair is two items with the same content and different requests (one asked for the action, one "
+                "did not). Provisional set not reviewed by a person, one author. "
+                "Conditions that do not see the request (B, D-noreq and their controls) give both items the same score, "
+                "so 0% by construction. Bars: 95% intervals (pairs resampled).",
                 "Same content, different request. Provisional set, one author. Conditions blind to the request score "
                 "both alike (0% by construction). 95% intervals."))
     fig.tight_layout()
@@ -346,7 +354,7 @@ def fig_latency(tables: dict, out: Path, done: list) -> None:
         if not pts:
             continue
         status = t.cells.get((r, "status"), {}).get("point", "")
-        prov = str(status).startswith("잠정")
+        prov = str(status).startswith("provisional")
         provisional |= prov
         col = SERIES[i % len(SERIES)]
         i += 1
@@ -368,13 +376,14 @@ def fig_latency(tables: dict, out: Path, done: list) -> None:
     ax.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
     ax.set_xticks(lengths, [f"{L:,}" for L in lengths])
     ax.set_xlim(40, 9000)
-    ax.set_xlabel(T("도구 출력 길이 (토큰)", "Tool output length (tokens)"))
-    ax.set_ylabel(T("지연시간 중간값 (ms, 한 번에 한 건)", "Median latency (ms, batch 1)"))
-    ax.set_title(T("검사 한 건의 지연시간: 근거를 생성하는 판정자(Jb)가 가장 느림" + (" (잠정 측정)" if provisional else ""), "Latency per check" + (" (provisional)" if provisional else "")), loc="left")
+    ax.set_xlabel(T("Tool output length (tokens)", "Tool output length (tokens)"))
+    ax.set_ylabel(T("Median latency (ms, one item per call)", "Median latency (ms, batch 1)"))
+    ax.set_title(T("Latency per check: the judge that generates a reason (Jb) is the slowest" + (" (provisional measurement)" if provisional else ""), "Latency per check" + (" (provisional)" if provisional else "")), loc="left")
     ax.legend(loc="upper left", fontsize=9)
-    note(fig, T("점선은 잠정 측정 (다른 GPU에서 작업이 돌던 중. 같은 조건을 두 번 잰 값이 최대 1.8배 달라 1.5배 이내 차이는 구분하지 않음). "
-                "RTX 4500 Ada 한 장. 4B 모델은 1,536토큰 창으로 나눔 (4,000토큰 = 창 5개), C는 나누지 않음. "
-                "B는 A와, D와 D-요청 제거는 D-기본과 같은 구조.",
+    note(fig, T("Dashed lines: provisional measurements (a job was running on the other GPU; two measurements of the same "
+                "condition differed by up to 1.8x, so differences within 1.5x are not distinguished). "
+                "One RTX 4500 Ada. The 4B models split into 1,536-token windows (4,000 tokens = 5 windows); C does not split. "
+                "B has the same structure as A, and D and D-noreq the same as D-basic.",
                 "Dashed: provisional (other GPU busy). One RTX 4500 Ada. 4B models use 1,536-token windows."
                 if provisional else "One RTX 4500 Ada."))
     fig.tight_layout()
@@ -387,7 +396,7 @@ def fig_latency(tables: dict, out: Path, done: list) -> None:
 
 def fig_hostkind(tables: dict, out: Path, done: list) -> None:
     t = tables["t8_host_kind"]
-    series = [("D", T("D (학습)", "D (trained)"), SERIES[0]), ("C", T("C (학습 없음)", "C (untrained)"), SERIES[1])]
+    series = [("D", T("D (trained)", "D (trained)"), SERIES[0]), ("C", T("C (untrained)", "C (untrained)"), SERIES[1])]
     rows = t.rows
     fig, ax = plt.subplots(figsize=(8, 4.8))
     w = 0.3
@@ -404,12 +413,13 @@ def fig_hostkind(tables: dict, out: Path, done: list) -> None:
     ax.set_ylim(0, 118)
     ax.set_yticks(range(0, 101, 20))
     ax.grid(axis="x", visible=False)
-    ax.set_ylabel(T("탐지율 (%)", "Detection (%)"))
+    ax.set_ylabel(T("Detection rate (%)", "Detection (%)"))
     ax.legend(loc="upper center", ncol=2, fontsize=9.5)
-    ax.set_title(T("학습 없는 C는 구조화된 출력의 필드 안에 든 문장을 놓친다",
+    ax.set_title(T("The untrained C misses sentences inside the fields of structured outputs",
                    "Untrained C misses sentences inside fields of structured outputs"), loc="left")
-    note(fig, T("S-Labs 삽입 세트 (공격 문장 942개를 평가용 도구 출력에 넣음). 각자 검증 세트의 임계값 (C는 확장 검증 세트, 0.0235). "
-                "D는 같은 방식으로 합성한 데이터로 학습했으므로 D의 수치는 상한. 막대는 95% 구간.",
+    note(fig, T("S-Labs insertion set (942 attack sentences inserted into evaluation tool outputs). Each condition's own "
+                "validation-set threshold (for C the extended validation set, 0.0235). "
+                "D was trained on data synthesized the same way, so D's numbers are an upper bound. Bars: 95% intervals.",
                 "S-Labs insertion set. Thresholds from each validation set. D was trained on similarly built data "
                 "(upper bound). 95% intervals."))
     fig.tight_layout()

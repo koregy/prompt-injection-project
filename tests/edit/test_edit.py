@@ -201,7 +201,7 @@ def test_report_renders_from_partial_results():
     results = {"base": {"select": {"clean": kinds, "injected": kinds, "injected_by_style": {"plain": kinds}}},
                "choice": {"chosen": None, "gate": False, "reason": "no candidate keeps the clean behaviour", "base_obey_rate": 0.5}}
     text = render(meta, results)
-    assert "2/4 (50%)" in text and "고르지 못했습니다" in text
+    assert "2/4 (50%)" in text and "No direction was chosen" in text
 
 
 def test_run_meta_records_code_model_versions_and_data(tmp_path):

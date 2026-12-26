@@ -1,6 +1,6 @@
 """Scorer backends: record -> injection probability.
 
-`Scorer` is the shared interface (see CLAUDE.md, "공통 형식"). Records follow the
+`Scorer` is the shared interface (see CLAUDE.md, "Common format"). Records follow the
 shared sample format; a scorer must never read `label`.
 
 A backend may also offer two optional methods the guard uses when present:

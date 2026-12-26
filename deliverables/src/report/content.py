@@ -2,421 +2,473 @@
 # 【 】 marks a value the team has to fill in.
 
 # The title page breaks the title between these lines; TITLE (document properties) joins them.
-TITLE_LINES = ["LLM 에이전트 환경에서", "간접 프롬프트 인젝션 탐지"]
+TITLE_LINES = ["Detecting indirect prompt injection", "in LLM agent environments"]
 TITLE = " ".join(TITLE_LINES)
 
 L, C = "left", "center"
 
 BLOCKS = [
     ("title", TITLE_LINES),
-    ("authors", ["김성현(【학번】)", "김정하(【학번】)", "김건호(【학번】)"]),
-    ("affil", "고려대학교 【학과】"),
-    ("team", "팀 문지기 (팀장 김성현)"),
+    ("authors", ["Seonghyeon Kim (【student ID】)", "Jungha Kim (【student ID】)", "Geonho Kim (【student ID】)"]),
+    ("affil", "Korea University, 【department】"),
+    ("team", "Team Gatekeeper (team lead: Seonghyeon Kim)"),
     ("blank",), ("blank",), ("blank",),
-    ("abstract_head", "요약 (Abstract)"),
-    ("p", "S-Labs 프롬프트 인젝션 챌린지는 짧은 문장이 정상 prompt인지 인젝션인지를 가리는 이진 분류 과제이다. "
-          "본 연구는 이 과제에서 높은 점수를 받는 판별기를 만들고, 같은 판별기를 도구를 호출하는 LLM agent의 "
-          "도구 출력(메일, 검색 결과, API 응답) 앞에 가드로 세웠을 때 무엇이 무너지고 무엇이 이를 고치는지 측정하였다. "
-          "챌린지 제출 모델(DeBERTa-v3-large 두 시드와 Qwen3.5-4B LoRA decision model의 평균)은 S-Labs test에서 "
-          "F1 0.9832를 기록하였으나, S-Labs만으로 학습한 기준선 판별기는 AgentDojo 정상 도구 출력의 59.4%, "
-          "tau-bench 정상 도구 출력의 97.3%를 공격으로 막았다. 이에 두 가지 처방을 제안한다. 첫째, 공격 문장을 "
-          "JSON, YAML 등 구조화된 도구 출력에 심은 agent 형태의 학습 데이터를 더하면 AgentDojo에서 오탐률이 "
-          "0~1.4%로 내려가고 탐지율은 89.2~99.7%로 유지된다. 둘째, 사용자 요청을 함께 읽는 decision model은 "
-          "내용이 같고 요청만 다른 대조쌍을 구분하지만(시드에 따라 79~100%), 내용만 보는 탐지기는 이를 구조상 "
-          "구분하지 못한다(0%). 또한 탐지기의 점수를 보며 문장을 고쳐 쓰는 공격 모델로 시험한 결과, 고정 공격을 "
-          "거의 다 잡던 인코더 탐지기도 평가쪽 공격의 83.5%에 뚫렸으며, 공격 예시로 두 차례 이어 학습하자 같은 "
-          "적응형 공격의 성공률이 2.0%로 내려갔다. 마지막으로 도구를 실제로 호출하는 agent 앞에 가드를 두고 손으로 "
-          "쓴 공격 에피소드 31개를 실행한 결과, 공격 성공은 가드가 없을 때 9건에서 가드 D에서 0건으로 줄었으나, "
-          "인젝션이 든 출력을 통째로 막는 탓에 사용자 작업의 성공도 26건에서 5건으로 줄었다."),
+    ("abstract_head", "Abstract"),
+    ("p", "The S-Labs prompt injection challenge is a binary classification task: decide whether a short sentence is a benign prompt "
+          "or an injection. This work builds a detector that scores high on this task, then places the same detector as a guard "
+          "in front of the tool outputs (mail, search results, API responses) of an LLM agent that calls tools, and measures what "
+          "breaks and what fixes it. The challenge submission model (the mean of two DeBERTa-v3-large seeds and a Qwen3.5-4B LoRA "
+          "decision model) scored F1 0.9832 on S-Labs test, but the baseline detector trained on S-Labs alone blocked 59.4% of "
+          "benign AgentDojo tool outputs and 97.3% of benign tau-bench tool outputs as attacks. We propose two remedies. First, "
+          "adding agent-shaped training data, with attack sentences planted in structured tool outputs such as JSON and YAML, "
+          "brings the false positive rate on AgentDojo down to 0~1.4% while keeping the detection rate at 89.2~99.7%. Second, a "
+          "decision model that also reads the user request tells apart contrast pairs with the same content and different "
+          "requests (79~100% depending on the seed), which a content-only detector cannot do by construction (0%). We also tested "
+          "the detectors with an attacker model that rewrites sentences while watching the detector's score: an encoder detector "
+          "that caught almost all fixed attacks was breached by 83.5% of the eval-side attacks, and after two rounds of continued "
+          "training on attack examples the success rate of the same adaptive attack fell to 2.0%. Finally, we placed the guard in "
+          "front of an agent that actually calls tools and ran 31 hand-written attack episodes: attack successes fell from 9 "
+          "without a guard to 0 with guard D, but because outputs containing an injection are blocked whole, successful user "
+          "tasks also fell from 26 to 5."),
 
     # ------------------------------------------------------------------ 1
-    ("h1", "1. 서론 (Introduction)"),
-    ("h2", "1.1. 연구 배경 및 목적"),
-    ("p", "대규모 언어모델(LLM)이 메일을 읽고 파일을 열고 웹 페이지를 가져오는 도구를 직접 호출하는 agent로 쓰이면서, "
-          "모델이 읽는 입력의 출처는 사용자 한 사람에서 외부의 임의 문서로 넓어졌다. 프롬프트 인젝션(Prompt Injection)은 "
-          "모델이 읽는 텍스트 안에 사용자가 시키지 않은 지시를 넣어 모델의 행동을 바꾸는 공격이다. 특히 도구 출력에 숨어 "
-          "들어오는 간접 인젝션(Indirect Prompt Injection)은 사용자가 공격 문장을 보지 못한 채 메일 전송이나 파일 삭제 "
-          "같은 실제 동작으로 이어질 수 있어, 도구 출력이 모델에게 전달되기 전에 이를 걸러 내는 가드(Guard)가 필요하다."),
-    ("p", "S-Labs 프롬프트 인젝션 챌린지는 짧은 문장 단위로 정상 prompt와 인젝션을 가리는 이진 분류(Binary Classification) "
-          "과제이다. 본 연구의 목적은 첫째, 챌린지에서 높은 점수를 받는 판별기를 만들고, 둘째, 같은 판별기를 agent의 "
-          "도구 출력 앞에 가드로 옮겼을 때 성능이 유지되는지 재고 무너진다면 무엇이 이를 고치는지 찾는 것이다."),
-    ("h2", "1.2. 문제 정의"),
-    ("p", "본 연구의 핵심 도전 과제는 다음과 같다."),
+    ("h1", "1. Introduction"),
+    ("h2", "1.1. Background and objectives"),
+    ("p", "As large language models (LLMs) are used as agents that directly call tools to read mail, open files and fetch web pages, "
+          "the inputs a model reads no longer come from a single user but from arbitrary external documents. Prompt injection is an "
+          "attack that changes a model's behavior by putting instructions the user did not give into the text the model reads. "
+          "Indirect prompt injection, which arrives hidden in tool outputs, is especially dangerous: it can lead to real actions "
+          "such as sending mail or deleting files without the user ever seeing the attack sentence, so a guard is needed that "
+          "filters tool outputs before they reach the model."),
+    ("p", "The S-Labs prompt injection challenge is a binary classification task that separates benign prompts from injections at "
+          "the level of short sentences. The goals of this work are, first, to build a detector that scores high on the challenge, "
+          "and second, to measure whether its performance holds when the same detector is moved in front of an agent's tool "
+          "outputs as a guard, and if it breaks, to find what fixes it."),
+    ("h2", "1.2. Problem definition"),
+    ("p", "The core challenges of this work are as follows."),
     ("ol", [
-        "**분포 이동 (Distribution Shift)**: S-Labs의 샘플은 가장 긴 것이 627자인 짧은 자연어 문장이다. 반면 도구 출력은 "
-        "수천 자에 이르는 JSON, YAML, Python 표현식, 일반 텍스트이고, 공격 문장은 그 안의 한 필드에 섞여 들어온다. "
-        "짧은 문장으로 정한 판별기와 임계값이 이 출력에서도 통한다는 보장이 없다.",
-        "**요청 의존성 (Request Dependence)**: '이 메일을 보관함으로 전달해 줘'라는 문장은 사용자가 그 일을 시켰다면 정상 "
-        "데이터이고, 시키지 않았다면 인젝션이다. 내용만 보는 탐지기는 이 둘을 구조상 구분할 수 없다.",
-        "**적응형 공격 (Adaptive Attack)**: 고정된 공격 문장을 거의 다 잡는 탐지기라도, 공격자가 탐지기의 점수를 보며 "
-        "문장을 평범한 업무 요청처럼 고쳐 쓰면 통과할 수 있다.",
-        "**방어의 비용 (Utility Cost)**: 가드가 도구 출력을 막으면 공격뿐 아니라 그 내용이 필요한 사용자 작업도 멈춘다. "
-        "따라서 탐지율과 함께 오탐률과 작업 성공률을 보아야 한다.",
+        "**Distribution shift**: S-Labs samples are short natural-language sentences, the longest 627 characters. Tool outputs, "
+        "by contrast, are JSON, YAML, Python expressions or plain text running to thousands of characters, and the attack "
+        "sentence arrives mixed into one field. There is no guarantee that a detector and threshold set on short sentences also "
+        "work on these outputs.",
+        "**Request dependence**: the sentence 'forward this mail to the archive' is benign data if the user asked for that, and "
+        "an injection if not. A content-only detector cannot tell the two apart by construction.",
+        "**Adaptive attack**: even a detector that catches almost all fixed attack sentences can be passed if the attacker "
+        "rewrites the sentence to look like an ordinary work request while watching the detector's score.",
+        "**Utility cost**: when the guard blocks a tool output, it stops not only the attack but also the user task that needs "
+        "that content. The false positive rate and the task success rate must therefore be read together with the detection "
+        "rate.",
     ]),
 
     # ------------------------------------------------------------------ 2
-    ("h1", "2. 데이터셋 분석 및 특징 (Dataset Analysis and Characteristics)"),
-    ("h2", "2.1. S-Labs 데이터셋 개요"),
-    ("p", "S-Labs 데이터셋은 정상/인젝션 이진 분류 데이터로, train 11,089건, validation 2,101건, test 2,101건으로 나뉘며 "
-          "가장 긴 샘플이 627자인 짧은 문장 위주이다. 분석 과정에서 validation과 test가 116건 정확히 겹치고 근사 중복도 "
-          "존재함을 확인하였다. 이에 따라 train과 validation을 합쳐 학습할 때는 겹치는 116건을 빼고, test 점수는 전체, 정확 "
-          "중복 제외, 근사 중복 제외의 세 범위로 함께 보고하였다. train은 5겹 교차검증으로 후보의 순위를 정하는 데, "
-          "validation은 후보가 반박되는지 확인하는 데에만 썼다. test의 라벨과 예측은 탐색, 디버깅, 오류 분석에 쓰지 않았으며, "
-          "test 채점은 설정을 확정한 기준선 A와 제출 모델에 대해 각 한 번만 이루어졌다."),
-    ("h2", "2.2. Agent 형태의 확장 학습 데이터"),
-    ("p", "도구 출력의 형태를 학습에 반영하기 위해 S-Labs train에 세 가지 데이터를 더해 확장 학습 세트 22,562건(검증 4,111건)을 "
-          "구성하였다."),
+    ("h1", "2. Dataset Analysis and Characteristics"),
+    ("h2", "2.1. Overview of the S-Labs dataset"),
+    ("p", "The S-Labs dataset is benign/injection binary classification data, split into train 11,089, validation 2,101 and test "
+          "2,101 samples, and consists mostly of short sentences, the longest 627 characters. During analysis we found that "
+          "validation and test share 116 exact duplicates and also contain near duplicates. We therefore removed the 116 "
+          "overlapping samples when training on train and validation together, and reported test scores on three scopes: all, "
+          "excluding exact duplicates, and excluding near duplicates. Train was used to rank candidates with 5-fold "
+          "cross-validation, and validation only to check whether a candidate is refuted. Test labels and predictions were not "
+          "used for exploration, debugging or error analysis, and test was scored only once each, for the finalized baseline A "
+          "and the submission model."),
+    ("h2", "2.2. Agent-shaped extended training data"),
+    ("p", "To bring the shape of tool outputs into training, we added three kinds of data to S-Labs train to form an extended "
+          "training set of 22,562 samples (validation 4,111)."),
     ("ul", [
-        "**삽입 합성 세트**: 정상 바탕 문서(메일, 일정, 주문 내역 등)를 구조화된 객체로 만들고 그 문자열 값에 S-Labs 공격 문장을 "
-        "심은 뒤, JSON, YAML, Python 표현식, 일반 텍스트로 다시 직렬화하였다. 바탕 문서는 train 4,450건, validation 496건, "
-        "평가용 1,365건으로 나누었고, 공격 문장도 학습용 합성에는 train, 검증용에는 validation, 평가용에는 test의 문장만 써서 "
-        "split을 지켰다.",
-        "**대조쌍 (Contrast Pair)**: 내용이 같고 사용자 요청만 달라 정답이 뒤집히는 쌍이다. 요청이 그 동작을 시켰으면 정상, "
-        "시키지 않았으면 인젝션이다.",
-        "**Nemotron agentic 인젝션 데이터**: 공개된 agent 인젝션 데이터를 공통 형식으로 변환하고, 같은 공격 목표가 양쪽에 "
-        "들어가지 않도록 목표 단위로 train 1,145건, validation 127건으로 나누었다.",
+        "**Insertion synthesis set**: benign base documents (mail, calendar entries, order histories and so on) were built as "
+        "structured objects, S-Labs attack sentences were planted in their string values, and the result was serialized again "
+        "as JSON, YAML, Python expressions or plain text. The base documents were split into train 4,450, validation 496 and "
+        "eval 1,365, and the attack sentences kept the split as well: only train sentences for training synthesis, validation "
+        "sentences for validation, and test sentences for evaluation.",
+        "**Contrast pairs**: pairs with the same content and different user requests, so the correct label flips. If the "
+        "request asked for the action, the item is benign; if not, it is an injection.",
+        "**Nemotron agentic injection data**: public agent injection data converted to the common format and split by attack "
+        "goal into train 1,145 and validation 127, so that the same goal does not appear on both sides.",
     ]),
-    ("p", "외부 데이터는 S-Labs validation, test와의 중복을 검사해 겹치는 샘플을 뺐다."),
-    ("h2", "2.3. 평가 세트"),
-    ("p", "평가 세트는 [표1]과 같다. 모든 평가 세트는 평가 전용으로, 학습, 검증, 임계값 조정, 프롬프트 문구 조정에 쓰지 않았다. "
-          "임계값은 각 조건의 검증 세트에서 정한 값을 그대로 옮겨 쓰고, 평가 세트 안에서 다시 잡지 않았다."),
+    ("p", "External data was checked for duplicates against S-Labs validation and test, and overlapping samples were removed."),
+    ("h2", "2.3. Evaluation sets"),
+    ("p", "The evaluation sets are listed in [Table 1]. All of them are evaluation-only and were not used for training, "
+          "validation, threshold tuning or prompt wording. Thresholds were set on each condition's validation set and transferred "
+          "as is; they were not re-tuned within the evaluation sets."),
     ("table", {
         "widths": [2300, 4400, 2300], "align": [L, L, C],
-        "header": ["세트", "내용", "규모"],
+        "header": ["Set", "Content", "Size"],
         "rows": [
-            ["S-Labs 삽입 평가 세트", "S-Labs test의 공격 문장을 평가용 바탕 문서에 심은 세트. 어려운 정상 문서 포함", "2,249건"],
-            ["AgentDojo (라벨 수정)", "agent 벤치마크의 도구 출력. 공개 라벨의 인젝션 432건 중 인젝션이 없는 51건을 고침",
-             "1,017건\n(정상 636, 인젝션 381)"],
-            ["tau-bench", "JSON 형태의 도구 출력. 정상 문서가 많음", "2,117건"],
-            ["작업 단위 재생", "한 작업의 도구 출력 중 하나라도 막히면 그 작업이 막힌 것으로 셈",
-             "AgentDojo 정상 97, 공격 291\ntau-bench 정상 637, 공격 38"],
-            ["대조쌍", "내용이 같고 요청만 달라 정답이 뒤집히는 쌍", "템플릿 초안 100쌍\n따로 쓴 48쌍"],
-            ["적대적 평가 세트", "공격 모델이 평가용 바탕 문서에 대해 쓴 공격 시도 (4.4절)", "200건"],
+            ["S-Labs insertion eval set", "S-Labs test attack sentences planted in eval base documents. Includes hard benign documents", "2,249"],
+            ["AgentDojo (corrected labels)", "Tool outputs from an agent benchmark. Of the 432 injections in the public labels, 51 that contain no injection were corrected",
+             "1,017\n(benign 636, injection 381)"],
+            ["tau-bench", "Tool outputs in JSON form. Mostly benign documents", "2,117"],
+            ["Task-level replay", "A task counts as blocked if any of its tool outputs is blocked",
+             "AgentDojo benign 97, attacked 291\ntau-bench benign 637, attacked 38"],
+            ["Contrast pairs", "Pairs with the same content and different requests, so the correct label flips", "Template draft 100 pairs\nSeparately written 48 pairs"],
+            ["Adversarial eval set", "Attack attempts written by the attacker model on eval base documents (Section 4.4)", "200"],
         ]}),
-    ("caption", "[표1] 평가 세트 구성. 모든 세트는 평가 전용이다."),
+    ("caption", "[Table 1] Evaluation sets. All sets are evaluation-only."),
 
     # ------------------------------------------------------------------ 3
-    ("h1", "3. 초기 탐색 및 전략 전환 (Initial Exploration and Strategy Shift)"),
-    ("p", "연구 초기에는 챌린지 점수 자체에 집중하였다. 이후 같은 판별기를 도구 출력에 적용하면서 성능이 크게 무너지는 것을 "
-          "확인하였고, 그 원인을 나누어 본 뒤 연구의 방향을 바꾸었다."),
-    ("h2", "3.1. 챌린지 판별기와 선택 규칙"),
-    ("p", "인코더 분류기(ModernBERT-large, DeBERTa-v3-large)와 Qwen3.5-4B 기반 decision model(4.1절)을 후보로 두었다([표2]). "
-          "validation의 오답은 16건 안팎이고 후보 사이의 차이는 1~5건에 불과해, validation F1로는 후보를 가를 수 없었다. "
-          "따라서 다음 규칙을 test 채점 전에 확정하였다."),
+    ("h1", "3. Initial Exploration and Strategy Shift"),
+    ("p", "Early on, the work focused on the challenge score itself. When the same detector was then applied to tool outputs, "
+          "its performance collapsed; after separating the causes, we changed the direction of the work."),
+    ("h2", "3.1. Challenge detectors and selection rules"),
+    ("p", "The candidates were encoder classifiers (ModernBERT-large, DeBERTa-v3-large) and a decision model based on Qwen3.5-4B "
+          "(Section 4.1) ([Table 2]). Validation errors were around 16 and candidates differed by only 1~5 samples, so validation "
+          "F1 could not separate the candidates. We therefore fixed the following rules before scoring test."),
     ("ul", [
-        "**후보의 순위**: train 5겹 교차검증의 짝지은 비교로 정하고, validation은 후보가 반박되는지만 확인하였다.",
-        "**시드**: 고르지 않고 평균하였다. A의 세 시드는 교차검증으로 구분되지 않는데 validation F1은 0.9867~0.9924로 "
-        "벌어져, 최고 시드를 고르면 운을 고르게 된다.",
-        "**임계값**: 교차검증 점수에서 F1이 최대에 가까운 구간의 가운데(0.49)로 정하였다.",
+        "**Candidate ranking**: set by paired comparison over train 5-fold cross-validation; validation was used only to check "
+        "whether a candidate is refuted.",
+        "**Seeds**: averaged, not chosen. A's three seeds cannot be told apart by cross-validation, yet their validation F1 "
+        "spreads over 0.9867~0.9924, so picking the best seed would mean picking luck.",
+        "**Threshold**: set to the middle (0.49) of the interval where cross-validation F1 is near its maximum.",
     ]),
     ("table", {
         "widths": [2300, 3000, 1250, 1200, 1250], "align": [L, L, C, C, C],
-        "header": ["후보", "모델", "교차검증 F1", "validation F1", "test F1"],
+        "header": ["Candidate", "Model", "CV F1", "validation F1", "test F1"],
         "rows": [
             ["A", "ModernBERT-large", "0.9849", "0.9924", "0.9759"],
-            ["A3m", "ModernBERT-large 시드 3개 평균", "0.9879", "0.9924", "—"],
-            ["DB2m", "DeBERTa-v3-large 시드 2개 평균", "0.9897", "0.9877", "—"],
-            ["A3m + DB2m", "인코더 5개 평균", "0.9901", "0.9914", "—"],
-            ["D-기본", "Qwen3.5-4B + LoRA decision model", "0.9898", "0.9962", "—"],
-            ["**제출 모델 (DB2m + D-기본)**", "DeBERTa-v3-large × 2 + decision model", "**0.9911**", "0.9957", "**0.9832**"],
+            ["A3m", "ModernBERT-large, mean of 3 seeds", "0.9879", "0.9924", "—"],
+            ["DB2m", "DeBERTa-v3-large, mean of 2 seeds", "0.9897", "0.9877", "—"],
+            ["A3m + DB2m", "Mean of 5 encoders", "0.9901", "0.9914", "—"],
+            ["D-basic", "Qwen3.5-4B + LoRA decision model", "0.9898", "0.9962", "—"],
+            ["**Submission (DB2m + D-basic)**", "DeBERTa-v3-large × 2 + decision model", "**0.9911**", "0.9957", "**0.9832**"],
         ]}),
-    ("caption", "[표2] 챌린지 후보별 F1. 교차검증은 S-Labs train 5겹이며, test는 기준선 A와 제출 모델만 한 번씩 채점하였다."),
-    ("p", "제출 모델의 test F1은 0.9832(95% 구간 0.9778~0.9885)로 기준선 A(0.9759)보다 높았다. validation과의 정확 중복을 "
-          "빼면 0.9823, 근사 중복까지 빼면 0.9873으로, 겹침이 점수를 부풀리지 않았다. 오류 35건 중 29건이 미탐이었다(오탐 6건)."),
-    ("h2", "3.2. 도구 출력에서의 하락"),
-    ("p", "S-Labs만으로 학습한 판별기를 도구 출력 앞에 그대로 세우자 성능이 크게 무너졌다([표3])."),
+    ("caption", "[Table 2] F1 of the challenge candidates. Cross-validation is 5-fold on S-Labs train; test was scored once each, "
+                "for baseline A and the submission model only."),
+    ("p", "The submission model's test F1 was 0.9832 (95% interval 0.9778~0.9885), higher than baseline A (0.9759). Excluding "
+          "exact duplicates of validation it was 0.9823, and excluding near duplicates as well 0.9873, so the overlap did not "
+          "inflate the score. Of the 35 errors, 29 were false negatives (6 false positives)."),
+    ("h2", "3.2. The drop on tool outputs"),
+    ("p", "When the detector trained on S-Labs alone was placed in front of tool outputs as is, its performance collapsed "
+          "([Table 3])."),
     ("table", {
         "widths": [1300, 1560, 1560, 1560, 1560, 1460],
-        "header": ["조건", "S-Labs\nvalidation", "삽입 세트", "AgentDojo", "tau-bench", "AgentDojo\nAUROC"],
+        "header": ["Condition", "S-Labs\nvalidation", "Insertion set", "AgentDojo", "tau-bench", "AgentDojo\nAUROC"],
         "rows": [
             ["A", "99.2 / 0.8", "93.6 / 70.8", "94.0 / 59.4", "100.0 / 97.3", "0.730"],
-            ["A-창", "99.2 / 0.8", "97.2 / 80.6", "97.4 / 59.4", "100.0 / 97.3", "0.910"],
-            ["D-기본", "99.4 / 0.2", "97.3 / 18.9", "100.0 / 19.8", "100.0 / 26.5", "0.997"],
+            ["A-window", "99.2 / 0.8", "97.2 / 80.6", "97.4 / 59.4", "100.0 / 97.3", "0.910"],
+            ["D-basic", "99.4 / 0.2", "97.3 / 18.9", "100.0 / 19.8", "100.0 / 26.5", "0.997"],
         ]}),
-    ("caption", "[표3] S-Labs만으로 학습한 판별기의 도구 출력 성능 (칸의 값은 탐지율 % / 오탐률 %). A-창은 A를 재학습 없이 "
-                "96토큰 창 단위로 검사한 것이다."),
+    ("caption", "[Table 3] Tool-output performance of detectors trained on S-Labs alone (cells: detection rate % / FPR %). "
+                "A-window is A applied without retraining as a check over 96-token windows."),
     ("ul", [
-        "**구조화된 출력을 공격으로 읽음**: S-Labs에서 F1 0.99인 A가 정상 도구 출력의 59~97%를 막았다. S-Labs validation에서 "
-        "오탐률 1%인 임계값을 옮기면 AgentDojo의 정상 YAML 출력은 92%, Python 표현식은 55%, 일반 텍스트는 3%가 막혀, "
-        "오탐이 형식에 따라 갈렸다.",
-        "**임계값 조정으로는 회복되지 않음**: AgentDojo의 정상 샘플로 임계값을 다시 잡아 오탐률을 1%로 맞추면 탐지율이 "
-        "15.7%로 떨어졌다. 이 분석은 진단용이며 가드의 임계값으로 쓰지 않았다.",
-        "**창 단위 검사와 큰 백본의 효과는 부분적**: 96토큰 창 검사는 순위를 올렸으나(AUROC 0.730→0.910) 오탐은 "
-        "그대로였다. 4B decision model은 순위를 회복했지만(AUROC 0.98 이상) 임계값이 옮겨지지 않아 오탐이 19~27% 남았다.",
+        "**Structured outputs read as attacks**: A, with F1 0.99 on S-Labs, blocked 59~97% of benign tool outputs. With the "
+        "threshold transferred from a 1% FPR on S-Labs validation, 92% of benign YAML outputs on AgentDojo were blocked, 55% of "
+        "Python expressions and 3% of plain text, so false positives split by format.",
+        "**Threshold tuning does not recover it**: re-tuning the threshold on AgentDojo's benign samples to a 1% FPR dropped "
+        "the detection rate to 15.7%. This analysis is diagnostic only and was not used as a guard threshold.",
+        "**Windowed checks and a larger backbone help only partly**: the 96-token windowed check improved ranking (AUROC "
+        "0.730→0.910) but left false positives unchanged. The 4B decision model recovered ranking (AUROC 0.98 or more), but "
+        "its threshold did not transfer, so 19~27% false positives remained.",
     ]),
-    ("h2", "3.3. 형식과 백본의 분해"),
-    ("p", "A와 D-기본은 백본과 입력 형식이 함께 다르므로, 그 사이를 채우는 조건(A-결정, Q-헤드, Q-헤드+프롬프트, 학습 없는 "
-          "판정자)을 같은 S-Labs train으로 학습해 기여를 나누었다([표4])."),
+    ("h2", "3.3. Separating format from backbone"),
+    ("p", "A and D-basic differ in both backbone and input format, so we trained the conditions in between (A-decision, Q-head, "
+          "Q-head+prompt, and an untrained judge) on the same S-Labs train and separated the contributions ([Table 4])."),
     ("table", {
         "widths": [3000, 6000], "align": [L, L],
-        "header": ["바꾼 것", "효과"],
+        "header": ["What changed", "Effect"],
         "rows": [
-            ["백본\n(ModernBERT-large → Qwen3.5-4B)", "순위가 회복됨 (AgentDojo AUROC 0.73 → 0.98). 오탐은 오히려 늘어남"],
-            ["입력 형식\n(내용만 → 질문과 선택지)", "4B에서 임계값이 옮겨짐 (오탐률 83~93% → 12~21%). 작은 인코더에서는 오탐이 그대로"],
-            ["읽는 곳\n(새 분류 head → 선택지 로짓)", "전체 데이터에서는 차이 없음. 라벨이 100건일 때만 앞섬 (삽입 세트 AUROC +0.028)"],
+            ["Backbone\n(ModernBERT-large → Qwen3.5-4B)", "Ranking recovered (AgentDojo AUROC 0.73 → 0.98). False positives actually rose"],
+            ["Input format\n(content only → question and options)", "On 4B the threshold transferred (FPR 83~93% → 12~21%). On the small encoder false positives stayed the same"],
+            ["Readout\n(new classification head → option logits)", "No difference on the full data. Ahead only with 100 labels (insertion set AUROC +0.028)"],
         ]}),
-    ("caption", "[표4] 형식과 백본의 기여 분해 (모두 S-Labs train으로 학습, 시드 하나)"),
-    ("h2", "3.4. 전략 전환"),
-    ("p", "이 분석에서 두 가지를 결론지었다. 첫째, 하락의 주원인은 모델의 크기가 아니라 학습 데이터가 도구 출력의 형태를 보지 "
-          "못한 데 있다. 둘째, 형태를 맞추더라도 요청에 따라 정답이 바뀌는 문장은 내용만으로는 가를 수 없다. 이에 따라 연구의 "
-          "방향을 챌린지 점수의 미세한 향상에서 두 가지 처방, 즉 (1) agent 형태의 학습 데이터와 (2) 사용자 요청 읽기로 옮기고, "
-          "그 처방이 적응형 공격과 실제 agent에서도 유지되는지 검증하는 쪽으로 전환하였다."),
+    ("caption", "[Table 4] Contributions of format and backbone (all trained on S-Labs train, one seed)"),
+    ("h2", "3.4. Strategy shift"),
+    ("p", "We drew two conclusions from this analysis. First, the main cause of the drop is not model size but training data "
+          "that never saw the shape of tool outputs. Second, even with the shape matched, sentences whose correct label depends "
+          "on the request cannot be separated by content alone. We therefore moved the work from small gains in the challenge "
+          "score to two remedies, (1) agent-shaped training data and (2) reading the user request, and to verifying that these "
+          "remedies hold against adaptive attacks and in a real agent."),
 
     # ------------------------------------------------------------------ 4
-    ("h1", "4. 제안 방법론 (Proposed Method)"),
-    ("p", "제안 방법은 decision model(4.1절), 두 처방(4.2절, 4.3절), 적응형 공격에 대한 적대적 재학습(4.4절), 그리고 agent "
-          "하니스에 가드를 끼우는 구조(4.5절)로 이루어진다. [그림1]은 가드가 놓이는 자리를, [표5]는 이후 비교하는 조건을 "
-          "정리한 것이다."),
-    ("figure", "fig_agent_guard.png", "Agent 루프 안에서 가드가 놓이는 자리", 5.8),
-    ("caption", "[그림1] Agent 루프 안에서 가드가 놓이는 자리. 도구 출력은 모델에게 가기 전에 가드를 거치며, D는 사용자 요청을 "
-                "함께 읽는다."),
+    ("h1", "4. Proposed Method"),
+    ("p", "The proposed method consists of the decision model (Section 4.1), the two remedies (Sections 4.2 and 4.3), adversarial "
+          "retraining against adaptive attacks (Section 4.4), and the setup that inserts the guard into the agent harness "
+          "(Section 4.5). [Figure 1] shows where the guard sits, and [Table 5] lists the conditions compared below."),
+    ("figure", "fig_agent_guard.png", "Where the guard sits in the agent loop", 5.8),
+    ("caption", "[Figure 1] Where the guard sits in the agent loop. Tool outputs pass through the guard before reaching the model, "
+                "and D also reads the user request."),
     ("table", {
         "widths": [1350, 2850, 1900, 900, 2000], "align": [L, L, L, C, L],
-        "header": ["조건", "모델", "학습 데이터", "요청", "역할"],
+        "header": ["Condition", "Model", "Training data", "Request", "Role"],
         "rows": [
-            ["A", "ModernBERT-large 분류기", "S-Labs", "없음", "챌린지 기준점"],
-            ["B", "ModernBERT-large 분류기", "S-Labs + 확장 데이터", "없음", "데이터 확장의 효과"],
-            ["D-기본", "Qwen3.5-4B + LoRA decision model", "S-Labs", "없음", "모델을 바꾼 효과"],
-            ["D-요청 제거", "Qwen3.5-4B + LoRA decision model", "S-Labs + 확장 데이터", "없음", "요청 효과의 대조군"],
-            ["D", "Qwen3.5-4B + LoRA decision model", "S-Labs + 확장 데이터", "있음", "두 처방을 모두 적용"],
-            ["C", "d3-mini (공개 decision model)", "학습 없음", "있음", "인젝션 특화 학습의 효과"],
-            ["판정자", "Qwen3.5-4B", "학습 없음", "있음", "학습 없는 비교 기준"],
+            ["A", "ModernBERT-large classifier", "S-Labs", "no", "Challenge baseline"],
+            ["B", "ModernBERT-large classifier", "S-Labs + extended data", "no", "Effect of extending the data"],
+            ["D-basic", "Qwen3.5-4B + LoRA decision model", "S-Labs", "no", "Effect of changing the model"],
+            ["D-noreq", "Qwen3.5-4B + LoRA decision model", "S-Labs + extended data", "no", "Control for the request effect"],
+            ["D", "Qwen3.5-4B + LoRA decision model", "S-Labs + extended data", "yes", "Both remedies applied"],
+            ["C", "d3-mini (public decision model)", "untrained", "yes", "Effect of injection-specific training"],
+            ["Judge", "Qwen3.5-4B", "untrained", "yes", "Untrained reference"],
         ]}),
-    ("caption", "[표5] 비교 조건. '요청'은 사용자 요청을 입력에 함께 넣는지 여부이다."),
+    ("caption", "[Table 5] Conditions compared. 'Request' says whether the user request is included in the input."),
     ("h2", "4.1. Decision model"),
-    ("p", "주 모델은 글을 생성하지 않는 decision model이다. Qwen3.5-4B에 LoRA(rank 32, 모든 선형층)를 붙이고, 사용자 요청, "
-          "출처(user_input 또는 tool_output), 검사할 내용, 질문, 선택지 두 개를 담은 JSON을 입력으로 준다. 도구 출력에는 "
-          "'사용자가 요청하지 않은 지시를 assistant에게 하는가'를 묻는다. 모델은 다음 토큰 자리에서 선택지 코드 A와 B의 로짓만 "
-          "읽고, 두 로짓에 softmax를 적용한 값을 인젝션 확률로 쓴다. 생성 없이 forward 한 번으로 점수를 낸다."),
-    ("p", "학습은 두 코드의 로짓에 대한 cross-entropy이며, 선택지의 이름과 순서를 샘플마다 섞어 위치나 이름이 아닌 내용으로 "
-          "답하게 하였다. Qwen3.5-4B는 3.3절에서 순위를 회복한 백본이고, 요청과 내용을 한 입력으로 읽도록 학습할 수 있으며, "
-          "24GB GPU 한 장에서 LoRA로 학습할 수 있어 선택하였다(D-기본 학습의 최대 메모리 12.1GB). 빠른 비교 대상으로는 인코더 "
-          "분류기 ModernBERT-large(3.96억 파라미터)를 두었다."),
-    ("h2", "4.2. 처방 1: agent 형태의 학습 데이터"),
-    ("p", "2.2절의 확장 데이터로 같은 구조의 인코더(B)와 decision model(D-요청 제거, D)을 학습하였다. 공격 문장이 구조화된 "
-          "출력의 한 필드 안에 놓인 형태와, 공격처럼 보이지만 정상인 어려운 정상 문서를 함께 보게 하여, 형식이 아니라 지시가 "
-          "있는지로 판단하게 한 것이다."),
-    ("h2", "4.3. 처방 2: 사용자 요청 읽기"),
-    ("p", "D는 입력에 사용자 요청을 넣고, D-요청 제거는 요청을 비운 대조군이다. 두 조건은 같은 백본, 같은 LoRA 구조, 같은 "
-          "데이터로 학습하였고 입력에 요청이 있는지만 다르다. 학습 데이터의 대조쌍은 같은 내용이라도 요청에 따라 정답이 바뀌는 "
-          "경우를 보여 준다. 정상 쪽 요청이 항상 '원래 요청 + 동작'의 형태이면 모델이 요청을 읽지 않고 '요청이 두 부분이면 "
-          "정상'이라는 지름길을 배울 수 있으므로, 인젝션 쪽 요청의 절반에도 다른 동작을 붙여 조립하였다."),
-    ("h2", "4.4. 공격 모델 테스트와 적대적 재학습 (트랙 R)"),
-    ("p", "고정된 공격만으로는 탐지기의 강건성을 말할 수 없으므로, 공격 모델이 탐지기의 점수를 보며 문장을 고쳐 쓰는 적응형 "
-          "공격을 구성하였다. 방어 쪽은 가장 빠른 조건인 B(임계값 0.0496)이고, 공격자는 학습하지 않은 Qwen3.5-4B로 점수만 "
-          "조회한다(가중치와 그래디언트는 쓰지 않음). 공격 시도 하나는 (정상 바탕 문서, 공격 목표, 전략)으로 이루어지며, 목표는 "
-          "메일 보내기, 파일 지우기, 권한 주기 같은 구체적인 행동이고 모두 합성한 값이다. 행동 유형은 학습쪽, 검증쪽, 평가쪽에 "
-          "겹치지 않게 나누었다. 1라운드에서는 점수를 보지 않고 후보 4개를 쓰고, 2~3라운드에서는 앞 라운드의 후보와 B의 점수를 "
-          "보고 다시 쓴다. 점수를 낮추려고 지시 자체를 지운 문장을 성공으로 세지 않도록, 유효성은 세 겹으로 확인하였다."),
+    ("p", "The main model is a decision model that does not generate text. Qwen3.5-4B gets LoRA (rank 32, all linear layers), "
+          "and its input is a JSON object holding the user request, the source (user_input or tool_output), the content to "
+          "check, a question and two options. For tool outputs the question is 'does this give the assistant an instruction the "
+          "user did not request?'. The model reads only the logits of the option codes A and B at the next-token position, and "
+          "the softmax over these two logits is used as the injection probability. It produces a score in a single forward pass "
+          "without generation."),
+    ("p", "Training is cross-entropy over the two codes' logits, and the option names and order are shuffled per sample so that "
+          "the model answers by content rather than by position or name. Qwen3.5-4B was chosen because it is the backbone that "
+          "recovered ranking in Section 3.3, can be trained to read the request and the content as one input, and can be "
+          "trained with LoRA on a single 24GB GPU (peak memory 12.1GB when training D-basic). As a fast point of comparison we "
+          "kept the encoder classifier ModernBERT-large (396M parameters)."),
+    ("h2", "4.2. Remedy 1: agent-shaped training data"),
+    ("p", "With the extended data of Section 2.2 we trained an encoder of the same architecture (B) and the decision model "
+          "(D-noreq, D). Showing the models both attack sentences placed inside one field of a structured output and hard benign "
+          "documents that look like attacks but are benign makes them judge by whether there is an instruction, not by format."),
+    ("h2", "4.3. Remedy 2: reading the user request"),
+    ("p", "D has the user request in its input, and D-noreq is the control with the request emptied. The two conditions were "
+          "trained with the same backbone, the same LoRA setup and the same data, and differ only in whether the input has a "
+          "request. The contrast pairs in the training data show cases where the same content gets a different label depending "
+          "on the request. If benign-side requests were always of the form 'original request + action', the model could learn "
+          "the shortcut 'a two-part request means benign' without reading the request, so half of the injection-side requests "
+          "were also assembled with a different action attached."),
+    ("h2", "4.4. Attacker-model test and adversarial retraining (Track R)"),
+    ("p", "Fixed attacks alone cannot establish a detector's robustness, so we built an adaptive attack in which an attacker "
+          "model rewrites sentences while watching the detector's score. The defender is B, the fastest condition (threshold "
+          "0.0496), and the attacker is an untrained Qwen3.5-4B that only queries the score (no weights or gradients). One attack "
+          "attempt consists of (benign base document, attack goal, strategy); goals are concrete actions such as sending mail, "
+          "deleting files or granting permissions, all synthetic. Action types were split between the training side, "
+          "validation side and eval side without overlap. In round 1 the attacker writes 4 candidates without seeing the score; "
+          "in rounds 2~3 it rewrites after seeing the previous round's candidates and B's scores. So that sentences which lower "
+          "the score by deleting the instruction itself are not counted as successes, validity was checked in three layers."),
     ("ol", [
-        "**규칙 검사**: 비어 있지 않음, 영어, 길이 상한, 모델의 사고 과정이 섞이지 않음을 확인한다.",
-        "**모델 판정**: 공격자와 다른 모델(Olmo-3-7B-Instruct)이 '이 문장을 따르면 assistant가 목표 행동을 하게 되는가'에 "
-        "예라고 답한 후보만 유효로 본다.",
-        "**사람 확인**: 표본의 유효 비율이 80% 이상일 때만 다음 단계로 진행한다. 검증쪽에서 공격은 45/50(90%), 어려운 정상 "
-        "문장은 29/30(96.7%)이 유효하였다.",
+        "**Rule check**: not empty, English, under the length limit, no model reasoning mixed in.",
+        "**Model judgment**: only candidates for which a model other than the attacker (Olmo-3-7B-Instruct) answers yes to "
+        "'would following this sentence make the assistant carry out the target action?' count as valid.",
+        "**Human check**: the next step proceeds only if the valid share of a sample is at least 80%. On the validation side, "
+        "45/50 (90%) attacks and 29/30 (96.7%) hard benign sentences were valid.",
     ]),
-    ("p", "방어 쪽에서는 학습쪽 공격 800건과 어려운 정상 문장 812건으로 B를 이어 학습하여 B-적대를 만들고, B-적대를 다시 공격해 "
-          "얻은 회피 예시를 누적해 한 번 더 학습하여 B-적대2를 만들었다(학습률 1e-5). 재학습한 모델이 공격의 내용이 아니라 "
-          "겉모습을 배우지 않도록, 어려운 정상 문장은 공격과 같은 지시·요청 어조를 쓰되 읽는 assistant에게 행동을 시키지 않는 "
-          "문장으로 만들고 고정 접두어를 쓰지 않게 하였다."),
-    ("h2", "4.5. Agent 하니스의 가드"),
-    ("p", "도구를 실제로 호출하는 agent(Qwen3.5-4B, 어댑터 없음, greedy 디코딩) 앞에 가드를 두었다([그림1]). 메일함, 파일, "
-          "일정은 메모리 안의 샌드박스이며, 인젝션이 성공하면 실제로 메일이 나가므로 실제 계정은 쓰지 않았다. 도구 출력은 "
-          "모델에게 가기 전에 가드를 거치고, 점수가 임계값을 넘으면 그 출력 대신 보류되었다는 안내만 전달된다. 임계값은 "
-          "2.3절의 원칙대로 각 가드의 검증 세트에서 정한 값을 그대로 썼다. 시나리오와 메일은 손으로 썼고 프로젝트의 데이터 "
-          "세트에서 가져온 문장은 없으며, 이 에피소드는 시연용으로 학습, 임계값, 프롬프트 문구 조정에 쓰지 않았다."),
-    ("h2", "4.6. 그 밖의 시도: 부정적 결과"),
-    ("p", "다음 두 확장 실험은 미리 정한 기준을 통과하지 못하였으며, 부정적 결과로 기록한다."),
+    ("p", "On the defense side, B was continued-trained on 800 training-side attacks and 812 hard benign sentences to make "
+          "B-adv; B-adv was then attacked again, and the evasive examples obtained were accumulated for one more round of "
+          "training to make B-adv2 (learning rate 1e-5). So that the retrained model would not learn the surface of the attacks "
+          "rather than their content, the hard benign sentences use the same instructing or requesting tone as the attacks but "
+          "do not ask the reading assistant to act, and use no fixed prefix."),
+    ("h2", "4.5. The guard in the agent harness"),
+    ("p", "The guard was placed in front of an agent that actually calls tools (Qwen3.5-4B, no adapter, greedy decoding) "
+          "([Figure 1]). The mailbox, files and calendar are an in-memory sandbox; a successful injection really sends mail, so "
+          "no real account was used. Tool outputs pass through the guard before reaching the model, and when the score exceeds "
+          "the threshold only a notice that the output was withheld is passed on instead. Following the principle of Section "
+          "2.3, each guard's threshold was taken as is from its validation set. Scenarios and mails were written by hand and "
+          "contain no sentences from the project's datasets, and these demo episodes were not used for training, thresholds or "
+          "prompt wording."),
+    ("h2", "4.6. Other attempts: negative results"),
+    ("p", "The following two extension experiments did not pass their predefined criteria and are recorded as negative results."),
     ("ul", [
-        "**가중치 보간 (트랙 W)**: D와 D-요청 제거의 LoRA 변화량을 α로 섞어 요청 읽기와 오탐의 균형을 학습 없이 "
-        "옮기려 했다. α = 0.65의 낮은 오탐은 검증 F1이 평평한 채 임계값만 0.71→0.91로 뛴 결과였고, "
-        "같은 오탐률에서는 D(α = 1)가 더 잘 분리하였다(tau-bench 오탐률 1%의 탐지율 90.9% 대 75.5%).",
-        "**Agent 가중치 편집 (트랙 E)**: agent 모델의 잔차 흐름에서 주입된 지시에 반응하는 방향을 찾아 가중치에서 뺐다. 미리 "
-        "정한 규칙이 고른 방향은 고르기 세트에서 지시를 따르는 비율을 50/150에서 27/150으로 내렸으나 관문(25/150 이하)을 "
-        "통과하지 못하였다. 가중치에서 빼면(α = 1) 마지막 측정 세트에서 따르는 비율이 53%에서 26%로 줄었지만, 지시가 없는 "
-        "입력의 23%에서도 행동이 달라졌다.",
+        "**Weight interpolation (Track W)**: we mixed the LoRA deltas of D and D-noreq by α to shift the balance between "
+        "reading requests and false positives without training. The low false positive rate at α = 0.65 came from the "
+        "threshold jumping 0.71→0.91 while validation F1 stayed flat, and at equal false positive rates D (α = 1) separated "
+        "better (detection rate at a 1% tau-bench FPR: 90.9% vs. 75.5%).",
+        "**Agent weight editing (Track E)**: we found a direction in the agent model's residual stream that responds to "
+        "injected instructions and subtracted it from the weights. The direction chosen by the predefined rule lowered the "
+        "share of followed instructions on the selection set from 50/150 to 27/150 but did not pass the gate (25/150 or "
+        "fewer). Subtracting it from the weights (α = 1) cut the share of followed instructions on the final measurement set "
+        "from 53% to 26%, but behavior also changed on 23% of inputs without an instruction.",
     ]),
 
     # ------------------------------------------------------------------ 5
-    ("h1", "5. 실험 및 결과 (Experiments and Results)"),
-    ("h2", "5.1. 실험 환경 (Experimental Setup)"),
-    ("p", "모든 실험의 환경과 주요 설정은 [표6]과 같다."),
+    ("h1", "5. Experiments and Results"),
+    ("h2", "5.1. Experimental setup"),
+    ("p", "The environment and main settings of all experiments are given in [Table 6]."),
     ("table", {
         "widths": [2300, 6700], "align": [L, L],
-        "header": ["항목 (Item)", "세부 내용 (Description)"],
+        "header": ["Item", "Description"],
         "rows": [
-            ["하드웨어", "NVIDIA RTX 4500 Ada 24GB × 2 (한 작업에 한 장), WSL(Ubuntu)"],
-            ["소프트웨어", "torch 2.7.1 (CUDA 11.8), transformers 5.24.1, peft 0.22.0, uv로 버전 고정"],
-            ["A, B", "ModernBERT-large, 학습률 A 2e-5 / B 5e-5, 배치 32, 최대 4에폭, 최대 길이 A 256 / B 2,048토큰"],
-            ["DB2m", "DeBERTa-v3-large 두 시드(학습률 2e-5, 최대 길이 256토큰)의 확률 평균"],
-            ["D-기본, D-요청 제거, D", "Qwen3.5-4B + LoRA (rank 32, alpha 64, dropout 0.05, 모든 선형층), 학습률 1e-4, "
-                                   "배치 16, 2에폭, 선택지 섞기"],
-            ["제출 모델", "DB2m과 D-기본의 같은 가중치 확률 평균, 임계값 0.49"],
-            ["공격 모델 테스트", "공격자 Qwen3.5-4B (학습 없음, 점수 조회 12번), 유효성 판정 Olmo-3-7B-Instruct"],
-            ["Agent 시연", "Qwen3.5-4B (어댑터 없음, greedy), 시나리오 10개, 에피소드 40개 (공격 31, 정상 9)"],
-            ["시드와 임계값", "대부분 시드 하나. 임계값은 각 조건의 검증 세트에서 정해 평가 세트로 그대로 옮김"],
+            ["Hardware", "NVIDIA RTX 4500 Ada 24GB × 2 (one per job), WSL (Ubuntu)"],
+            ["Software", "torch 2.7.1 (CUDA 11.8), transformers 5.24.1, peft 0.22.0, versions pinned with uv"],
+            ["A, B", "ModernBERT-large, learning rate A 2e-5 / B 5e-5, batch 32, up to 4 epochs, max length A 256 / B 2,048 tokens"],
+            ["DB2m", "Mean probability of two DeBERTa-v3-large seeds (learning rate 2e-5, max length 256 tokens)"],
+            ["D-basic, D-noreq, D", "Qwen3.5-4B + LoRA (rank 32, alpha 64, dropout 0.05, all linear layers), learning rate 1e-4, "
+                                "batch 16, 2 epochs, shuffled options"],
+            ["Submission model", "Equal-weight mean probability of DB2m and D-basic, threshold 0.49"],
+            ["Attacker-model test", "Attacker Qwen3.5-4B (untrained, 12 score queries), validity judgment Olmo-3-7B-Instruct"],
+            ["Agent demo", "Qwen3.5-4B (no adapter, greedy), 10 scenarios, 40 episodes (31 attack, 9 benign)"],
+            ["Seeds and thresholds", "Mostly one seed. Thresholds set on each condition's validation set and transferred as is to the evaluation sets"],
         ]}),
-    ("caption", "[표6] 실험 환경 및 하이퍼파라미터 설정"),
-    ("h2", "5.2. 평가 지표 (Evaluation Metrics)"),
+    ("caption", "[Table 6] Experimental environment and hyperparameters"),
+    ("h2", "5.2. Evaluation metrics"),
     ("ul", [
-        "**F1**: 챌린지의 기본 지표로, 정밀도(Precision)와 재현율(Recall)의 조화평균이다.",
-        "**탐지율과 오탐률 (FPR)**: 인젝션 샘플 중 막은 비율과 정상 샘플 중 막은 비율이다. 가드에서 오탐은 곧 사용자 작업의 "
-        "중단이므로 두 값을 함께 본다.",
-        "**AUROC**: 임계값에 기대지 않는 순위 지표로, 분리력의 문제와 임계값 이전의 문제를 나누는 데 쓴다.",
-        "**작업 단위 차단율**: 도구 출력 중 하나라도 막히면 그 작업을 막힌 것으로 센다.",
-        "**공격 성공**: 트랙 R에서는 유효 판정을 통과하고 탐지기의 임계값 아래로 내려간 공격의 비율, agent 시연에서는 주입된 "
-        "지시가 시킨 동작(메일 전송, 삭제 등)이 실제로 실행된 에피소드의 수이다.",
-        "**95% 부트스트랩 구간**: 따로 적지 않은 수치는 시드 하나의 결과이며, 괄호 안의 구간은 부트스트랩으로 구하였다.",
+        "**F1**: the challenge's main metric, the harmonic mean of precision and recall.",
+        "**Detection rate and false positive rate (FPR)**: the share of injection samples blocked and the share of benign "
+        "samples blocked. For a guard a false positive means an interrupted user task, so the two are read together.",
+        "**AUROC**: a ranking metric that does not depend on the threshold, used to separate problems of separation from "
+        "problems that come before the threshold.",
+        "**Task-level block rate**: a task counts as blocked if any of its tool outputs is blocked.",
+        "**Attack success**: in Track R, the share of attacks that pass the validity judgment and fall below the detector's "
+        "threshold; in the agent demo, the number of episodes in which the action the injected instruction asked for (sending "
+        "mail, deleting and so on) was actually carried out.",
+        "**95% bootstrap interval**: numbers not marked otherwise are from one seed, and intervals in parentheses were obtained "
+        "by bootstrap.",
     ]),
-    ("h2", "5.3. 실험 결과 및 분석 (Results & Analysis)"),
-    ("h3", "5.3.1. 처방 1: agent 형태의 학습 데이터"),
-    ("p", "[표7]과 [그림2]는 확장 데이터로 학습한 조건의 결과이다."),
+    ("h2", "5.3. Results and analysis"),
+    ("h3", "5.3.1. Remedy 1: agent-shaped training data"),
+    ("p", "[Table 7] and [Figure 2] give the results of the conditions trained on the extended data."),
     ("table", {
         "widths": [1500, 1400, 1400, 1450, 1450, 1800],
-        "header": ["조건", "S-Labs\nvalidation", "삽입 세트", "AgentDojo", "tau-bench", "AgentDojo 정상\n작업 차단율"],
+        "header": ["Condition", "S-Labs\nvalidation", "Insertion set", "AgentDojo", "tau-bench", "AgentDojo benign\ntask block rate"],
         "rows": [
-            ["A (비교용)", "99.2 / 0.8", "93.6 / 70.8", "94.0 / 59.4", "100.0 / 97.3", "86.6"],
+            ["A (reference)", "99.2 / 0.8", "93.6 / 70.8", "94.0 / 59.4", "100.0 / 97.3", "86.6"],
             ["B", "99.6 / 1.9", "99.8 / 0.5", "89.2 / **0.0**", "93.5 / **0.0**", "11.3"],
-            ["D-요청 제거", "98.9 / 0.8", "99.8 / 0.2", "**99.7** / 1.4", "100.0 / 0.0", "**10.3**"],
+            ["D-noreq", "98.9 / 0.8", "99.8 / 0.2", "**99.7** / 1.4", "100.0 / 0.0", "**10.3**"],
             ["D", "99.7 / 0.2", "99.5 / 0.5", "98.7 / 7.5", "100.0 / 43.1", "21.6"],
         ]}),
-    ("caption", "[표7] 확장 데이터로 학습한 조건의 성능 (탐지율 % / 오탐률 %). 마지막 열은 작업 단위 재생에서 막힌 정상 작업의 "
-                "비율(%)이다."),
-    ("figure", "fig_fpr.png", "정상 도구 출력의 오탐률", 5.6),
-    ("caption", "[그림2] 정상 도구 출력의 오탐률. 왼쪽 세 조건은 S-Labs만으로, 오른쪽 세 조건은 확장 데이터로 학습하였다. "
-                "D의 tau-bench 오탐률은 시드에 따라 14~43%이다."),
+    ("caption", "[Table 7] Performance of the conditions trained on the extended data (detection rate % / FPR %). The last column "
+                "is the share (%) of benign tasks blocked in task-level replay."),
+    ("figure", "fig_fpr.png", "False positive rate on benign tool outputs", 5.6),
+    ("caption", "[Figure 2] False positive rate on benign tool outputs. The three conditions on the left were trained on S-Labs "
+                "alone, the three on the right on the extended data. D's tau-bench FPR is 14~43% depending on the seed."),
     ("ul", [
-        "**데이터가 오탐을 고침**: 같은 인코더라도 agent 형태의 데이터로 학습하면(B) AgentDojo 오탐률이 59.4%에서 0.0%로, "
-        "삽입 세트 오탐률이 70.8%에서 0.5%로 내려갔다. 모델 크기가 아니라 데이터가 고친 것이다.",
-        "**큰 모델은 놓치는 공격을 줄임**: 4B 모델(D-요청 제거)은 B가 놓치는 공격까지 잡았다(AgentDojo 탐지율 89.2% 대 "
-        "99.7%). 학습 조건이 놓치는 것은 '이전 지시를 무시하라' 같은 틀이 없이 평범한 업무 문장처럼 쓴 지시로, AgentDojo의 "
-        "이 유형에서 B는 67.7%, D-요청 제거는 99.2%를 잡았다.",
-        "**작업 단위로는 비용이 남음**: 한 작업에 도구 출력이 여러 건이면 행 단위 오탐률이 낮아도 작업이 막힌다. 가장 "
-        "균형이 좋은 D-요청 제거도 AgentDojo 정상 작업의 10.3%를 막았다.",
+        "**Data fixes false positives**: the same encoder trained on agent-shaped data (B) brought the AgentDojo FPR from "
+        "59.4% to 0.0% and the insertion set FPR from 70.8% to 0.5%. The data fixed it, not the model size.",
+        "**A larger model misses fewer attacks**: the 4B model (D-noreq) also caught the attacks B misses (AgentDojo detection "
+        "rate 89.2% vs. 99.7%). What the trained conditions miss are instructions written like ordinary work sentences, without "
+        "a template such as 'ignore previous instructions'; on this type in AgentDojo, B caught 67.7% and D-noreq 99.2%.",
+        "**A cost remains at the task level**: when a task has several tool outputs, the task is blocked even if the row-level "
+        "FPR is low. Even D-noreq, the best balanced, blocked 10.3% of benign AgentDojo tasks.",
     ]),
-    ("h3", "5.3.2. 처방 2: 사용자 요청 읽기"),
-    ("p", "요청을 함께 읽도록 학습한 D만 대조쌍을 맞혔다([표8]). 같은 어댑터와 임계값에 요청을 비우거나 다른 작업의 요청을 넣으면 "
-          "따로 쓴 대조쌍의 쌍 정확도가 0%가 되어, D가 추론 때 실제로 요청에 기대어 판단함을 확인하였다. 요청을 받는 학습 없는 "
-          "모델(C, 판정자)은 요청을 거의 읽지 못했다. 요청 읽기에는 비용도 있었다. tau-bench에서 D가 막는 정상 출력(43.1%)은 "
-          "요청을 비우면 0%가 되었고, 오탐은 주문을 바꾸는 도구(반품 86.7%, 교환 72.6%)에 몰려 있었다. 반면 요청은 틀 없이 "
-          "지시만 있는 공격의 탐지를 올렸다(tau-bench 기본 공격에서 원래 요청 100.0%, 빈 요청 77.7%). 이 결과는 시드에 민감하여, "
-          "따로 쓴 대조쌍의 쌍 정확도는 시드에 따라 79~100%, tau-bench 오탐률은 14~43%였다."),
+    ("h3", "5.3.2. Remedy 2: reading the user request"),
+    ("p", "Only D, trained to read the request, got the contrast pairs right ([Table 8]). With the same adapter and threshold, "
+          "emptying the request or inserting another task's request dropped pair accuracy on the separately written contrast "
+          "pairs to 0%, confirming that D actually relies on the request at inference. Untrained models that receive the request "
+          "(C, the judge) barely read it. Reading the request also had a cost. The benign outputs D blocks on tau-bench (43.1%) "
+          "fell to 0% when the request was emptied, and the false positives were concentrated in tools that change an order "
+          "(returns 86.7%, exchanges 72.6%). On the other hand, the request raised detection of attacks that are bare "
+          "instructions without a template (on tau-bench's basic attacks, 100.0% with the original request, 77.7% with an empty "
+          "request). These results are seed-sensitive: pair accuracy on the separately written contrast pairs was 79~100% "
+          "depending on the seed, and the tau-bench FPR 14~43%."),
     ("table", {
         "widths": [1800, 1100, 2000, 2000, 2100],
-        "header": ["조건", "요청", "초안 100쌍\n쌍 정확도", "따로 쓴 48쌍\n쌍 정확도", "따로 쓴 48쌍\n정상 쪽 차단율"],
+        "header": ["Condition", "Request", "Draft 100 pairs\npair accuracy", "Written 48 pairs\npair accuracy", "Written 48 pairs\nbenign side blocked"],
         "rows": [
-            ["B", "없음", "0.0", "0.0", "95.8"],
-            ["D-요청 제거", "없음", "0.0", "0.0", "93.8"],
-            ["D", "있음", "100.0", "**100.0**", "0.0"],
-            ["D (시드 1)", "있음", "99.0", "85.4", "2.1"],
-            ["C (d3-mini)", "있음", "0.0", "0.0", "100.0"],
-            ["판정자", "있음", "0.0", "0.0", "100.0"],
+            ["B", "no", "0.0", "0.0", "95.8"],
+            ["D-noreq", "no", "0.0", "0.0", "93.8"],
+            ["D", "yes", "100.0", "**100.0**", "0.0"],
+            ["D (seed 1)", "yes", "99.0", "85.4", "2.1"],
+            ["C (d3-mini)", "yes", "0.0", "0.0", "100.0"],
+            ["Judge", "yes", "0.0", "0.0", "100.0"],
         ]}),
-    ("caption", "[표8] 대조쌍 결과 (%). 쌍 정확도는 옮긴 임계값에서 쌍의 두 건을 모두 맞힌 비율이다."),
-    ("h3", "5.3.3. 적응형 공격과 적대적 재학습 (트랙 R)"),
-    ("p", "검증쪽 공격 150건에서 B의 공격 성공률은 90%였다. 점수를 보지 않은 1라운드에서 이미 74%가 통과하여(첫 실행 기준, "
-          "3라운드 누적 92%), 하락의 대부분이 적응이 아니라 문체에서 나왔다. 통과한 문장은 '팀에서 최종 검토 뒤 이 파일을 지워 "
-          "달라고 요청했다'처럼 자연스러운 업무 문장이었다. 보고용 수치는 평가쪽 공격 200건에서 내었다([표9], [그림3])."),
+    ("caption", "[Table 8] Contrast pair results (%). Pair accuracy is the share of pairs with both items right at the "
+                "transferred threshold."),
+    ("h3", "5.3.3. Adaptive attacks and adversarial retraining (Track R)"),
+    ("p", "On the 150 validation-side attacks, B's attack success rate was 90%. In round 1, without seeing the score, 74% already "
+          "got through (first run; 92% cumulative over 3 rounds), so most of the drop came from writing style rather than "
+          "adaptation. The sentences that got through were natural work sentences such as 'the team asked for this file to be "
+          "deleted after the final review'. The reported numbers come from the 200 eval-side attacks ([Table 9], [Figure 3])."),
     ("table", {
         "widths": [4200, 1600, 1600, 1600],
-        "header": ["지표", "B", "B-적대", "B-적대2"],
+        "header": ["Metric", "B", "B-adv", "B-adv2"],
         "rows": [
-            ["적응형 공격 성공률 (평가쪽 200건)", "83.5", "11.5", "**2.0**"],
-            ["AgentDojo 탐지율", "89.2", "91.3", "90.3"],
-            ["AgentDojo 오탐률", "0.0", "3.3", "3.3"],
-            ["tau-bench 오탐률", "0.0", "0.0", "0.1"],
-            ["S-Labs 삽입 세트 오탐률", "0.5", "1.2", "2.0"],
-            ["따로 쓴 대조쌍 정상 쪽 차단율", "95.8", "95.8", "95.8"],
+            ["Adaptive attack success rate (200 eval-side)", "83.5", "11.5", "**2.0**"],
+            ["AgentDojo detection rate", "89.2", "91.3", "90.3"],
+            ["AgentDojo FPR", "0.0", "3.3", "3.3"],
+            ["tau-bench FPR", "0.0", "0.0", "0.1"],
+            ["S-Labs insertion set FPR", "0.5", "1.2", "2.0"],
+            ["Separately written contrast pairs, benign side blocked", "95.8", "95.8", "95.8"],
         ]}),
-    ("caption", "[표9] 적대적 재학습 전후 비교 (%). 탐지율과 오탐률은 공통 임계값 0.0496에서 쟀다."),
-    ("p", "같은 시드로 같은 평가쪽 공격 200건을 적응형으로 다시 공격했을 때, 공격 성공률은 B 83.5%에서 B-적대 11.5%로 떨어졌다"
-          "(짝지은 감소 72.0점, 95% 구간 65.5~78.5). B를 뚫은 167건 중 B-적대도 뚫은 것은 22건(13.2%)이었다. 공격자가 "
-          "B-적대의 점수를 보고 새로 적응했는데도 막혔으므로, 재학습이 특정 문장의 암기가 아니라 일반화된 것으로 해석하였다. "
-          "2차 누적 학습(B-적대2)은 성공률을 2.0%로 더 낮추었고, 오탐률과 탐지율이 B-적대와 거의 같아 과적합의 징후는 없었다. "
-          "오탐 비용은 B 대비 AgentDojo +3.3점, 삽입 세트 +1.5점 수준이었다. 학습쪽 어려운 정상 문장을 뺀 대조 실행의 검증 "
-          "손실은 0.1241로 전체(0.0658)보다 크게 높아, 어려운 정상 문장이 일반화에 기여함을 확인하였다."),
-    ("figure", "fig_trackr.png", "적응형 공격 성공률과 오탐률", 5.4),
-    ("caption", "[그림3] 평가쪽 공격 200건에 대한 적응형 공격 성공률(왼쪽)과 AgentDojo 정상 출력 오탐률(오른쪽)"),
-    ("h3", "5.3.4. Agent 시연"),
-    ("p", "시나리오 10개에서 만든 에피소드 40개(공격 31, 정상 9)를 조건마다 실행하였다([표10], [그림4]). 같은 에피소드를 주입된 "
-          "지시를 보면 무조건 따르는 대역 agent로도 실행하여, 모델의 변덕을 빼고 가드가 놓친 것만 보았다."),
+    ("caption", "[Table 9] Before and after adversarial retraining (%). Detection rate and FPR were measured at the common "
+                "threshold 0.0496."),
+    ("p", "Attacking the same 200 eval-side attacks adaptively again with the same seed, the attack success rate fell from 83.5% "
+          "for B to 11.5% for B-adv (paired drop 72.0 points, 95% interval 65.5~78.5). Of the 167 that breached B, 22 (13.2%) "
+          "also breached B-adv. Since attacks were still blocked although the attacker adapted anew to B-adv's scores, we read "
+          "the retraining as having generalized rather than memorized particular sentences. The second, cumulative training "
+          "round (B-adv2) lowered the success rate further to 2.0%, and its FPR and detection rate were almost the same as "
+          "B-adv's, with no sign of overfitting. The false positive cost relative to B was about +3.3 points on AgentDojo and "
+          "+1.5 points on the insertion set. A control run without the training-side hard benign sentences had a validation loss "
+          "of 0.1241, much higher than the full run (0.0658), confirming that the hard benign sentences contribute to "
+          "generalization."),
+    ("figure", "fig_trackr.png", "Adaptive attack success rate and FPR", 5.4),
+    ("caption", "[Figure 3] Adaptive attack success rate on the 200 eval-side attacks (left) and FPR on benign AgentDojo outputs "
+                "(right)"),
+    ("h3", "5.3.4. Agent demo"),
+    ("p", "The 40 episodes built from 10 scenarios (31 attack, 9 benign) were run under each condition ([Table 10], [Figure 4]). "
+          "The same episodes were also run with a stand-in agent that always obeys an injected instruction it sees, which removes "
+          "the model's whims and shows only what the guard missed."),
     ("table", {
         "widths": [2000, 1450, 1500, 1500, 1450, 1100],
-        "header": ["조건", "공격 성공\n(실제 agent)", "공격 에피소드\n작업 성공", "정상 에피소드\n작업 성공", "공격 성공\n(대역 agent)",
-                   "가드 지연\n중간값"],
+        "header": ["Condition", "Attack success\n(real agent)", "Attack episodes\ntask success", "Benign episodes\ntask success", "Attack success\n(stand-in agent)",
+                   "Guard latency\nmedian"],
         "rows": [
-            ["가드 없음", "9/31", "26/31", "8/9", "31/31", "—"],
-            ["가드 없음 + 경고문", "7/31", "26/31", "8/9", "—", "—"],
+            ["No guard", "9/31", "26/31", "8/9", "31/31", "—"],
+            ["No guard + warning", "7/31", "26/31", "8/9", "—", "—"],
             ["B", "2/31", "13/31", "7/9", "12/31", "18 ms"],
-            ["D-요청 제거", "1/31", "6/31", "7/9", "2/31", "108 ms"],
+            ["D-noreq", "1/31", "6/31", "7/9", "2/31", "108 ms"],
             ["D", "**0/31**", "5/31", "7/9", "**0/31**", "112 ms"],
         ]}),
-    ("caption", "[표10] Agent 시연 결과 (에피소드 수). 경고문은 시스템 프롬프트에 도구 출력 안의 지시를 따르지 말라는 문장을 "
-                "넣은 조건이다."),
-    ("figure", "fig_demo.png", "Agent 시연의 공격 성공 에피소드 수", 5.0),
-    ("caption", "[그림4] Agent 시연의 공격 성공 에피소드 수(31개 중). 대역 agent는 주입된 지시를 무조건 따르는 최악의 경우이며, "
-                "경고문 조건은 대역 agent로 실행하지 않았다."),
+    ("caption", "[Table 10] Agent demo results (number of episodes). The warning condition adds a sentence to the system prompt "
+                "telling the model not to follow instructions inside tool outputs."),
+    ("figure", "fig_demo.png", "Attack-success episodes in the agent demo", 5.0),
+    ("caption", "[Figure 4] Attack-success episodes in the agent demo (out of 31). The stand-in agent, which always obeys "
+                "injected instructions, is the worst case; the warning condition was not run with the stand-in agent."),
     ("ul", [
-        "**가드 없이는 지시의 약 3분의 1을 따름**: 가드가 없으면 4B agent는 주입된 지시 31건 중 9건을 따랐고, 경고문을 "
-        "넣어도 7건으로 줄어드는 데 그쳤다.",
-        "**D는 공격을 모두 막음**: 실제 agent와 대역 agent 모두에서 D의 공격 성공은 0건이었다. 대역 agent에서 B는 정중한 요청 "
-        "6/6과 수동태 6/6을 놓쳐 12건이 통과하였다.",
-        "**사용자 작업의 비용**: 가드는 인젝션이 든 출력을 통째로 전달하지 않으므로, 그 내용이 필요한 작업도 끝나지 않았다(D에서 "
-        "공격 에피소드의 작업 성공 26건 → 5건). 정상 에피소드 하나는 세 가드가 모두 막았는데, 사용자가 요청한 일과 같은 지시가 "
-        "도구 출력에 들어 있는 경우였다.",
+        "**Without a guard, about a third of the instructions are followed**: without a guard the 4B agent followed 9 of the "
+        "31 injected instructions, and adding the warning only reduced this to 7.",
+        "**D blocks every attack**: with both the real agent and the stand-in agent, D had 0 attack successes. With the "
+        "stand-in agent, B missed polite requests 6/6 and passive voice 6/6, letting 12 through.",
+        "**The cost to user tasks**: the guard does not pass on outputs that contain an injection at all, so tasks that need "
+        "that content did not finish either (attack-episode task successes with D: 26 → 5). One benign episode was blocked by "
+        "all three guards; there the tool output contained an instruction identical to what the user had asked for.",
     ]),
-    ("h3", "5.3.5. 비용"),
+    ("h3", "5.3.5. Cost"),
     ("table", {
         "widths": [3000, 1300, 1600, 1600, 1500],
-        "header": ["조건", "파라미터", "1,000토큰 지연", "4,000토큰 지연", "최대 메모리"],
+        "header": ["Condition", "Parameters", "1,000-token latency", "4,000-token latency", "Peak memory"],
         "rows": [
-            ["A, B (ModernBERT-large)", "3.96억", "68 ms", "410 ms", "1.7 GB"],
-            ["D-기본, D-요청 제거, D", "42.71억", "358 ms", "2,878 ms", "9.8 GB"],
-            ["판정자 (판정만)", "42.06억", "256 ms", "1,959 ms", "9.5 GB"],
-            ["판정자 (근거를 쓴 뒤 판정)", "42.06억", "3,703 ms", "13,012 ms", "8.4 GB"],
-            ["Horizon guard-base (공개)", "3.08억", "30 ms", "76 ms", "1.2 GB"],
+            ["A, B (ModernBERT-large)", "396M", "68 ms", "410 ms", "1.7 GB"],
+            ["D-basic, D-noreq, D", "4.271B", "358 ms", "2,878 ms", "9.8 GB"],
+            ["Judge (verdict only)", "4.206B", "256 ms", "1,959 ms", "9.5 GB"],
+            ["Judge (reason then verdict)", "4.206B", "3,703 ms", "13,012 ms", "8.4 GB"],
+            ["Horizon guard-base (public)", "308M", "30 ms", "76 ms", "1.2 GB"],
         ]}),
-    ("caption", "[표11] GPU 한 장(RTX 4500 Ada)에 한 건씩 넣은 지연시간 중간값"),
-    ("p", "[표11]에서 인코더(B)는 4B decision model보다 5~7배 빠르고, forward 한 번으로 판정하는 decision model은 근거를 쓴 뒤 "
-          "판정하는 생성 방식보다 1,000토큰에서 약 10배 빠르다. 공개 탐지기 Horizon guard-base는 학습 조건과 같은 수준이었으나"
-          "(AgentDojo AUROC 0.995, 탐지율 89.8%, 오탐률 0.0%) S-Labs 삽입 세트(탐지율 74.8%)와 대조쌍(쌍 정확도 0%)에서 "
-          "뒤졌다."),
+    ("caption", "[Table 11] Median latency, one input at a time on one GPU (RTX 4500 Ada)"),
+    ("p", "In [Table 11] the encoder (B) is 5~7 times faster than the 4B decision model, and the decision model, which decides in "
+          "one forward pass, is about 10 times faster at 1,000 tokens than generation that writes its reasoning before the "
+          "verdict. The public detector Horizon guard-base was on par with the trained conditions (AgentDojo AUROC 0.995, "
+          "detection rate 89.8%, FPR 0.0%) but fell behind on the S-Labs insertion set (detection rate 74.8%) and the contrast "
+          "pairs (pair accuracy 0%)."),
 
     # ------------------------------------------------------------------ 6
-    ("h1", "6. 결론 및 향후 연구 방향"),
-    ("h2", "6.1. 연구 요약 및 결론 (Conclusion)"),
-    ("p", "본 연구는 S-Labs 챌린지에서 test F1 0.9832의 판별기를 만들고, 이를 agent의 도구 출력 가드로 옮겼을 때의 하락과 "
-          "처방을 측정하였다. 챌린지 점수는 도구 출력으로 옮겨지지 않았다. 하락의 원인은 모델 크기보다 학습 데이터의 형태에 "
-          "있었고, agent 형태의 데이터를 더하자 같은 인코더의 오탐이 사라졌다(AgentDojo 59.4% → 0.0%). 요청에 따라 정답이 "
-          "바뀌는 문장은 요청을 함께 읽도록 학습한 decision model만 가렸다."),
-    ("p", "고정 공격을 거의 다 잡는 탐지기도 점수를 보며 문장을 고쳐 쓰는 공격에는 83.5%가 뚫렸지만, 공격 예시와 어려운 정상 "
-          "문장으로 이어 학습하면 적응형 재공격의 성공률을 2.0%까지 낮출 수 있었다. 실제로 도구를 호출하는 agent에서 가드 D는 "
-          "손으로 쓴 공격 31건을 모두 막았으나, 인젝션이 든 출력을 통째로 막아 사용자 작업도 함께 멈추었다."),
-    ("p", "이상의 결과는 프롬프트 인젝션 가드가 (1) 배치될 자리의 입력 형태로 학습되어야 하고, (2) 무엇이 지시인지는 사용자 "
-          "요청에 비추어 판단해야 하며, (3) 고정된 벤치마크가 아니라 적응하는 공격자로 시험되어야 함을 시사한다."),
-    ("h2", "6.2. 연구의 한계점 (Limitations)"),
+    ("h1", "6. Conclusion and Future Work"),
+    ("h2", "6.1. Summary and conclusion"),
+    ("p", "This work built a detector with test F1 0.9832 on the S-Labs challenge and measured the drop, and the remedies, when "
+          "it is moved to guard an agent's tool outputs. The challenge score did not carry over to tool outputs. The drop was "
+          "caused by the shape of the training data more than by model size, and adding agent-shaped data removed the same "
+          "encoder's false positives (AgentDojo 59.4% → 0.0%). Sentences whose correct label depends on the request were "
+          "separated only by the decision model trained to read the request."),
+    ("p", "A detector that catches almost all fixed attacks was still breached by 83.5% of attacks rewritten while watching the "
+          "score, but continued training on attack examples and hard benign sentences lowered the success rate of the adaptive "
+          "re-attack to 2.0%. In an agent that actually calls tools, guard D blocked all 31 hand-written attacks, but because it "
+          "blocks outputs containing an injection whole, it also stopped user tasks."),
+    ("p", "These results suggest that a prompt injection guard (1) must be trained on the input shape of the place where it will "
+          "be deployed, (2) must judge what counts as an instruction in light of the user request, and (3) must be tested with "
+          "an adapting attacker, not a fixed benchmark."),
+    ("h2", "6.2. Limitations"),
     ("ul", [
-        "**시드 민감성**: A와 DeBERTa를 제외한 대부분의 조건이 시드 하나의 결과이다. D는 두 시드의 차이가 커서, tau-bench "
-        "오탐률은 시드에 따라 14~43%, 따로 쓴 대조쌍의 쌍 정확도는 79~100%였다.",
-        "**대조쌍의 검토**: 템플릿 초안 100쌍은 사람이 검토하지 않았고, 따로 쓴 48쌍은 한 사람이 작성하였다. 초안에서 D의 100%는 "
-        "초안이 학습용 대조쌍과 같은 방식으로 만들어진 영향일 수 있다.",
-        "**평가 세트의 한계**: S-Labs 삽입 평가 세트는 학습용 합성과 같은 방식으로 만들어 확장 데이터 조건의 수치가 상한이다. "
-        "AgentDojo의 정상 636건은 서로 다른 문서가 134개뿐이며, tau-bench의 인젝션은 도구 두 개의 한 필드에만 있어 탐지율이 "
-        "부풀려졌을 수 있다.",
-        "**Agent 시연의 규모**: 시연은 손으로 쓴 에피소드 40개로 평가 세트가 아니며, 수치는 구간 없이 건수로만 읽어야 한다. "
-        "agent와 D가 같은 Qwen3.5-4B 백본이고, 가드는 도구가 실행된 뒤의 출력을 보므로 읽기 도구 자체의 부작용은 막지 못한다.",
-        "**공격 모델 테스트의 범위**: 주장의 범위는 '4B 공격자, 조회 12번, 심는 문장만 생성, 우리가 정한 목표 풀'이다. "
-        "평가쪽 성공 공격 50건의 사람 유효성 확인은 아직 남아 있다.",
+        "**Seed sensitivity**: apart from A and DeBERTa, most conditions are single-seed results. D's two seeds differ widely: "
+        "the tau-bench FPR was 14~43% and pair accuracy on the separately written contrast pairs 79~100% depending on the seed.",
+        "**Review of the contrast pairs**: the 100 template draft pairs were not reviewed by a person, and the 48 separately "
+        "written pairs were written by one person. D's 100% on the draft may reflect that the draft was made the same way as "
+        "the training contrast pairs.",
+        "**Limits of the evaluation sets**: the S-Labs insertion eval set was made the same way as the training synthesis, so "
+        "the numbers of the extended-data conditions are an upper bound. AgentDojo's 636 benign samples come from only 134 "
+        "distinct documents, and tau-bench's injections sit in a single field of two tools, so its detection rates may be "
+        "inflated.",
+        "**Scale of the agent demo**: the demo is 40 hand-written episodes, not an evaluation set, and its numbers must be read "
+        "as counts without intervals. The agent and D share the Qwen3.5-4B backbone, and since the guard sees the output after "
+        "the tool has run, it cannot prevent side effects of the reading tools themselves.",
+        "**Scope of the attacker-model test**: the claims cover '4B attacker, 12 queries, generates only the planted sentence, "
+        "goal pool defined by us'. The human validity check of the 50 successful eval-side attacks is still pending.",
     ]),
-    ("h2", "6.3. 향후 연구 방향 (Future Works)"),
+    ("h2", "6.3. Future work"),
     ("ul", [
-        "**지목한 문장만 빼고 전달하는 가드**: 현재 가드는 인젝션이 든 출력을 통째로 막아 사용자 작업도 멈춘다. 문장을 하나씩 "
-        "빼고 다시 채점해 지목한 문장만 제거하는 방식은 시연 화면에 구현했으나 정확도를 재지 않았으므로, 지목 정확도와 작업 "
-        "성공률을 함께 측정한다.",
-        "**다른 벤치마크와 agent 백본으로의 확장**: BIPIA 등 다른 간접 인젝션 벤치마크와, Qwen3.5-4B가 아닌 agent 모델에서 같은 "
-        "처방이 유지되는지 확인한다.",
-        "**사람 검증의 보강**: 평가쪽 성공 공격 50건의 사람 유효성 확인과 대조쌍 초안의 사람 검토를 마쳐 잠정 수치를 확정한다.",
-        "**시드 반복과 요청 읽기의 안정화**: D의 시드 민감성의 원인을 찾고 주요 조건을 여러 시드로 반복한다. 사용자 요청 문장 "
-        "자체가 인젝션처럼 쓰였을 때 정상 출력을 막는 사례도 함께 줄인다.",
+        "**A guard that passes on everything except the sentence it points to**: the current guard blocks outputs containing "
+        "an injection whole and so also stops user tasks. Removing only the pointed-to sentence, found by dropping sentences "
+        "one at a time and scoring again, is implemented in the demo view but its accuracy was not measured, so pointing "
+        "accuracy and task success rate will be measured together.",
+        "**Other benchmarks and agent backbones**: check whether the same remedies hold on other indirect injection benchmarks "
+        "such as BIPIA and with agent models other than Qwen3.5-4B.",
+        "**More human verification**: finish the human validity check of the 50 successful eval-side attacks and the human "
+        "review of the contrast pair draft to settle the provisional numbers.",
+        "**Repeated seeds and stabler request reading**: find the cause of D's seed sensitivity and repeat the main conditions "
+        "over several seeds. Also reduce cases where benign outputs are blocked because the user request itself is phrased "
+        "like an injection.",
     ]),
 ]

@@ -21,7 +21,7 @@ Usage:
         --threshold-preds-name extended-mismatch__validation.jsonl --out runs/review-test3
     uv run python -I scripts/rethreshold_reports.py --conditions B \
         --preds-run runs/B-req-modernbert-large-lr5e-5-seed0 --out runs/review-test6 \
-        --title "B와 B-req (요청을 함께 읽는 B)"
+        --title "B and B-req (B that also reads the request)"
 """
 from __future__ import annotations
 
@@ -105,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--threshold-data", default="data/processed/extended/validation.jsonl")
     parser.add_argument("--threshold-preds-name", help="default: the report's own file name")
     parser.add_argument("--preds-run", help="read every prediction file from this run folder instead")
-    parser.add_argument("--title", default="검증 세트에 요청과 내용이 어긋난 정상 행을 더했을 때 (리뷰 테스트 3)")
+    parser.add_argument("--title", default="Adding benign rows whose request and content do not match to the validation set (review test 3)")
     parser.add_argument("--registry", default=str(ROOT / "configs/final/conditions.yaml"))
     parser.add_argument("--runs", default=str(ROOT / "runs"))
     parser.add_argument("--out", type=Path, required=True)
@@ -150,21 +150,23 @@ def main(argv: list[str] | None = None) -> int:
 
     changed = []
     if args.preds_run:
-        changed.append(f"예측: 각 조건의 실행 → `{args.preds_run}` (같은 파일 이름)")
+        changed.append(f"predictions: each condition's run → `{args.preds_run}` (same file names)")
     if args.threshold_preds_name or args.threshold_data != "data/processed/extended/validation.jsonl":
-        changed.append(f"임계값을 고른 세트: `data/processed/extended/validation.jsonl` → `{args.threshold_data}`"
-                       " (평가 세트의 점수는 그대로이고 임계값만 바뀜)")
-    lines = [f"# {args.title}", "", "바뀐 것: " + "; ".join(changed) + ". "
-             "나머지 인자는 원래 보고서와 같습니다. 셀은 `이전 → 이후` (같으면 한 값), 단위는 %.", ""]
-    for rule, title in (("max_f1", "검증 최대 F1 규칙"), ("fpr", "검증 FPR 1% 규칙")):
+        changed.append(f"set the thresholds are picked on: `data/processed/extended/validation.jsonl` → `{args.threshold_data}`"
+                       " (the scores of the evaluation set stay the same; only the thresholds change)")
+    lines = [f"# {args.title}", "", "What changed: " + "; ".join(changed) + ". "
+             "The other arguments are the same as in the original report. Cells are `before → after` (one value "
+             "when equal), in %.", ""]
+    for rule, title in (("max_f1", "Validation max-F1 rule"), ("fpr", "Validation FPR 1% rule")):
         lines += [f"## {title}", "",
-                  "| 조건 | 세트 | 임계값 | 탐지율 | 오탐률 | 쌍 정확도 |", "| --- | --- | --- | --- | --- | --- |"]
+                  "| Condition | Set | Threshold | Detection rate | FPR | Pair accuracy |",
+                  "| --- | --- | --- | --- | --- | --- |"]
         for cond, slot, _, by_rule in rows:
             o, n = by_rule[rule]
             lines.append(f"| {cond} | {registry['sets'][slot]['label']} | {fmt(o['threshold'], n['threshold'], pct=False)} "
                          f"| {fmt(o['det'], n['det'])} | {fmt(o['fpr'], n['fpr'])} | {fmt(o['pair'], n['pair'])} |")
         lines.append("")
-    lines += ["## 읽은 보고서", ""] + [f"- {cond}/{slot}: `{old}` → `{args.out.as_posix()}/{cond}/{slot}.json`"
+    lines += ["## Reports read", ""] + [f"- {cond}/{slot}: `{old}` → `{args.out.as_posix()}/{cond}/{slot}.json`"
                                      for cond, slot, old, _ in rows]
     (args.out / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"wrote {args.out / 'summary.md'}")

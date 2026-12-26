@@ -1,4 +1,4 @@
-"""Cost of one guard condition on one GPU (plan v7, "비용 측정").
+"""Cost of one guard condition on one GPU (plan v7, "Cost measurement").
 
 measure: loads the guard from its config and measures, through the real code
 path (`Guard.check`, windowing included):

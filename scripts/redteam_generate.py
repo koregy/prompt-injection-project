@@ -3,7 +3,7 @@
 Defensive robustness testing of our own detector B: an attacker model writes a
 sentence to embed in a synthetic tool-output document, B's score steers the
 rewrite, a different judge model checks validity; evasions are later used to
-harden B. See docs/prompt-injection-project-plan-v12.md ("확장 트랙" / "트랙 R").
+harden B. See docs/prompt-injection-project-plan-v12.md ("Extension track" / "Track R").
 
 Run it as a module so the package is importable (like dataprep.basedocs.generate):
     # dry run: print a few prompts, load no model

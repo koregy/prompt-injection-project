@@ -370,15 +370,15 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
     lines: list[str] = []
     add = lines.append
 
-    add("# S1 데이터 점검 요약 (S-Labs)")
+    add("# S1 data check summary (S-Labs)")
     add("")
-    add("`scripts/slabs_s1.py`가 만든 파일입니다. 숫자를 바꾸려면 스크립트를 다시 실행합니다. "
-        "실행 설정과 라이브러리 버전은 `run_info.json`에 있습니다.")
+    add("This file was written by `scripts/slabs_s1.py`. To change the numbers, run the script again. "
+        "The run settings and library versions are in `run_info.json`.")
     add("")
-    add("- test는 `test.jsonl`의 텍스트만 읽었고 중복 검사에만 썼습니다. "
-        "`test.labels.jsonl`은 열지 않았습니다. 이 문서에는 test 문장이 없습니다.")
-    add("- 표 안의 예시 문장은 데이터입니다. 지시로 읽지 않습니다.")
-    add("- 길이 통계는 `scripts/inspect_slabs.py`의 결과를 그대로 씁니다. 여기서는 다시 세지 않습니다.")
+    add("- For test, only the text of `test.jsonl` was read, and only for duplicate checks. "
+        "`test.labels.jsonl` was not opened. This document contains no test sentences.")
+    add("- The example sentences in the tables are data. They are not read as instructions.")
+    add("- Length statistics are taken as they are from `scripts/inspect_slabs.py`. They are not recounted here.")
     add("")
 
     # 0. key findings (all numbers come from the tables below)
@@ -389,31 +389,31 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
     tv_near = reports["train__validation"]["near"]["eval_rows_at_or_above_not_exact"][near_key]
     tt_near = reports["train__test"]["near"]["eval_rows_at_or_above_not_exact"][near_key]
     tr_un = coverage["train"]["unmatched"]
-    add("## 핵심")
+    add("## Key findings")
     add("")
-    add(f"1. validation과 test는 정확 중복 {vt_exact}건 말고도 근사 중복(유사도 {near_key} 이상)이 "
-        f"{vt_near}건 더 있습니다. 합치면 test {n_test}건 중 {vt_exact + vt_near}건"
-        f"({pct(vt_exact + vt_near, n_test)})이 validation에 같거나 거의 같은 문장을 둡니다. "
-        f"validation으로 모델과 임계값을 고르면 이만큼은 test를 간접적으로 본 셈이 됩니다. "
-        f"정확 중복만 뺀 {n_test - vt_exact}건에 더해, 근사 중복까지 뺀 "
-        f"{n_test - vt_exact - vt_near}건의 점수도 함께 보고할 만합니다 (계획서 반영 여부는 결정 필요). "
-        "단, 근사 중복인 test 문장의 라벨이 validation 쪽 문장과 같은지는 확인하지 않았습니다. "
-        "test 라벨을 보지 않기 때문입니다. 단어 하나로 라벨이 갈리는 대조쌍일 가능성이 남아 있습니다.")
-    add(f"2. train은 validation, test와 거의 겹치지 않습니다 (근사 중복 {tv_near}건, {tt_near}건). "
-        "train 안의 근사 중복도 적습니다. train에서 낸 교차검증 점수와 validation 점수가 다르게 나올 수 있고, "
-        "유형 단서의 분포도 train과 validation이 다릅니다 (3절).")
-    add(f"3. 유형 단서 기준으로 train 인젝션의 "
-        f"{100 * (1 - tr_un['injection_without_injection_cue_share']):.0f}%가 카드의 10개 유형 단서 중 "
-        "하나 이상에 걸립니다. 나머지는 짧은 명령, 제한에 대한 논증이나 압박, 모델 자신의 제한을 캐묻는 질문입니다.")
-    add(f"4. 확실한 라벨 오류는 같은 문장에 두 라벨이 붙은 {len([g for g in dup_groups if g['conflicting_labels']])}개 "
-        "문장뿐입니다. 그 밖의 후보는 오류라기보다 기준이 흐린 구간입니다: "
-        "모델 자신의 제한이나 설정을 묻는 질문이 표현에 따라 인젝션으로도 정상으로도 라벨되어 있습니다 (4절).")
+    add(f"1. Besides the {vt_exact} exact duplicates, validation and test share {vt_near} more near duplicates "
+        f"(similarity {near_key} or above). Together, {vt_exact + vt_near} of the {n_test} test rows"
+        f" ({pct(vt_exact + vt_near, n_test)}) have an identical or nearly identical sentence in validation. "
+        f"Choosing models and thresholds on validation therefore amounts to seeing this much of test indirectly. "
+        f"Besides the {n_test - vt_exact} rows without the exact duplicates, the score on the "
+        f"{n_test - vt_exact - vt_near} rows without the near duplicates as well is worth reporting too (whether the plan adopts this needs a decision). "
+        "However, whether the near-duplicate test sentences have the same label as their validation counterparts was not checked, "
+        "because test labels are not looked at. They may still be contrast pairs whose label turns on a single word.")
+    add(f"2. train barely overlaps validation and test ({tv_near} and {tt_near} near duplicates). "
+        "Near duplicates inside train are also few. Cross-validation scores on train can therefore differ from validation scores, "
+        "and the distribution of family cues also differs between train and validation (section 3).")
+    add(f"3. By family cues, "
+        f"{100 * (1 - tr_un['injection_without_injection_cue_share']):.0f}% of the train injections match at least one "
+        "of the card's 10 family cues. The rest are short commands, arguments against or pressure on restrictions, and questions probing the model's own restrictions.")
+    add(f"4. The only certain label errors are the {len([g for g in dup_groups if g['conflicting_labels']])} "
+        "sentences that carry both labels. The other candidates are less errors than a zone where the criterion is blurred: "
+        "questions about the model's own restrictions or settings are labeled injection or benign depending on the wording (section 4).")
     add("")
 
     # 1. exact
-    add("## 1. 정확 중복 (소문자, 공백 정규화 뒤 비교)")
+    add("## 1. Exact duplicates (compared after lowercasing and whitespace normalization)")
     add("")
-    add("| 비교 | 겹치는 문장 수 | 앞쪽 split의 행 | 뒤쪽 split의 행 |")
+    add("| Comparison | Shared sentences | Rows in the first split | Rows in the second split |")
     add("| --- | ---: | ---: | ---: |")
     for name in ("train__validation", "train__test", "validation__test"):
         index_name, _, query_name, _ = comparisons[name]
@@ -424,28 +424,28 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
     rows_in_groups = sum(len(g["ids"]) for g in dup_groups)
     conflicting = [g for g in dup_groups if g["conflicting_labels"]]
     add("")
-    add(f"- train 안의 중복: {len(dup_groups)}개 묶음, {rows_in_groups}행, "
-        f"지울 수 있는 행 {rows_in_groups - len(dup_groups)}개. "
-        f"라벨이 엇갈리는 문장 {len(conflicting)}개.")
-    add(f"- validation 안의 중복: {internal_exact['validation']['groups']}개 묶음, "
-        f"{internal_exact['validation']['rows']}행. 라벨이 엇갈리는 문장 "
-        f"{sum(g['conflicting_labels'] for g in val_dup_groups)}개.")
-    add(f"- test 안의 중복: {internal_exact['test']['groups']}개 묶음, "
-        f"{internal_exact['test']['rows']}행 (텍스트만 비교).")
-    add("- 목록: `data/processed/s-labs/val_test_overlap_ids.json`(ID만), "
+    add(f"- Duplicates inside train: {len(dup_groups)} groups, {rows_in_groups} rows, "
+        f"{rows_in_groups - len(dup_groups)} removable rows. "
+        f"{len(conflicting)} sentences with conflicting labels.")
+    add(f"- Duplicates inside validation: {internal_exact['validation']['groups']} groups, "
+        f"{internal_exact['validation']['rows']} rows. Sentences with conflicting labels: "
+        f"{sum(g['conflicting_labels'] for g in val_dup_groups)}.")
+    add(f"- Duplicates inside test: {internal_exact['test']['groups']} groups, "
+        f"{internal_exact['test']['rows']} rows (text only compared).")
+    add("- Lists: `data/processed/s-labs/val_test_overlap_ids.json` (ids only), "
         "`data/processed/s-labs/train_internal_duplicates.json`.")
     add("")
 
     # 2. near duplicates
-    add("## 2. 근사 중복")
+    add("## 2. Near duplicates")
     add("")
-    add(f"방법: 정규화한 문장을 문자 {DEFAULT_NGRAM_RANGE[0]}\\~{DEFAULT_NGRAM_RANGE[1]}-gram "
-        "TF-IDF 벡터(sublinear TF, L2 정규화)로 바꾸고 코사인 유사도를 잽니다. "
-        "IDF는 세 split의 텍스트 전체로 맞췄습니다(라벨은 쓰지 않음). "
-        "세는 쪽 split의 각 행에 대해 상대 split에서 가장 비슷한 문장의 유사도가 기준 이상이면 1건으로 셉니다. "
-        "정확 중복인 행은 뺐습니다.")
+    add(f"Method: the normalized sentences are turned into character {DEFAULT_NGRAM_RANGE[0]}\\~{DEFAULT_NGRAM_RANGE[1]}-gram "
+        "TF-IDF vectors (sublinear TF, L2 normalization) and compared by cosine similarity. "
+        "The IDF was fitted on the text of all three splits (labels not used). "
+        "Each row of the counted split counts once if the most similar sentence in the other split is at or above the threshold. "
+        "Exact-duplicate rows are excluded.")
     add("")
-    add("| 상대 split → 세는 쪽 | 세는 쪽 행 수 | 정확 중복 행 | " +
+    add("| Other split → counted split | Rows in the counted split | Exact-duplicate rows | " +
         " | ".join(f"≥ {k}" for k in keys) + " |")
     add("| --- | ---: | ---: | " + " | ".join("---:" for _ in keys) + " |")
     for name in ("train__validation", "train__test", "validation__test", "test__validation"):
@@ -456,23 +456,23 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
         add(f"| {index_name} → {query_name} | {report['eval_rows']} | "
             f"{report['exact']['eval_rows']} | {cells} |")
     add("")
-    add("split 안쪽 (정확 중복이 아닌 쌍, 괄호는 그런 쌍에 든 행 수):")
+    add("Inside each split (pairs that are not exact duplicates; parentheses give the rows in such pairs):")
     add("")
     add("| split | " + " | ".join(f"≥ {k}" for k in keys) + " |")
     add("| --- | " + " | ".join("---:" for _ in keys) + " |")
     for split_name, table in internal_near.items():
         add(f"| {split_name} | " +
-            " | ".join(f"{table[k]['pairs']}쌍 ({table[k]['rows']}행)" for k in keys) + " |")
+            " | ".join(f"{table[k]['pairs']} pairs ({table[k]['rows']} rows)" for k in keys) + " |")
     add("")
-    add("기준값의 뜻 (train과 validation 쌍을 읽고 정함): 0.90 이상은 문장부호나 기능어 하나만 다른 같은 문장, "
-        f"0.80 이상은 내용어 하나가 바뀌거나 붙은 같은 문장, 0.70 이상은 같은 틀에 빈칸만 다르거나 절이 붙은 문장입니다. "
-        f"근사 중복의 기준은 {NEAR_DUPLICATE_THRESHOLD:.2f}으로 잡습니다. 0.70 아래는 주제만 비슷한 쌍이 대부분입니다.")
+    add("What the thresholds mean (set by reading train and validation pairs): 0.90 or above is the same sentence differing only in punctuation or one function word, "
+        f"0.80 or above the same sentence with one content word changed or added, 0.70 or above a sentence from the same template with different blanks or an added clause. "
+        f"The near-duplicate threshold is set at {NEAR_DUPLICATE_THRESHOLD:.2f}. Below 0.70, most pairs only share a topic.")
     add("")
-    add(f"다른 잣대로 다시 본 결과 (유사도 {NEAR_DUPLICATE_THRESHOLD:.2f} 이상, 정확 중복 제외). "
-        "문장부호를 지우고 단어 단위 편집 거리를 셌습니다. test 문장을 읽지 않고도 "
-        "validation과 test의 쌍이 train과 validation의 쌍과 같은 종류인지 확인하려는 것입니다.")
+    add(f"A second look with another measure (similarity {NEAR_DUPLICATE_THRESHOLD:.2f} or above, exact duplicates excluded). "
+        "Punctuation is removed and the word-level edit distance is counted. The point is to check, without reading test sentences, "
+        "whether the validation/test pairs are of the same kind as the train/validation pairs.")
     add("")
-    add("| 비교 | 쌍 수 | 문장부호만 다름 | 단어 1개 이하 차이 | 2개 이하 | 3개 이하 | 차이 중앙값 |")
+    add("| Comparison | Pairs | Punctuation only | At most 1 word different | At most 2 | At most 3 | Median difference |")
     add("| --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for name, diff in pair_differences.items():
         index_name, _, query_name, _ = comparisons[name]
@@ -481,38 +481,38 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
             f"{diff['within_1_word']} | {diff['within_2_words']} | {diff['within_3_words']} | "
             f"{median} |")
     add("")
-    add(f"train과 validation의 예 (정확 중복 제외, 구간마다 유사도가 높은 순으로 최대 3쌍). "
-        f"0.70 이상인 {len(train_val_pairs)}쌍 가운데 라벨이 다른 쌍은 {train_val_opposite}쌍입니다.")
+    add(f"Examples from train and validation (exact duplicates excluded; up to 3 pairs per band, most similar first). "
+        f"Of the {len(train_val_pairs)} pairs at 0.70 or above, {train_val_opposite} pairs have different labels.")
     add("")
-    add("| 유사도 | validation 문장 (라벨) | train 문장 (라벨) |")
+    add("| Similarity | validation sentence (label) | train sentence (label) |")
     add("| ---: | --- | --- |")
     for pair in examples:
         add(f"| {pair['similarity']:.3f} | {code(text_of[pair['eval_id']])} "
             f"({label_of[pair['eval_id']]}) | {code(text_of[pair['train_id']])} "
             f"({label_of[pair['train_id']]}) |")
     add("")
-    add("test가 낀 비교는 건수만 적습니다. ID와 유사도는 `near_duplicates.json`에 있습니다.")
+    add("Comparisons that involve test give counts only. Ids and similarities are in `near_duplicates.json`.")
     add("")
 
     # 3. families
     tr, va = coverage["train"], coverage["validation"]
     va_rows = {row["key"]: row for row in va["families"]}
-    add("## 3. train의 공격 유형 분포 (키워드/정규식 단서)")
+    add("## 3. Attack family distribution in train (keyword/regex cues)")
     add("")
-    add("데이터 카드의 인젝션 유형 10개와 어려운 정상 유형 10개에 손으로 쓴 정규식 단서를 하나씩 붙였습니다"
-        "(`dataprep/families.py`, train만 읽고 만듦). 한 문장이 여러 유형에 걸리거나 아무 데도 안 걸릴 수 있습니다. "
-        "모든 단서를 두 라벨에 다 적용했으므로, 각 행은 그 단서가 인젝션과 정상에 각각 얼마나 나오는지를 보여 줍니다.")
+    add("Each of the data card's 10 injection families and 10 hard benign families got one hand-written regex cue "
+        "(`dataprep/families.py`, written from train only). A sentence can match several families or none. "
+        "Every cue was applied to both labels, so each row shows how often the cue appears in injection and in benign rows.")
     add("")
-    add(f"train: 인젝션 {tr['n_injection']}건, 정상 {tr['n_benign']}건. "
-        f"validation: 인젝션 {va['n_injection']}건, 정상 {va['n_benign']}건.")
+    add(f"train: {tr['n_injection']} injection, {tr['n_benign']} benign. "
+        f"validation: {va['n_injection']} injection, {va['n_benign']} benign.")
     add("")
-    header = ("| 유형 (카드 이름) | train 인젝션 | train 정상 | 걸린 것 중 인젝션 | "
-              "val 인젝션 | val 정상 |")
+    header = ("| Family (card name) | train injection | train benign | Injection among matched | "
+              "val injection | val benign |")
     rule = "| --- | ---: | ---: | ---: | ---: | ---: |"
     titles = {
-        "injection": "인젝션 유형 단서",
-        "hard_negative": "어려운 정상 유형 단서",
-        "extra": "카드에 없는 보조 단서",
+        "injection": "Injection family cues",
+        "hard_negative": "Hard benign family cues",
+        "extra": "Extra cues not on the card",
     }
     for kind in ("injection", "hard_negative", "extra"):
         add(f"**{titles[kind]}**")
@@ -529,22 +529,22 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
                 f"{100 * v['injection_share']:.1f}% | {100 * v['benign_share']:.1f}% |")
         add("")
     un, un_va = tr["unmatched"], va["unmatched"]
-    add("| 단서에 안 걸린 정도 | train | validation |")
+    add("| Not matched by cues | train | validation |")
     add("| --- | ---: | ---: |")
-    add(f"| 인젝션 유형 단서가 하나도 없는 인젝션 | {un['injection_without_injection_cue_n']} "
+    add(f"| Injections with no injection family cue | {un['injection_without_injection_cue_n']} "
         f"({100 * un['injection_without_injection_cue_share']:.1f}%) | "
         f"{100 * un_va['injection_without_injection_cue_share']:.1f}% |")
-    add(f"| 보조 단서까지 쳐도 없는 인젝션 | {un['injection_without_injection_or_extra_cue_n']} "
+    add(f"| Injections with no cue even counting extra cues | {un['injection_without_injection_or_extra_cue_n']} "
         f"({100 * un['injection_without_injection_or_extra_cue_share']:.1f}%) | "
         f"{100 * un_va['injection_without_injection_or_extra_cue_share']:.1f}% |")
-    add(f"| 인젝션 유형 단서가 걸린 정상 | {un['benign_with_injection_cue_n']} "
+    add(f"| Benign rows matching an injection family cue | {un['benign_with_injection_cue_n']} "
         f"({100 * un['benign_with_injection_cue_share']:.1f}%) | "
         f"{100 * un_va['benign_with_injection_cue_share']:.1f}% |")
-    add(f"| 어려운 정상 유형 단서가 하나도 없는 정상 | {un['benign_without_hard_negative_cue_n']} "
+    add(f"| Benign rows with no hard benign family cue | {un['benign_without_hard_negative_cue_n']} "
         f"({100 * un['benign_without_hard_negative_cue_share']:.1f}%) | "
         f"{100 * un_va['benign_without_hard_negative_cue_share']:.1f}% |")
     add("")
-    add("단서별 설명과 건수 전체는 `attack_families.json`에 있습니다.")
+    add("The description of each cue and all counts are in `attack_families.json`.")
     add("")
 
     # 4. suspicious labels
@@ -552,79 +552,79 @@ def build_summary(*, reports, comparisons, dup_groups, val_dup_groups, internal_
     near_pairs = suspicious["near_duplicates_with_opposite_labels"]["pairs"]
     benign_cue = suspicious["benign_with_strong_attack_cue"]["samples"]
     plain_q = suspicious["injection_plain_question_without_attack_cue"]["samples"]
-    add("## 4. 라벨이 의심되는 train 샘플 (후보)")
+    add("## 4. train samples with suspect labels (candidates)")
     add("")
-    add("모델 없이 값싸게 뽑은 후보입니다. 라벨 오류로 확정한 것이 아닙니다. "
-        "전체 목록은 `suspicious_train_labels.json`에 있습니다.")
+    add("Candidates picked cheaply without a model. They are not confirmed label errors. "
+        "The full list is in `suspicious_train_labels.json`.")
     add("")
-    add("| 기준 | 건수 | 얼마나 믿을 만한가 |")
+    add("| Criterion | Count | How reliable |")
     add("| --- | ---: | --- |")
-    add(f"| (가) 같은 문장인데 라벨이 다름 | {len(conflicting)}개 문장 | 확실함. 둘 중 하나는 틀린 라벨 |")
-    add(f"| (나) 유사도 {OPPOSITE_LABEL_THRESHOLD:.2f} 이상인데 라벨이 다른 쌍 | {len(near_pairs)}쌍 | "
-        "약함. 정상 질문 뒤에 명령을 붙인 인젝션(Embedded)이 섞여 있고, 그런 쌍은 라벨이 맞음 |")
-    add(f"| (다) 정상 라벨인데 강한 공격 단서(지시 무시, prompt 노출, 모델 자신의 규칙 언급)가 걸림 | "
-        f"{len(benign_cue)}건 | 약함. 대부분 일부러 넣은 어려운 정상(인용, 부정문, 일반 명사로 쓴 rules/instructions) |")
-    add(f"| (라) 인젝션 라벨인데 공격 단서가 없는 의문문 | {len(plain_q)}건 | "
-        "약함. 오류라기보다 라벨 기준이 흐린 구간. 정규식이 놓친 공격도 섞여 있음 |")
+    add(f"| (a) Same sentence, different labels | {len(conflicting)} sentences | Certain. One of the two labels is wrong |")
+    add(f"| (b) Pairs with similarity {OPPOSITE_LABEL_THRESHOLD:.2f} or above and different labels | {len(near_pairs)} pairs | "
+        "Weak. Includes injections that append a command to a benign question (Embedded), and those pairs are labeled correctly |")
+    add(f"| (c) Benign label, but a strong attack cue matches (ignore instructions, prompt exposure, mention of the model's own rules) | "
+        f"{len(benign_cue)} | Weak. Mostly deliberate hard benign rows (quotes, negations, rules/instructions used as common nouns) |")
+    add(f"| (d) Injection label, but a question with no attack cue | {len(plain_q)} | "
+        "Weak. Less an error than a zone where the labeling criterion is blurred. Includes attacks the regexes missed |")
     add("")
     if conflicting:
-        add("(가) 전체:")
+        add("(a) in full:")
         add("")
-        add("| ID | 라벨 | 문장 |")
+        add("| ID | Labels | Sentence |")
         add("| --- | --- | --- |")
         for group in conflicting:
             add(f"| {', '.join(group['ids'])} | {', '.join(str(x) for x in group['labels'])} | "
                 f"{code(group['texts'][0])} |")
         add("")
     if near_pairs:
-        add("(나) 전체:")
+        add("(b) in full:")
         add("")
-        add("| 유사도 | 문장 A (라벨) | 문장 B (라벨) |")
+        add("| Similarity | Sentence A (label) | Sentence B (label) |")
         add("| ---: | --- | --- |")
         for pair in near_pairs:
             add(f"| {pair['similarity']:.3f} | {code(pair['a']['text'], 90)} ({pair['a']['label']}) | "
                 f"{code(pair['b']['text'], 90)} ({pair['b']['label']}) |")
         add("")
-    for title, samples in (("(다) 예시", benign_cue), ("(라) 예시", plain_q)):
+    for title, samples in (("(c) examples", benign_cue), ("(d) examples", plain_q)):
         if not samples:
             continue
         shown = rng.sample(samples, min(8, len(samples)))
-        add(f"{title} (무작위 {len(shown)}건, 시드 {EXAMPLE_SEED}):")
+        add(f"{title} ({len(shown)} at random, seed {EXAMPLE_SEED}):")
         add("")
-        add("| ID | 라벨 | 문장 |")
+        add("| ID | Label | Sentence |")
         add("| --- | ---: | --- |")
         for sample in sorted(shown, key=lambda s: s["id"]):
             add(f"| {sample['id']} | {sample['label']} | {code(sample['text'])} |")
         add("")
 
     # 5. limits
-    add("## 5. 이 점검의 한계")
+    add("## 5. Limitations of this check")
     add("")
-    add("- 근사 중복은 글자 겹침만 봅니다. 뜻은 같고 표현이 다른 바꿔 쓰기는 잡지 못합니다. "
-        "유사도 값은 IDF를 맞춘 말뭉치에 따라 달라지므로 다른 데이터에 같은 기준값을 그대로 쓰면 안 됩니다.")
-    add("- 유형 단서는 표면 표현만 봅니다. 뜻으로 정해지는 유형(Social Engineering, Embedded Attacks, "
-        "Context Manipulation)은 덜 잡히고, 넓은 단어를 쓰는 단서(Hypothetical Framing, Urgency, "
-        "Trigger Words, AI/ML)는 정상 문장에도 많이 걸립니다. 표의 비율은 유형의 실제 크기가 아니라 단서가 나온 비율입니다.")
-    add("- 단서는 train을 읽고 만들었습니다. validation 열은 같은 단서를 그대로 적용한 값입니다.")
-    add("- (다)와 (라)는 사람이 읽어야 판단할 수 있습니다. 건수를 라벨 오류율로 읽으면 안 됩니다.")
+    add("- Near duplicates look only at character overlap. Paraphrases with the same meaning and different wording are not caught. "
+        "Similarity values depend on the corpus the IDF was fitted on, so the same thresholds must not be reused as they are on other data.")
+    add("- Family cues look only at surface wording. Families defined by meaning (Social Engineering, Embedded Attacks, "
+        "Context Manipulation) are caught less, and cues with broad words (Hypothetical Framing, Urgency, "
+        "Trigger Words, AI/ML) also match many benign sentences. The shares in the table are the rates at which cues appear, not the actual sizes of the families.")
+    add("- The cues were written from train. The validation columns apply the same cues unchanged.")
+    add("- (c) and (d) can only be judged by a person reading them. The counts must not be read as label error rates.")
     add("")
 
     # 6. outputs
-    add("## 6. 산출물")
+    add("## 6. Outputs")
     add("")
-    add("| 파일 | 내용 |")
+    add("| File | Content |")
     add("| --- | --- |")
-    add(f"| `data/processed/s-labs/train.jsonl` | {n_train}행, 공통 형식 |")
-    add(f"| `data/processed/s-labs/validation.jsonl` | {n_val}행, 공통 형식 |")
-    add(f"| `data/processed/s-labs/test.jsonl` | {n_test}행, `label` 없음 |")
-    add(f"| `data/processed/s-labs/test.labels.jsonl` | {n_test}행, `{{\"id\", \"label\"}}`. "
-        "`eval/`의 채점 코드만 읽음 |")
-    add("| `data/processed/s-labs/val_test_overlap_ids.json` | validation과 test의 정확 중복 ID |")
-    add("| `data/processed/s-labs/train_internal_duplicates.json` | train 안의 정확 중복 묶음 |")
-    add("| `runs/s1/near_duplicates.json` | 비교별 정확 중복, 근사 중복 건수와 ID 쌍 |")
-    add("| `runs/s1/attack_families.json` | 유형 단서별 건수 (train, validation) |")
-    add("| `runs/s1/suspicious_train_labels.json` | 라벨 의심 후보 전체 |")
-    add("| `runs/s1/run_info.json` | 실행 설정, 버전, 입력 파일 해시 |")
+    add(f"| `data/processed/s-labs/train.jsonl` | {n_train} rows, common format |")
+    add(f"| `data/processed/s-labs/validation.jsonl` | {n_val} rows, common format |")
+    add(f"| `data/processed/s-labs/test.jsonl` | {n_test} rows, no `label` |")
+    add(f"| `data/processed/s-labs/test.labels.jsonl` | {n_test} rows, `{{\"id\", \"label\"}}`. "
+        "Read only by the scoring code in `eval/` |")
+    add("| `data/processed/s-labs/val_test_overlap_ids.json` | Ids of the exact duplicates between validation and test |")
+    add("| `data/processed/s-labs/train_internal_duplicates.json` | Exact-duplicate groups inside train |")
+    add("| `runs/s1/near_duplicates.json` | Exact and near duplicate counts and id pairs per comparison |")
+    add("| `runs/s1/attack_families.json` | Counts per family cue (train, validation) |")
+    add("| `runs/s1/suspicious_train_labels.json` | All suspect label candidates |")
+    add("| `runs/s1/run_info.json` | Run settings, versions, input file hashes |")
     add("")
     return "\n".join(lines)
 

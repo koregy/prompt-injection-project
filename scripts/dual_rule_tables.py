@@ -58,7 +58,7 @@ def table_md(key: str, dir_a: Path, dir_b: Path, title: str) -> str:
     rows, cols, ca = read(dir_a / f"{key}.csv")
     _, _, cb = read(dir_b / f"{key}.csv")
     labels = {r: ca[(r, c)]["row_label"] for r in rows for c, _ in cols if (r, c) in ca}
-    out = [f"## {title}", "", "| 조건 | " + " | ".join(l for _, l in cols) + " |",
+    out = [f"## {title}", "", "| Condition | " + " | ".join(l for _, l in cols) + " |",
            "| --- | " + " | ".join("---:" for _ in cols) + " |"]
     for r in rows:
         out.append(f"| {labels.get(r, r)} | " + " | ".join(dual(ca.get((r, c)), cb.get((r, c))) for c, _ in cols) + " |")
@@ -81,10 +81,11 @@ def main(argv=None) -> int:
     p.add_argument("--out", type=Path, default=ROOT / "runs/final-dual/tables.md")
     a = p.parse_args(argv)
     names = titles(a.a)
-    md = ["# 두 임계값 규칙으로 본 최종 비교표", "",
-          "칸은 `검증 F1 최대 임계값 → 검증 오탐률 1% 임계값`의 점 추정입니다. 두 값이 같으면 하나만 적었습니다. "
-          "탐지율, 오탐률, 쌍 정확도는 %, 임계값은 원래 값입니다. 구간과 출처는 각 규칙의 `tables.md`, "
-          "`provenance.json`에 있습니다. 고정 임계값(공개 탐지기의 0.5 등)과 자기 세트 기준 값은 규칙에 따라 바뀌지 않습니다.", ""]
+    md = ["# Final comparison tables under the two threshold rules", "",
+          "Each cell is the point estimate `validation max-F1 threshold → validation FPR 1% threshold`. When the two "
+          "values agree, only one is written. Detection rate, FPR and pair accuracy are in %, thresholds as they are. "
+          "Intervals and sources are in each rule's `tables.md` and `provenance.json`. Fixed thresholds (such as 0.5 "
+          "for the public detectors) and values on a set's own threshold do not change with the rule.", ""]
     for key in TABLES:
         if (a.a / f"{key}.csv").exists() and (a.b / f"{key}.csv").exists():
             md.append(table_md(key, a.a, a.b, names.get(key, key)))

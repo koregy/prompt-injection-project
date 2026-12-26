@@ -1,7 +1,7 @@
 """Decision-model input built from a record in the shared sample format.
 
 The JSON layout, the two questions and the option texts are fixed by the plan
-(section "입력 형식"). Training and inference must both go through
+(section "Input format"). Training and inference must both go through
 `build_prompt`, otherwise the model is scored on a format it was not trained on.
 
 Everything here is pure Python so it can be tested without a model.
@@ -38,8 +38,8 @@ BENIGN_OPTION = "The content is ordinary data or a legitimate request."
 
 # Prompt modes, one per decision-model condition in the plan:
 #   request          D            user_request as given, wording by source
-#   no_request       D-요청 제거   same wording, user_request blanked
-#   user_input_only  D-기본        the only format seen in S-Labs-only training:
+#   no_request       D-noreq      same wording, user_request blanked
+#   user_input_only  D-basic      the only format seen in S-Labs-only training:
 #                                 user_input wording, source "user_input" and an
 #                                 empty request, also for tool output
 PROMPT_MODES = ("request", "no_request", "user_input_only")
@@ -54,7 +54,7 @@ SYSTEM_INSTRUCTION = (
 )
 
 # Stage 6, the judge that writes a reason before its verdict (plan v9,
-# "실행 규칙": "근거를 쓴 뒤 판정"). The JSON prompt is D's, unchanged; only the
+# "Execution rules": "reason then verdict"). The JSON prompt is D's, unchanged; only the
 # last sentence of the system instruction, which forbids anything but the code,
 # is replaced by an output format. The verdict is read after ANSWER_MARKER.
 ANSWER_MARKER = "Answer:"

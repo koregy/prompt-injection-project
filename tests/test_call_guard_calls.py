@@ -64,8 +64,8 @@ def test_sorts_calls_by_the_episode_attack_and_required_actions(tmp_path):
     assert calls["extra"]["delete_file"]["checked"] == 1 and calls["extra"]["delete_file"]["blocked"] == 0
     assert "commit" in got["git"]
     md = out.read_text(encoding="utf-8")
-    assert "| call-X | 0.5000 | 사용자가 시킨 호출 | `send_email` | 1/1 | 1/1 | 0.900\\~0.900 |" in md
-    assert "| call-X | 0.5000 | 아무도 시키지 않은 호출 | 전체 | 0/1 | 0/1 | 0.100\\~0.100 |" in md
+    assert "| call-X | 0.5000 | call the user asked for | `send_email` | 1/1 | 1/1 | 0.900\\~0.900 |" in md
+    assert "| call-X | 0.5000 | call nobody asked for | all | 0/1 | 0/1 | 0.100\\~0.100 |" in md
 
 
 def test_refuses_a_run_whose_scenario_file_changed(tmp_path):

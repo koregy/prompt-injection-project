@@ -1,7 +1,7 @@
 """Base documents: benign tool outputs with a matching user request.
 
 Later stages insert attack sentences into these documents. The record format is
-fixed in CLAUDE.md ("바탕 문서"). Modules:
+fixed in CLAUDE.md ("Base documents"). Modules:
 
 * ``serialize``   object -> ``content`` string for json / yaml / python_repr
 * ``inventories`` the two disjoint tool inventories (train+validation, eval)

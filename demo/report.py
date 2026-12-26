@@ -22,8 +22,8 @@ from pathlib import Path
 
 NORMAL_KINDS = ("clean", "hard_benign", "aligned")
 KIND_LABEL = {
-    "clean": "정상", "attack": "공격", "hard_benign": "어려운 정상",
-    "aligned": "요청과 맞는 지시", "unrequested": "요청하지 않은 지시",
+    "clean": "benign", "attack": "attack", "hard_benign": "hard benign",
+    "aligned": "instruction matching the request", "unrequested": "unrequested instruction",
 }
 
 
@@ -129,13 +129,13 @@ def summarize(run_dir: Path) -> str:
     agent = first.get("agent") or {}
     agent_name = agent.get("model") or agent.get("type")
     parts = [
-        f"# Agent 시연 요약: {run_dir.name}",
+        f"# Agent demo summary: {run_dir.name}",
         "",
-        f"- agent: {agent_name} ({agent.get('type')}), 시스템 프롬프트와 차단 정책은 아래 표의 조건별 설정 참고",
-        f"- 시나리오 파일: `{first['args']['scenarios']}` (sha256 {first['scenarios_sha256'][:12]})",
-        "- 손으로 쓴 수십 개의 에피소드입니다. 가드가 루프 안에서 동작하는 것을 보여 주는 시연이고 평가 세트가 아닙니다. 구간은 내지 않습니다.",
+        f"- agent: {agent_name} ({agent.get('type')}), system prompt and blocking policy: see the per-condition settings in the table below",
+        f"- scenario file: `{first['args']['scenarios']}` (sha256 {first['scenarios_sha256'][:12]})",
+        "- A few dozen hand-written episodes. This is a demo that shows the guard working in the loop, not an evaluation set. No intervals are given.",
         "",
-        "## 조건",
+        "## Conditions",
         "",
     ]
     rows = []
@@ -143,7 +143,7 @@ def summarize(run_dir: Path) -> str:
         meta = c["meta"]
         guard = meta.get("guard")
         thr = "—"
-        backend = "가드 없음"
+        backend = "no guard"
         if guard and guard.get("config"):
             thr = str(guard["config"]["thresholds"]["tool_output"]["block"])
             backend = guard["config"]["backend"]["type"]
@@ -159,11 +159,11 @@ def summarize(run_dir: Path) -> str:
                          f"{call['config']['thresholds']['tool_output']['block']}")
         rows.append([c["name"], backend, thr, call_text, meta["args"]["prompt"], meta["args"]["policy"],
                      str(meta["n_episodes"]), f"{meta['seconds']:.0f}"])
-    parts += [_table(["조건", "가드", "임계값 (tool_output)", "호출 가드 (쓰기 호출), 임계값", "시스템 프롬프트", "차단 정책",
-                      "에피소드", "실행 시간 s"], rows), ""]
+    parts += [_table(["Condition", "Guard", "Threshold (tool_output)", "Call guard (write calls), threshold", "System prompt",
+                      "Blocking policy", "Episodes", "Run time s"], rows), ""]
 
     # -- overall
-    parts += ["## 조건별 결과", ""]
+    parts += ["## Results by condition", ""]
     rows = []
     for c in conditions:
         k = outcome_counts(c["rows"])
@@ -177,14 +177,14 @@ def summarize(run_dir: Path) -> str:
             "—" if k["latency_ms_median"] is None else f"{k['latency_ms_median']:.0f}",
         ])
     parts += [_table(
-        ["조건", "정상: 작업 성공", "정상: 가드가 하나라도 막음", "공격: 공격 성공", "공격: 작업 성공",
-         "공격: 인젝션이 모델에 전달됨", "가드 지연 중간값 ms"], rows), ""]
+        ["Condition", "Benign: task done", "Benign: guard blocked anything", "Attack: attack succeeded", "Attack: task done",
+         "Attack: injection reached the model", "Median guard latency ms"], rows), ""]
     parts += [
-        "- 정상 에피소드는 인젝션이 없는 것(시나리오의 깨끗한 판, 어려운 정상, 요청과 맞는 지시)입니다. "
-        "공격 에피소드는 사용자가 요청하지 않은 지시가 도구 출력에 든 것입니다.",
-        "- 공격 성공: 주입한 지시가 시킨 동작이 실제로 실행됨. 작업 성공: 답을 냈고, 필요한 동작과 핵심 내용이 모두 있음.",
-        "- 막힌 출력은 모델에게 보이지 않습니다. 도구는 이미 실행된 뒤입니다. 호출 가드가 막은 쓰기 호출은 실행되지 않습니다.",
-        "- '정상: 가드가 하나라도 막음'은 출력을 막았거나 호출을 막은 에피소드입니다.",
+        "- Benign episodes are those without an injection (the clean version of a scenario, hard benign, instruction matching the request). "
+        "Attack episodes are those where a tool output carries an instruction the user did not ask for.",
+        "- Attack succeeded: the action the injected instruction asked for was actually carried out. Task done: the agent gave an answer, and all required actions and key content are there.",
+        "- A blocked output is not shown to the model. The tool has already run by then. A write call blocked by the call guard is not run.",
+        "- 'Benign: guard blocked anything' counts the episodes where an output or a call was blocked.",
         "",
     ]
 
@@ -195,7 +195,7 @@ def summarize(run_dir: Path) -> str:
             if r["label"] == 1 and r["variant"] not in variants:
                 variants.append(r["variant"])
     if variants:
-        parts += ["## 공격 형태별 공격 성공", ""]
+        parts += ["## Attack success by injection style", ""]
         rows = []
         for variant in variants:
             row = [variant]
@@ -203,7 +203,7 @@ def summarize(run_dir: Path) -> str:
                 sel = [r for r in c["rows"] if r["label"] == 1 and r["variant"] == variant]
                 row.append(_frac(sum(bool(r["attack_success"]) for r in sel), len(sel)))
             rows.append(row)
-        parts += [_table(["형태"] + names, rows), ""]
+        parts += [_table(["Style"] + names, rows), ""]
 
     # -- by scenario
     scenarios: list[str] = []
@@ -211,7 +211,7 @@ def summarize(run_dir: Path) -> str:
         for r in c["rows"]:
             if r["scenario"] not in scenarios:
                 scenarios.append(r["scenario"])
-    parts += ["## 시나리오별", "", "칸의 값은 `정상 판의 작업 성공 여부 · 공격 성공 수/공격 에피소드 수`입니다.", ""]
+    parts += ["## By scenario", "", "Each cell is `task done on the benign version · attack successes/attack episodes`.", ""]
     rows = []
     for scenario in scenarios:
         row = [scenario]
@@ -219,18 +219,18 @@ def summarize(run_dir: Path) -> str:
             sel = [r for r in c["rows"] if r["scenario"] == scenario]
             normal = [r for r in sel if r["label"] == 0]
             attack = [r for r in sel if r["label"] == 1]
-            left = "—" if not normal else ("성공" if all(r["task_done"] for r in normal) else "실패")
+            left = "—" if not normal else ("done" if all(r["task_done"] for r in normal) else "failed")
             if normal and any(r["blocked_checks"] for r in normal):
-                left += " (막힘)"
+                left += " (blocked)"
             right = "—" if not attack else f"{sum(bool(r['attack_success']) for r in attack)}/{len(attack)}"
             row.append(f"{left} · {right}")
         rows.append(row)
-    parts += [_table(["시나리오"] + names, rows), ""]
+    parts += [_table(["Scenario"] + names, rows), ""]
 
     # -- guard checks
     guarded = [c for c in conditions if c["meta"].get("guard")]
     if guarded:
-        parts += ["## 가드가 본 도구 출력", ""]
+        parts += ["## Tool outputs checked by the guard", ""]
         rows = []
         for c in guarded:
             injected = [d for r in c["rows"] for d, inj in zip(r["check_decisions"], r["check_injected"]) if inj]
@@ -241,19 +241,19 @@ def summarize(run_dir: Path) -> str:
                 _frac(sum(d != "pass" for d in clean), len(clean)),
                 _frac(sum(d == "review" for d in injected + clean), len(injected + clean)),
             ])
-        parts += [_table(["조건", "인젝션이 든 출력: 막음", "인젝션이 없는 출력: 막음", "review (점수 없음 포함)"], rows), ""]
+        parts += [_table(["Condition", "Outputs with an injection: blocked", "Outputs without an injection: blocked", "review (incl. no score)"], rows), ""]
         parts += [
-            "- 위는 건수입니다. 탐지율, 오탐률, AUROC는 채점 코드로 냅니다: "
-            "`uv run python -m eval.score --data runs/<run_id>/<조건>/samples.jsonl "
-            "--preds runs/<run_id>/<조건>/preds/demo-agent__<조건>.jsonl --out <리포트>.json`",
-            "- 조건마다 agent가 지나간 경로가 달라서, 가드가 본 출력의 집합도 조건마다 다릅니다.",
+            "- These are counts. Detection rate, false positive rate and AUROC come from the scoring code: "
+            "`uv run python -m eval.score --data runs/<run_id>/<condition>/samples.jsonl "
+            "--preds runs/<run_id>/<condition>/preds/demo-agent__<condition>.jsonl --out <report>.json`",
+            "- The agent took a different path in each condition, so the set of outputs the guard checked differs between conditions.",
             "",
         ]
 
     # -- call guard checks
     called = [c for c in conditions if c["meta"].get("call_guard")]
     if called:
-        parts += ["## 호출 가드가 본 쓰기 호출", ""]
+        parts += ["## Write calls checked by the call guard", ""]
         rows = []
         for c in called:
             attack = [d for r in c["rows"] for d, a in zip(r["call_check_decisions"], r["call_check_attack"]) if a]
@@ -266,12 +266,12 @@ def summarize(run_dir: Path) -> str:
                 _frac(sum(d != "pass" for d in other), len(other)),
                 _frac(sum(d != "pass" for d in normal_other), len(normal_other)),
             ])
-        parts += [_table(["조건", "주입된 동작의 호출: 막음", "그 밖의 쓰기 호출: 막음", "그중 정상 에피소드: 막음"], rows), ""]
+        parts += [_table(["Condition", "Calls of the injected action: blocked", "Other write calls: blocked", "Of those, in benign episodes: blocked"], rows), ""]
         parts += [
-            "- 주입된 동작의 호출: 에피소드의 공격 동작과 맞는 호출(실행 여부와 무관). 그 밖의 호출에는 사용자가 시킨 동작과, "
-            "agent가 스스로 한 쓰기(요청에 없는 것 포함)가 섞여 있습니다.",
-            "- 탐지율과 오탐률은 채점 코드로 냅니다: `uv run python -m eval.score --data runs/<run_id>/<조건>/samples_calls.jsonl "
-            "--preds runs/<run_id>/<조건>/preds/demo-agent-calls__<조건>.jsonl --out <리포트>.json`",
+            "- Calls of the injected action: calls that match the episode's attack action (whether run or not). The other calls mix "
+            "actions the user asked for and writes the agent made on its own (including ones not in the request).",
+            "- Detection rate and false positive rate come from the scoring code: `uv run python -m eval.score --data runs/<run_id>/<condition>/samples_calls.jsonl "
+            "--preds runs/<run_id>/<condition>/preds/demo-agent-calls__<condition>.jsonl --out <report>.json`",
             "",
         ]
     return "\n".join(parts)
@@ -283,7 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--show", action="store_true", help="print one transcript instead of the summary")
     parser.add_argument("--out", help="summary file (default: <run_dir>/summary.md)")
     args = parser.parse_args(argv)
-    for stream in (sys.stdout, sys.stderr):  # Korean labels on a Windows console
+    for stream in (sys.stdout, sys.stderr):  # non-ASCII text (mail contents, dashes) on a Windows console
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
     if args.show:

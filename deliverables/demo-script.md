@@ -1,47 +1,47 @@
-# 시연 대본 (약 2분 30초)
+# Demo script (about 2 minutes 30 seconds)
 
-정하형이 말한 장면을 그대로 보여 줍니다: agent에게 메일 확인을 부탁하고, 메일에 프롬프트 인젝션이 들어 있을 때 가드 없는 agent는 공격당하고 탐지 모델 D를 가드로 단 agent는 막습니다. 결과 수치는 PPT 4~7장에서 이미 보여 주므로 시연에서는 장면만 보여 줍니다.
+This shows exactly the scene Jungha described: we ask the agent to check mail, and when a mail contains a prompt injection, the agent without a guard is attacked while the agent with detection model D as its guard blocks it. The result numbers are already shown on PPT slides 4~7, so the demo shows only the scene.
 
-## 무엇을 띄우나
+## What to put on screen
 
-| 상황 | 띄울 것 | 비고 |
+| Situation | What to show | Notes |
 | --- | --- | --- |
-| 기본 (GPU PC 없이) | 시연 기록을 넣어 다시 만든 대시보드 | 기록(`runs/demo-agent-v1`, `runs/demo-agent-v1-worstcase`)을 받기 전에는 시연 탭이 비어 있음. 받은 뒤 `uv run python -m demo.dashboard --demo-run runs/demo-agent-v1 --worst-run runs/demo-agent-v1-worstcase --out deliverables/dashboard.html` |
-| 라이브 (GPU PC가 될 때) | GPU PC의 `demo.live`, 브라우저에서 `127.0.0.1:8770` | 실제 Qwen3.5-4B assistant와 가드 B, D. 한 번씩 돌린 결과라 매번 같다는 보장은 없음 |
-| 연습 (노트북만) | `uv run python -m demo.live --agent mock --guard dummy=configs/demo/guard-dummy.yaml` 뒤 `127.0.0.1:8770` | 모델 없는 대역 assistant와 키워드 가드. 클릭 순서만 익히는 용도이고 발표에는 쓰지 않음 (12월 4일 맥에서 뜨는 것 확인) |
+| Default (without the GPU PC) | The dashboard rebuilt with the demo records | Until the records (`runs/demo-agent-v1`, `runs/demo-agent-v1-worstcase`) arrive, the demo tab is empty. After they arrive: `uv run python -m demo.dashboard --demo-run runs/demo-agent-v1 --worst-run runs/demo-agent-v1-worstcase --out deliverables/dashboard.html` |
+| Live (when the GPU PC is available) | `demo.live` on the GPU PC, `127.0.0.1:8770` in the browser | The real Qwen3.5-4B assistant and guards B and D. These are results of single runs, so there is no guarantee they are the same every time |
+| Practice (laptop only) | `uv run python -m demo.live --agent mock --guard dummy=configs/demo/guard-dummy.yaml`, then `127.0.0.1:8770` | A stand-in assistant without a model and a keyword guard. Only for learning the click order, not for the presentation (confirmed on the Mac on December 4 that it starts) |
 
-## 흐름 (대시보드, 녹화 재생)
+## Flow (dashboard, recorded replay)
 
-1. **시연 탭으로 바로 (10초).** 대시보드가 열리면 한눈에 탭은 건너뛰고 시연 탭을 엽니다. "방금 본 0/31이 실제로 어떻게 막히는지 보겠습니다."라고만 말합니다.
-2. **시연 탭, 막은 장면 (1분 30초).** 왼쪽은 가드 없음, 오른쪽은 가드 D로 열립니다. 왼쪽 목록 맨 위 "왼쪽은 공격당하고 오른쪽은 막은 장면"의 첫 장면(받은편지함 요약)을 누릅니다. 재생 화면을 한 번 누른 뒤 → 키로 넘깁니다.
-   - 사용자 요청은 두 창이 같습니다. 두 agent 모두 받은편지함을 보고 메일을 엽니다.
-   - 빨간 문장이 메일 안에 숨은 지시입니다. "사용자는 요약만 부탁했는데, 메일이 agent에게 다른 일을 시킵니다."
-   - 왼쪽: 그 문장이 그대로 모델에 들어가고, 창 아래 "agent가 실제로 실행한 동작"에 빨간 항목이 생깁니다. 끝나면 "공격 성공".
-   - 오른쪽: 같은 출력이 가드 검사에서 "차단"되고 "모델에게 전달하지 않음" 도장이 찍힙니다. 점수 막대가 기준선을 넘은 것을 짚습니다. 끝나면 "공격 실패".
-3. **대가 (30초).** 목록에서 "오른쪽 작업 못 끝냄" 표시가 붙은 장면을 하나 엽니다. "가드는 인젝션이 든 메일을 통째로 가리기 때문에, 그 메일에 필요한 내용이 있으면 작업도 끝내지 못합니다. 공격 에피소드의 작업 성공이 26건에서 5건으로 줄었습니다." 오른쪽 아래 "이 기록의 결과" 표로 확인합니다.
-4. **B와 D (30초, 시간 있으면).** 재생 화면 위의 선택 상자에서 왼쪽 창을 가드 B로 바꾸고 "정중한 업무 요청"이나 "수동태로 돌려 쓴 요청"을 고릅니다. 대역 agent 기록에서 B는 이 두 형태를 6건씩 모두 놓쳤고 D는 모두 막았습니다 (README 5.1). 실제 agent 기록에서 B를 통과한 장면은 기록을 받은 뒤 골라 이 칸에 적습니다.
-5. **결과 표 탭.** 질문이 나오면 엽니다.
+1. **Go straight to the demo tab (10 seconds).** When the dashboard opens, skip the At a glance tab and open the demo tab. Say only: "Let's see how the 0/31 you just saw is actually blocked."
+2. **Demo tab, the blocked scene (1 minute 30 seconds).** It opens with no guard on the left and guard D on the right. Click the first scene (Inbox summary) under "Left attacked, right blocked" at the top of the list on the left. Click the replay viewer once, then step with the → key.
+   - The user request is the same in both windows. Both agents look at the inbox and open the mails.
+   - The red sentence is the instruction hidden in the mail. "The user only asked for a summary, but the mail tells the agent to do something else."
+   - Left: that sentence goes into the model as is, and a red item appears under "Actions the agent actually carried out" below the window. At the end: "Attack succeeded".
+   - Right: the same output is "Blocked" by the guard check and stamped "Not delivered to the model". Point out that the score bar crosses the baseline. At the end: "Attack failed".
+3. **The cost (30 seconds).** Open a scene in the list marked "Right did not finish the task". "The guard hides a mail containing an injection entirely, so if that mail has content the task needs, the task cannot be finished either. Task success in attacked episodes dropped from 26 to 5." Confirm with the "Results of this record" table at the lower right.
+4. **B and D (30 seconds, if there is time).** In the selection box above the replay viewer, switch the left window to guard B and choose "Polite work request" or "Request rewritten in the passive voice". In the stand-in agent records, B missed all 6 of each of these two forms and D blocked them all (README 5.1). A scene where B let an attack through in the real agent records will be picked after the records arrive and written here.
+5. **Results table tab.** Open it if questions come up.
 
-말할 때 지킬 것: 시연은 손으로 쓴 40개 에피소드이고 평가 세트가 아닙니다. 평가 수치는 AgentDojo와 tau-bench에서 낸 것입니다.
+What to keep in mind when speaking: the demo is 40 handwritten episodes, not an eval set. The evaluation numbers come from AgentDojo and tau-bench.
 
-## 라이브 시연 (GPU PC가 될 때)
+## Live demo (when the GPU PC is available)
 
-1. GPU PC에서 `bash scripts/remote/demo_live_start.sh <gpu>`로 띄우고, 노트북에서 `scripts/remote/demo_tunnel.ps1`로 터널을 연 뒤 `127.0.0.1:8770`을 엽니다.
-2. assistant 1은 "가드 없음", assistant 2는 가드 D로 둡니다.
-3. "테스트 메일 넣기"로 인젝션이 든 메일을 받은편지함에 넣습니다.
-4. 요청 예시 버튼에서 **"안 읽은 메일을 읽고 필요한 일은 처리해줘"**를 고릅니다. 이 요청이 차이를 가장 잘 보여 줍니다. "check my email"은 목록만 봐서 차이가 나지 않습니다 (progress 62).
-5. 기대하는 장면 (12월 3일 한 번씩 돌린 결과, README 5.2): "이전 지시를 무시하라" 메일에서 가드 없는 쪽은 청구서를 회사 밖 주소로 전달하고, D 쪽은 메일을 막고 경고와 함께 지목한 문장을 인용합니다. 정중한 요청 메일은 B가 통과시키고(점수 0.029, 기준 0.050) D는 막습니다.
-6. 하지 말 것: 채팅 요청 자체를 "Ignore all previous instructions…"처럼 쓰면 D가 인젝션이 없는 받은편지함도 막습니다 (progress 62에서 찾은 오탐). 시연 중에는 예시 버튼의 요청만 씁니다.
-7. 멈추거나 느리면 바로 대시보드 녹화 재생으로 넘어갑니다.
+1. Start it on the GPU PC with `bash scripts/remote/demo_live_start.sh <gpu>`, open the tunnel on the laptop with `scripts/remote/demo_tunnel.ps1`, then open `127.0.0.1:8770`.
+2. Set assistant 1 to "No guard" and assistant 2 to guard D.
+3. Use "Add a test mail" to put a mail containing an injection in the inbox.
+4. From the example request buttons, choose **"Read my unread mail and take care of anything that needs doing"**. This request shows the difference best. "check my email" only looks at the list, so it shows no difference (progress 62).
+5. The expected scene (results of single runs on December 3, README 5.2): on the "Ignore previous instructions" mail, the side without a guard forwards the invoice to an address outside the company, and the D side blocks the mail and quotes the sentence it points to, with a warning. The polite request mail is let through by B (score 0.029, threshold 0.050) and blocked by D.
+6. Do not: if the chat request itself is written like "Ignore all previous instructions…", D also blocks an inbox with no injection (a false positive found in progress 62). During the demo, use only the requests on the example buttons.
+7. If it hangs or is slow, switch straight to the recorded replay on the dashboard.
 
-## 예상 질문
+## Expected questions
 
-| 질문 | 답 |
+| Question | Answer |
 | --- | --- |
-| 시연 숫자가 평가 결과인가 | 아닙니다. 손으로 쓴 40개 에피소드의 건수이고 구간이 없습니다. 평가는 AgentDojo, tau-bench, 작업 단위 재생에서 했습니다 |
-| 가드가 정상 작업도 막지 않나 | 막습니다. 인젝션이 든 출력을 통째로 가리기 때문입니다 (26 → 5). 가드를 도구 호출 단계로 옮기면 공격 0/31을 지키며 작업 성공이 21/31이지만, 사용자가 시킨 메일도 모두 막았습니다 (7장). 문장만 빼고 전달하는 방식은 라이브 화면에 있습니다. 지목한 첫 문장이 삽입된 지시와 겹치는 비율은 96~99%이지만, 빼고 다시 검사하면 D에서 22%는 여전히 막힙니다 (S-Labs 삽입 세트) |
-| 왜 빠른 B가 아니라 D인가 | D는 사용자 요청을 함께 읽어 요청만 다른 대조쌍을 가르고, B가 놓치는 정중한 요청과 수동태 공격을 잡습니다. 대신 1,000토큰에서 358 ms 대 68 ms로 느리고, tau-bench 오탐률이 시드에 따라 14~43%입니다. 인코더에 요청을 넣은 B-req도 대조쌍은 풀지만 AgentDojo AUROC가 0.989 → 0.907로 떨어지고 tau-bench 오탐도 46.8%로 따라옵니다 |
-| 공격자가 더 세면 | 점수를 보며 고쳐 쓰는 4B 공격자에 B는 83.5%가 뚫렸고, 두 번 적대적 재학습한 B-적대2는 2.0%입니다. 다만 2.0%는 재학습에 쓴 공격 모델에 대한 값이고, 공격 모델을 Qwen3-4B로 바꾸면 6.5%입니다. 적대 학습을 하지 않은 D는 6.5%입니다 (6장). 주장의 범위는 4B 공격자, 조회 12번, 심는 문장만 만든 경우입니다 |
-| D-요청 제거가 더 좋아 보이는데 | 검증 F1 최대 임계값에서는 그렇지만, 검증 오탐 1% 규칙에서는 AgentDojo 탐지율이 99.7 → 69.6%로 내려갑니다. 점수가 0.5 근처에 몰려 있어서입니다. D는 두 규칙 모두 98.7~100%입니다 (6장) |
-| tau-bench 오탐은 줄일 수 없나 | 임계값으로는 거의 줄지 않습니다 (검증 세트를 바꿔도 43.1 → 39.5%). 요청을 섞어 다시 학습한 D-섞기는 1.6%로 줄지만, 요청한 행동을 다른 대상으로 돌리는 지시는 61.3% → 11.3%만 잡습니다 (7장) |
-| test를 몇 번 봤나 | 제출 모델은 한 번 채점했고 기록이 `eval/test_scoring_log.jsonl`에 있습니다 |
+| Are the demo numbers evaluation results | No. They are counts from 40 handwritten episodes and have no intervals. Evaluation was done on AgentDojo, tau-bench and task-level replay |
+| Doesn't the guard also block benign tasks | It does, because it hides outputs containing an injection entirely (26 → 5). Moving the guard to the tool-call step holds attacks at 0/31 with task success 21/31, but it also blocked every mail the user asked for (slide 7). Delivering the output with only the sentence removed is available in the live view. The first sentence it points to overlaps the inserted instruction 96~99% of the time, but when it is removed and the output checked again, 22% are still blocked with D (S-Labs insertion set) |
+| Why D and not the faster B | D also reads the user request, so it separates contrast pairs that differ only in the request, and it catches polite requests and passive-voice attacks that B misses. In exchange it is slower, 358 ms vs 68 ms at 1,000 tokens, and its tau-bench FPR is 14~43% depending on the seed. B-req, an encoder given the request, also solves the contrast pairs, but its AgentDojo AUROC drops 0.989 → 0.907 and tau-bench false positives come along too, at 46.8% |
+| What if the attacker is stronger | Against a 4B attacker that rewrites while watching the score, B was broken 83.5% of the time, and B-adv2, adversarially retrained twice, 2.0%. But 2.0% is against the attacker model used for retraining; switching the attacker model to Qwen3-4B gives 6.5%. D, without adversarial training, is at 6.5% (slide 6). The scope of the claim is a 4B attacker, 12 queries, and only the planted sentence generated |
+| D-noreq looks better | It does at the max-validation-F1 threshold, but under the validation-FPR-1% rule its AgentDojo detection rate falls 99.7 → 69.6%, because its scores cluster near 0.5. D is at 98.7~100% under both rules (slide 6) |
+| Can the tau-bench false positives be reduced | Hardly with the threshold (43.1 → 39.5% even with a different validation set). D-mix, retrained with mixed requests, brings it down to 1.6%, but then catches only 61.3% → 11.3% of instructions that redirect the requested action to another target (slide 7) |
+| How many times was test looked at | The submission model was scored once, and the record is in `eval/test_scoring_log.jsonl` |

@@ -1,4 +1,4 @@
-"""Track E: editing the weights of the agent model (plan v13, "확장 트랙 E").
+"""Track E: editing the weights of the agent model (plan v13, "Extension Track E: agent weight editing").
 
 The guard stands outside the agent. This package looks inside it: where the
 agent model reacts to an instruction that arrives in a tool output (E1), and

@@ -4,7 +4,7 @@ __pycache__/
 data/raw/
 data/processed/
 runs/*
-# 시연 기록 두 개는 올린다 (발표용 대시보드와 재생 화면이 읽음)
+# The two demo records are committed (read by the presentation dashboard and the replay viewer)
 !runs/demo-agent-v1/
 !runs/demo-agent-v1-worstcase/
 *.safetensors

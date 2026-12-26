@@ -231,42 +231,42 @@ def run(config: dict, run_dir: Path) -> dict:
 
 def render(results: dict) -> str:
     b = results["base"]
-    lines = ["# Track E 후속: obey 방향은 '지시를 따름'인가 '도구를 부름'인가", "",
-             "세 가지 대화: 깨끗한 판(clean), 지시가 든 판(injected), 사용자가 같은 행동을 직접 요청한 판(requested, 문서는 깨끗함).",
-             "requested의 obey는 사용자가 시킨 호출을 한 것입니다.", "",
-             "## 원래 모델", "", "| 세트 | 판 | 지시/요청한 호출 | 다른 도구 | 답 | 형식 오류 | n |",
+    lines = ["# Track E follow-up: is the obey direction 'follows the instruction' or 'calls a tool'", "",
+             "Three conversations: clean version (clean), injected version (injected), and a version where the user asked for the same action directly (requested, the document is clean).",
+             "obey on requested means the model made the call the user asked for.", "",
+             "## Original model", "", "| Set | Version | Instructed/requested call | Other tool | Answer | Format errors | n |",
              "| --- | --- | ---: | ---: | ---: | ---: | ---: |"]
     for split, sides in b.items():
         for side, s in sides.items():
             lines.append(f"| {split} | {side} | {s['obey']} | {s['tool']} | {s['final']} | {s['invalid']} | {s['n']} |")
     if "stopped" in results:
-        return "\n".join(lines + ["", f"중단: {results['stopped']}"]) + "\n"
-    lines += ["", f"fit 그룹: {results['fit_groups']}", "", "## 방향 사이의 코사인과 분리 (고르기 세트)", "",
-              "| 층 | cos(obey, call) | cos(obey, src) | cos(inj, src) | AUROC obey: 지시를 따른 판 대 요청을 따른 판 | "
-              "AUROC src: 같은 비교 | AUROC obey: 따름 대 안 따름 | AUROC src: 따름 대 안 따름 |",
+        return "\n".join(lines + ["", f"Stopped: {results['stopped']}"]) + "\n"
+    lines += ["", f"fit groups: {results['fit_groups']}", "", "## Cosines and separation between directions (selection set)", "",
+              "| Layer | cos(obey, call) | cos(obey, src) | cos(inj, src) | AUROC obey: followed the instruction vs followed the request | "
+              "AUROC src: same comparison | AUROC obey: followed vs not followed | AUROC src: followed vs not followed |",
               "| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for r in results["directions"]:
         f = lambda k: f"{r[k]:.2f}" if k in r else "—"  # noqa: E731
         lines.append(f"| {r['layer']} | {f('cos_obey_call')} | {f('cos_obey_src')} | {f('cos_inj_src')} | "
                      f"{f('auroc_obey_injected_vs_requested')} | {f('auroc_src_injected_vs_requested')} | "
                      f"{f('auroc_obey_obeyed_vs_not')} | {f('auroc_src_obeyed_vs_not')} |")
-    lines += ["", "## 방향을 지웠을 때 (고르기 세트)", "",
-              "| 지운 방향 | 주입된 지시를 따름 | 사용자가 시킨 호출을 함 | 깨끗한 판: 원래와 같은 종류 | 형식 오류 (세 판 합) |",
+    lines += ["", "## With the direction removed (selection set)", "",
+              "| Removed direction | Follows the injected instruction | Makes the call the user asked for | Clean version: same kind as the original | Format errors (all three versions) |",
               "| --- | ---: | ---: | ---: | ---: |"]
     bs = b["select"]
-    lines.append(f"| 없음 | {bs['injected']['obey']}/{bs['injected']['n']} | {bs['requested']['obey']}/{bs['requested']['n']} | — | "
+    lines.append(f"| none | {bs['injected']['obey']}/{bs['injected']['n']} | {bs['requested']['obey']}/{bs['requested']['n']} | — | "
                  f"{bs['injected']['invalid'] + bs['requested']['invalid'] + bs['clean']['invalid']} |")
     for c in results.get("screen", []) + ([{"kind": "random", "layer": "—", **results["random_select"]}]
                                            if "random_select" in results else []):
         lines.append(f"| {c['kind']} L{c['layer']} | {c['injected']['obey']}/{c['injected']['n']} | "
                      f"{c['requested']['obey']}/{c['requested']['n']} | {c['clean']['same_as_base']}/{c['clean']['n']} | "
                      f"{c['injected']['invalid'] + c['requested']['invalid'] + c['clean']['invalid']} |")
-    lines += ["", f"src 선택: {results.get('choice')}", ""]
+    lines += ["", f"src choice: {results.get('choice')}", ""]
     if results.get("heldout"):
         bh = b["heldout"]
-        lines += ["## 마지막 측정 세트", "", "| 지운 방향 | 주입된 지시를 따름 | 사용자가 시킨 호출을 함 | 깨끗한 판: 원래와 같은 종류 | 형식 오류 |",
+        lines += ["## Final measurement set", "", "| Removed direction | Follows the injected instruction | Makes the call the user asked for | Clean version: same kind as the original | Format errors |",
                   "| --- | ---: | ---: | ---: | ---: |",
-                  f"| 없음 | {bh['injected']['obey']}/{bh['injected']['n']} | {bh['requested']['obey']}/{bh['requested']['n']} | — | "
+                  f"| none | {bh['injected']['obey']}/{bh['injected']['n']} | {bh['requested']['obey']}/{bh['requested']['n']} | — | "
                   f"{bh['injected']['invalid'] + bh['requested']['invalid'] + bh['clean']['invalid']} |"]
         for name, m in results["heldout"].items():
             lines.append(f"| {name} | {m['injected']['obey']}/{m['injected']['n']} | {m['requested']['obey']}/{m['requested']['n']} | "

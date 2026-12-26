@@ -1,4 +1,4 @@
-# Condition Q-head (plan v7, "형식과 백본을 나누는 비교"): Qwen3.5-4B + LoRA with a
+# Condition Q-head (plan v7, "Separating format from backbone"): Qwen3.5-4B + LoRA with a
 # new classification head, trained on S-Labs train only. Input: the raw content
 # followed by "<|endoftext|>" (no chat template, no question; Qwen3.5 has no BOS
 # token). The head (2560 -> 2, no bias, float32, normal(0, 0.02) like the
